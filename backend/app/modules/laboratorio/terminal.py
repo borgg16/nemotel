@@ -46,8 +46,8 @@ class Lanzamiento:
     mensaje: str
 
 
-def comando_manual(accion: Accion, script: Path | None = None) -> str:
-    return f"{script or script_lab()} {accion.value}"
+def comando_manual(accion: Accion, script: Path | None = None, ue: str | None = None) -> str:
+    return " ".join([str(script or script_lab()), accion.value, *([ue] if ue else [])])
 
 
 def motivo_no_disponible(
@@ -73,13 +73,14 @@ def abrir_terminal(
     espera_fallo_s: float = 1.0,
     reloj: Callable[[], float] = time.monotonic,
     dormir: Callable[[float], None] = time.sleep,
+    ue: str | None = None,
 ) -> Lanzamiento:
-    """Lanza la terminal con `scripts/lab.sh <acción>`. No espera a que termine: el progreso lo lee la API."""
+    """Lanza la terminal con `scripts/lab.sh <acción> [ue]`. No espera a que termine: el progreso lo lee la API."""
     script = script or script_lab()
     motivo = motivo_no_disponible(script, buscar, env)
     if motivo:
-        return Lanzamiento(False, f"{motivo} Para hacerlo a mano: {comando_manual(accion, script)}")
-    comando = [str(script), accion.value]
+        return Lanzamiento(False, f"{motivo} Para hacerlo a mano: {comando_manual(accion, script, ue)}")
+    comando = [str(script), accion.value, *([ue] if ue else [])]
     for nombre, construir in EMULADORES:
         ruta = buscar(nombre)
         if not ruta:
@@ -106,4 +107,4 @@ def abrir_terminal(
         if codigo not in (None, 0):
             continue
         return Lanzamiento(True, "Se ha abierto una terminal en el equipo: introduce tu contraseña de sudo para continuar.")
-    return Lanzamiento(False, f"No se pudo abrir ninguna terminal. Para hacerlo a mano: {comando_manual(accion, script)}")
+    return Lanzamiento(False, f"No se pudo abrir ninguna terminal. Para hacerlo a mano: {comando_manual(accion, script, ue)}")

@@ -196,3 +196,16 @@ def test_el_dialogo_de_confirmacion_es_accesible_y_el_foco_empieza_en_cancelar()
 def test_cada_boton_deshabilitado_dice_por_que():
     control = codigo(JS_DIR / "modules" / "salud" / "control.js")
     assert "aria-disabled" in control and "motivos" in control and "boton.title" in control
+
+
+def test_con_varios_ues_el_panel_pide_cada_accion_con_su_ue_y_no_toca_a_los_demas():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    assert "export function piezaUe(" in control and "PIEZA_TODOS_LOS_UES" in control
+    assert "?ue=${encodeURIComponent(accion.ue)}" in control  # la acción de un UE lleva su identificador
+    assert "const varios = ues.length > 1" in control  # con uno solo no hace falta indicar cuál
+    assert "firmaUes" in control  # las filas de los UEs se rehacen solo si cambia la lista (no cada segundo)
+
+
+def test_las_filas_de_los_ues_no_se_pisan_con_las_fijas():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    assert '`${pieza.id}/${accion.id}`' in control  # clave única por pieza y acción: ue1 y ue2 tienen un «iniciar_ue» cada uno

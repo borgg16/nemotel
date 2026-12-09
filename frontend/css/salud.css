@@ -385,3 +385,18 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Varios UEs: el grupo «Todos los UEs» y, debajo, una fila por UE con sangría */
+.ctl__ues {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ctl__ues--varios > .ctl__fila:first-child {
+  border: 1px solid var(--border);
+}
+
+.ctl__ues--varios > .ctl__fila:not(:first-child) {
+  margin-left: 16px;
+}

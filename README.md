@@ -55,7 +55,7 @@ En `architecture/` hay un diagrama interactivo del proyecto (ábrelo con doble c
 
 ## Control del laboratorio
 
-En la pantalla de Salud, el panel «Control del laboratorio» arranca, para y reinicia el core, el gNB, el UE o toda la arquitectura. Cada acción abre una terminal en el equipo y pide la contraseña de `sudo` (la API no tiene privilegios), así que solo puede hacerlo quien la conozca. Necesita datos reales y una sesión gráfica; también se puede ejecutar a mano: `scripts/lab.sh reiniciar_todo`. Detalle en la sección 4.38 del informe.
+En la pantalla de Salud, el panel «Control del laboratorio» arranca, para y reinicia el core, el gNB, el UE o toda la arquitectura. Cada acción abre una terminal en el equipo y pide la contraseña de `sudo` (la API no tiene privilegios), así que solo puede hacerlo quien la conozca. Necesita datos reales y una sesión gráfica; también se puede ejecutar a mano: `scripts/lab.sh reiniciar_todo`. Admite varios UEs (una configuración `ue_zmq*.conf` por UE, cada una con su `netns`): `scripts/lab.sh parar_ue ue2`. Detalle en la sección 4.38 del informe.
 
 ## Probar
 

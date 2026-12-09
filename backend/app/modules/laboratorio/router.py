@@ -18,12 +18,12 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from ...core.config import get_settings
 from ...core.seguridad import proteger
-from . import lectura, progreso, terminal
-from .schemas import Accion, EstadoLab, Progreso, Respuesta
+from . import lectura, progreso, terminal, ues as descubrimiento
+from .schemas import ACCIONES_DE_UN_UE, Accion, EstadoLab, Progreso, Respuesta, UEEstado
 
 router = APIRouter()
 
@@ -36,6 +36,30 @@ _peticion: dict = {"accion": None, "t": 0.0, "iso": ""}
 
 def _proceso(variable: str, por_defecto: str) -> str:
     return Path(os.getenv(variable, por_defecto)).name
+
+
+def _alguno(lista: list[UEEstado]) -> bool | None:
+    """¿Hay algún UE en marcha? None si no se pudo comprobar ninguno."""
+    estados = [u.en_marcha for u in lista]
+    if any(e is True for e in estados):
+        return True
+    return None if estados and all(e is None for e in estados) else False
+
+
+def _comprobar_ue(accion: Accion, ue: str | None) -> None:
+    """El parámetro `ue` solo vale para las acciones de un UE, y debe ser uno de los que hay."""
+    ids = [u.id for u in descubrimiento.descubrir()]
+    if accion not in ACCIONES_DE_UN_UE:
+        if ue:
+            raise HTTPException(status_code=422, detail=f"La acción «{accion.value}» no admite el parámetro ue.")
+        return
+    if not ids:
+        raise HTTPException(status_code=422, detail="No se encontró ninguna configuración de UE (ue_zmq*.conf).")
+    if ue is None:
+        if len(ids) > 1:
+            raise HTTPException(status_code=422, detail=f"Hay varios UEs ({', '.join(ids)}): indica cuál con ?ue=")
+    elif ue not in ids:
+        raise HTTPException(status_code=422, detail=f"No existe el UE «{ue}» (los hay: {', '.join(ids)}).")
 
 
 def _motivo_desactivado() -> str | None:
@@ -57,8 +81,12 @@ def _estado() -> EstadoLab:
 
     s = get_settings()
     gnb = _proceso("NEMOTEL_GNB_BIN", "gnb")
-    ue = _proceso("NEMOTEL_SRSUE_BIN", "srsue")
     gnb_vivo = lectura.proceso_vivo(gnb, SH)
+    ue_bin = os.getenv("NEMOTEL_SRSUE_BIN", "srsue")
+    lista = [
+        UEEstado(id=u.id, imsi=u.imsi, en_marcha=lectura.linea_viva(f"{ue_bin} {u.config}", SH))
+        for u in descubrimiento.descubrir()
+    ]
     return EstadoLab(
         habilitado=motivo is None,
         motivo=motivo,
@@ -66,8 +94,10 @@ def _estado() -> EstadoLab:
         core=lectura.core_en_marcha(s.core_container, SH),
         gnb=gnb_vivo,
         n2=lectura.n2_conectado(SH) if gnb_vivo else False,
-        ue=lectura.proceso_vivo(ue, SH),
+        ue=_alguno(lista),
+        ues=lista,
         accion=accion,
+        accion_ue=datos.get("ue") or None if datos else None,
         progreso=actual,
         mensaje=mensaje,
         usuario=datos.get("usuario") if datos else None,
@@ -82,17 +112,24 @@ def estado() -> EstadoLab:
 
 
 @router.post("/acciones/{accion}", response_model=Respuesta)
-def accionar(accion: Accion, request: Request) -> Respuesta:
-    """Abre la terminal donde el administrador escribe su contraseña de sudo. No ejecuta nada por sí misma."""
+def accionar(
+    accion: Accion, request: Request, ue: str | None = Query(None, pattern=descubrimiento.ID_VALIDO.pattern, max_length=40)
+) -> Respuesta:
+    """Abre la terminal donde el administrador escribe su contraseña de sudo. No ejecuta nada por sí misma.
+
+    Con varios UEs, las acciones de un UE (iniciar, parar, reiniciar) llevan `?ue=<id>`."""
     proteger(request)
     motivo = _motivo_desactivado()
     if motivo:
         raise HTTPException(status_code=403, detail=motivo)
+    _comprobar_ue(accion, ue)
+    if ue is None and accion in ACCIONES_DE_UN_UE:
+        ue = descubrimiento.descubrir()[0].id  # solo hay uno: es ese
     with _cerrojo:
         if _estado().ocupado:
             raise HTTPException(status_code=409, detail="Hay otra acción en curso: espera a que termine.")
         iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        resultado = terminal.abrir_terminal(accion)
+        resultado = terminal.abrir_terminal(accion, ue=ue)
         if not resultado.ok:
             raise HTTPException(status_code=503, detail=resultado.mensaje)
         _peticion.update(accion=accion.value, t=time.monotonic(), iso=iso)

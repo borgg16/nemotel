@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.modules.laboratorio import lectura, progreso, router as ruta, terminal
+from app.modules.laboratorio import lectura, progreso, router as ruta, terminal, ues as descubrimiento
 from app.modules.laboratorio.schemas import Accion, Progreso
 
 
@@ -195,10 +195,23 @@ def real(monkeypatch, tmp_path, script):
     monkeypatch.setenv("NEMOTEL_SOURCE", "real")
     monkeypatch.setenv("NEMOTEL_CONTROL_DIR", str(tmp_path))
     ruta._peticion.update(accion=None, t=0.0, iso="")
-    estado = SimpleNamespace(core=True, gnb=True, ue=False, abiertas=[])
-    monkeypatch.setattr(ruta, "SH", lambda o: {"docker": (0, "true" if estado.core else "false"),
-                                                 "pgrep": (0 if (estado.gnb if o[-1] == "gnb" else estado.ue) else 1, ""),
-                                                 "ss": (0, "ESTAB 38412")}[o[0]])
+    # Dos UEs de prueba (ue1 y ue2) con sus configuraciones: no se depende de lo que haya en el equipo
+    config = tmp_path / "Config"
+    config.mkdir()
+    for ue_id, imsi in (("ue1", "001010000000001"), ("ue2", "001010000000002")):
+        (config / f"ue_zmq_{ue_id}.conf").write_text(f"[usim]\nimsi = {imsi}\n[gw]\nnetns = {ue_id}\n", encoding="utf-8")
+    monkeypatch.setenv("NEMOTEL_UE_CONFIGS", str(config / "ue_zmq*.conf"))
+    estado = SimpleNamespace(core=True, gnb=True, ues=set(), abiertas=[], config=config)
+
+    def sh(o):
+        if o[0] == "pgrep":
+            if o[-1] == "gnb":
+                return (0 if estado.gnb else 1), ""
+            vivo = any(o[-1].endswith(f"ue_zmq_{u}.conf") for u in estado.ues)  # «srsue /ruta/ue_zmq_ue1.conf»
+            return (0 if vivo else 1), ""
+        return {"docker": (0, "true" if estado.core else "false"), "ss": (0, "ESTAB 38412")}[o[0]]
+
+    monkeypatch.setattr(ruta, "SH", sh)
     monkeypatch.setattr(terminal, "script_lab", lambda: script)
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setattr(terminal.shutil, "which", lambda n: f"/usr/bin/{n}" if n == "gnome-terminal" else None)
@@ -219,6 +232,7 @@ def test_el_estado_muestra_cada_pieza_sin_privilegios(local, real):
     d = local.get("/api/laboratorio/estado").json()
     assert d["habilitado"] is True and d["motivo"] is None
     assert (d["core"], d["gnb"], d["n2"], d["ue"]) == (True, True, True, False)
+    assert [(u["id"], u["en_marcha"]) for u in d["ues"]] == [("ue1", False), ("ue2", False)]
     assert d["ocupado"] is False and d["progreso"] is None
 
 
@@ -282,3 +296,95 @@ def test_las_acciones_exigen_origen_local_y_cabecera(real):
 def test_el_modulo_aparece_en_la_documentacion_de_la_api(local):
     rutas = local.get("/openapi.json").json()["paths"]
     assert "/api/laboratorio/estado" in rutas and "/api/laboratorio/acciones/{accion}" in rutas
+
+
+# --- varios UEs --------------------------------------------------------------------------------------------
+
+def test_los_ues_se_descubren_por_sus_configuraciones(tmp_path):
+    (tmp_path / "ue_zmq.conf").write_text("[usim]\nimsi = 111\n[gw]\nnetns = ue1\n", encoding="utf-8")
+    (tmp_path / "ue_zmq_2.conf").write_text("[usim]\nimsi = 222\n[gw]\nnetns = ue2\n", encoding="utf-8")
+    (tmp_path / "ue_zmq_sin.conf").write_text("[usim]\nimsi = 333\n", encoding="utf-8")  # sin netns: se ignora
+    (tmp_path / "ue_zmq_repe.conf").write_text("[gw]\nnetns = ue1\n", encoding="utf-8")  # netns repetido: se ignora
+    (tmp_path / "ue_zmq_raro.conf").write_text("[gw]\nnetns = ue;3\n", encoding="utf-8")  # id no válido: se ignora
+    lista = descubrimiento.descubrir({"NEMOTEL_UE_CONFIGS": str(tmp_path / "ue_zmq*.conf")})
+    assert [(u.id, u.imsi) for u in lista] == [("ue1", "111"), ("ue2", "222")]
+
+
+def test_por_defecto_se_buscan_en_la_carpeta_config_del_laboratorio(tmp_path):
+    (tmp_path / "Config").mkdir()
+    (tmp_path / "Config" / "ue_zmq.conf").write_text("[gw]\nnetns = ue1\n", encoding="utf-8")
+    assert [u.id for u in descubrimiento.descubrir({"NEMOTEL_LAB_DIR": str(tmp_path)})] == ["ue1"]
+    assert descubrimiento.patron_de_configuraciones({"NEMOTEL_LAB_DIR": "/x"}) == "/x/Config/ue_zmq*.conf"
+    assert descubrimiento.descubrir({"NEMOTEL_LAB_DIR": str(tmp_path / "no_hay")}) == []
+
+
+def test_cada_ue_se_busca_por_su_linea_de_ordenes_completa():
+    visto = []
+    lectura.linea_viva("srsue /lab/ue_zmq.conf", lambda o: visto.append(o) or (0, "7"))
+    assert visto == [["pgrep", "-f", "-x", "srsue /lab/ue_zmq.conf"]]
+    assert lectura.linea_viva("x", lambda o: (127, "")) is None
+
+
+def test_el_estado_dice_que_ue_esta_en_marcha_cada_uno(local, real):
+    real.ues.add("ue2")
+    d = local.get("/api/laboratorio/estado").json()
+    assert [(u["id"], u["en_marcha"]) for u in d["ues"]] == [("ue1", False), ("ue2", True)]
+    assert d["ue"] is True  # alguno en marcha
+    assert d["ues"][0]["imsi"] == "001010000000001"
+
+
+def test_con_varios_ues_hay_que_decir_cual(local, real):
+    r = local.post("/api/laboratorio/acciones/parar_ue")
+    assert r.status_code == 422 and "Hay varios UEs (ue1, ue2)" in r.json()["detail"]
+    assert real.abiertas == []
+
+
+def test_se_pide_una_accion_de_un_ue_concreto_y_llega_a_la_terminal(local, real, monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(terminal, "abrir_terminal", lambda accion, *a, **k: llamadas.append((accion.value, k.get("ue"))) or terminal.Lanzamiento(True, "ok"))
+    assert local.post("/api/laboratorio/acciones/reiniciar_ue?ue=ue2").status_code == 200
+    assert llamadas == [("reiniciar_ue", "ue2")]
+
+
+def test_un_ue_que_no_existe_se_rechaza(local, real):
+    r = local.post("/api/laboratorio/acciones/parar_ue?ue=ue9")
+    assert r.status_code == 422 and "No existe el UE «ue9»" in r.json()["detail"]
+
+
+def test_un_identificador_de_ue_con_caracteres_raros_se_rechaza(local, real):
+    assert local.post("/api/laboratorio/acciones/parar_ue", params={"ue": "ue1; rm -rf /"}).status_code == 422
+    assert real.abiertas == []
+
+
+def test_las_acciones_que_no_son_de_un_ue_no_admiten_el_parametro(local, real):
+    r = local.post("/api/laboratorio/acciones/parar_gnb?ue=ue1")
+    assert r.status_code == 422 and "no admite el parámetro ue" in r.json()["detail"]
+
+
+def test_si_solo_hay_un_ue_no_hace_falta_decir_cual(local, real, monkeypatch):
+    (real.config / "ue_zmq_ue2.conf").unlink()
+    llamadas = []
+    monkeypatch.setattr(terminal, "abrir_terminal", lambda accion, *a, **k: llamadas.append(k.get("ue")) or terminal.Lanzamiento(True, "ok"))
+    assert local.post("/api/laboratorio/acciones/iniciar_ue").status_code == 200
+    assert llamadas == ["ue1"]
+
+
+def test_las_acciones_de_todos_los_ues_no_necesitan_indicar_uno(local, real):
+    assert local.post("/api/laboratorio/acciones/iniciar_ues").status_code == 200
+    assert [a.value for a in real.abiertas] == ["iniciar_ues"]
+
+
+def test_la_terminal_recibe_el_ue_como_un_argumento_mas(script):
+    llamadas = []
+    terminal.abrir_terminal(Accion.parar_ue, script, buscar=buscar_solo("gnome-terminal"),
+                            lanzar=lambda cmd, **kw: llamadas.append(cmd) or Proceso(),
+                            env={"DISPLAY": ":0"}, espera_fallo_s=0, ue="ue2")
+    assert llamadas[0][-3:] == [str(script), "parar_ue", "ue2"]
+    r = terminal.abrir_terminal(Accion.parar_ue, script, buscar=buscar_solo("gnome-terminal"), env={}, ue="ue2")
+    assert f"{script} parar_ue ue2" in r.mensaje  # el comando a mano también lo lleva
+
+
+def test_el_estado_dice_a_que_ue_se_aplico_la_ultima_accion(local, real):
+    escribir_estado(real.carpeta, accion="parar_ue", ue="ue2", estado="ok", mensaje="UE ue2 detenido")
+    d = local.get("/api/laboratorio/estado").json()
+    assert d["accion"] == "parar_ue" and d["accion_ue"] == "ue2"

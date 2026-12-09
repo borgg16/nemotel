@@ -9,7 +9,7 @@ actualizado: 2026-12-09
 # NEMOTEL · Informe de Salud: backend y frontend
 
 > [!abstract] Resumen
-> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (528 pruebas pasan con los tres módulos).
+> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (564 pruebas pasan con los tres módulos).
 
 > [!info] Estado a 2026-12-02
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
@@ -1272,12 +1272,12 @@ sequenceDiagram
 
 | Pieza | Qué hace |
 |---|---|
-| `scripts/lab.sh` | Ejecuta las 12 acciones. Pide la contraseña **siempre** (`sudo -k` antes y después, para que una contraseña recién usada no sirva para la siguiente acción). Escribe el progreso en `estado.json` y cada acción en `Logs/nemotel_control.log` con el usuario |
+| `scripts/lab.sh` | Ejecuta las acciones (12 al principio; 14 con varios UEs, sección 4.39). Pide la contraseña **siempre** (`sudo -k` antes y después, para que una contraseña recién usada no sirva para la siguiente acción). Escribe el progreso en `estado.json` y cada acción en `Logs/nemotel_control.log` con el usuario |
 | `backend/app/modules/laboratorio/` | Módulo nuevo e independiente (no toca el de Seguridad UE). `lectura.py` lee el estado sin privilegios (`docker inspect`, `pgrep`, `ss`); `terminal.py` abre la terminal; `progreso.py` lee `estado.json`; `router.py` expone `GET /estado` y `POST /acciones/{accion}` |
 | `frontend/js/modules/salud/control.js` | Panel «Control del laboratorio» en Salud, con diálogo de confirmación y seguimiento del progreso |
 | `core/api.js` | `postAccion()` compartido: lleva la cabecera `X-Nemotel` y expone el motivo del error (`ApiError.detail`) |
 
-**Las 12 acciones** (lista cerrada): `iniciar`, `parar` y `reiniciar`, cada una para `core`, `gnb`, `ue` y `todo`. La API, la interfaz y el script comparten esa lista, y hay pruebas que fallan si dejan de coincidir.
+**Las acciones** (lista cerrada): `iniciar`, `parar` y `reiniciar`, cada una para `core`, `gnb`, `ue` y `todo`, y `iniciar_ues` y `parar_ues` para todos los UEs (añadidas en la 4.39). La API, la interfaz y el script comparten esa lista, y hay pruebas que fallan si dejan de coincidir.
 
 **Orden y reglas** (heredadas del control de Seguridad UE y de los scripts `arm-*`):
 - **Iniciar todo:** core, gNB y UE. **Parar todo:** UE, gNB y core.
@@ -1335,6 +1335,61 @@ sequenceDiagram
 - La evaluación global de Salud sigue marcando «Proceso gnb: Detenido» como crítico tras una parada voluntaria (la pantalla de control sí dice «Parado desde la app»).
 
 **Cómo se usa:** abrir Salud, bajar al panel «Control del laboratorio», pulsar la acción, confirmar en el diálogo y escribir la contraseña de `sudo` en la terminal que se abre. Con datos de ejemplo (`scripts/arrancar.sh --mock`) el panel sale deshabilitado con su motivo; con datos reales (`scripts/arrancar.sh`) funciona sin ejecutar la API como root.
+
+### 4.39 Varios UEs (varios srsUE) en el control (2026-12-09)
+
+**Petición.** El administrador creará **varios srsUE**. Hasta ahora el control asumía un solo UE: buscaba el proceso por el nombre `srsue` (así, «Parar UE» habría parado **todos**), tenía una sola configuración, un solo espacio de red (`ue1`) y una sola sesión de `tmux`.
+
+**Cómo se modela un UE.** Cada configuración de srsue es un UE:
+
+| Qué | Cómo |
+|---|---|
+| Descubrimiento | Las configuraciones que cuadran con `NEMOTEL_UE_CONFIGS` (un patrón) o, por defecto, `<laboratorio>/Config/ue_zmq*.conf` (hoy `~/arm/Config/ue_zmq*.conf`). El script y la API usan el mismo criterio |
+| Identificador | El `netns` de la sección `[gw]` (`ue1`, `ue2`…): cada UE necesita el suyo. Se ignora una configuración sin `netns`, con uno repetido o con caracteres que no sean letras, números, `_` y `-` (se avisa; el valor raro se descarta entero, no recortado) |
+| Cómo se reconoce el proceso | Por su **línea de órdenes completa** (`pgrep -f -x "srsue /ruta/ue_zmq_2.conf"`), no por el nombre. Parar un UE solo señala a ese proceso. Se comprobó en el laboratorio real que el `srsue` lanzado por `arm-lab` coincide con ese patrón, así que también se reconoce y se puede parar |
+| Sesión de `tmux` y registro | `nemotel-ue-<id>` y `Logs/ue_<id>_consola.log` |
+| Red | El `netns` de cada UE, la ruta a la subred de UEs (compartida) y, dentro del `netns`, una ruta por defecto cuya puerta de enlace se deduce de la IP del UE (`10.45.1.x` → `10.45.1.1`; el UPF tiene la `.1` de cada subred) |
+
+**Las acciones.** `iniciar_ue`, `parar_ue` y `reiniciar_ue` llevan el UE (`lab.sh iniciar_ue ue2`, y en la API `POST /api/laboratorio/acciones/iniciar_ue?ue=ue2`); si solo hay un UE no hace falta, y con varios es obligatorio. Nuevas: `iniciar_ues` y `parar_ues` (todos). `iniciar_todo`, `parar_todo` y los reinicios del core y del gNB ya tratan todos los UEs: parar el gNB o el core para antes todos los UEs, y reiniciarlos vuelve a lanzar los que estaban en marcha.
+
+**La regla del «gNB recién arrancado», con varios UEs.** Con ZMQ el UE solo se registra contra un gNB recién arrancado, pero reiniciar el gNB desconecta a los demás. Por eso:
+- Con **ningún** otro UE en marcha se mantiene la regla de siempre (si el gNB ya tuvo un UE, se reinicia antes).
+- Con **otros UEs en marcha NO se reinicia el gNB**: el UE entra en el gNB que hay, el mensaje lo dice («el gNB no se reinició para no desconectar a: ue1») y si no llega a registrarse el error lo recuerda. «Iniciar todos» arranca un gNB nuevo una vez y lanza los UEs uno detrás de otro.
+
+**API.** `GET /estado` añade `ues` (cada UE con su `id`, su IMSI y si está en marcha; el campo `ue` pasa a significar «alguno en marcha») y `accion_ue`. Rechaza con 422: un UE que no existe, un identificador con caracteres raros, falta de `ue` cuando hay varios, y el parámetro `ue` en acciones que no son de un UE.
+
+**Interfaz.** Con un solo UE, la fila «UE» de siempre. Con varios, un grupo **«Todos los UEs»** (Iniciar todos, Parar todos) y debajo una fila por UE con su IMSI («UE ue1», «UE ue2»…), cada una con Iniciar, Parar y Reiniciar. «Parado desde la app» solo sale en el UE parado. El diálogo explica la consecuencia propia de cada caso («Se parará solo el UE ue1… Los demás UEs no se tocan»; «Hay otros UEs en marcha: el gNB NO se reiniciará»). Las filas de los UEs se rehacen solo cuando cambia la lista, para no perder el foco.
+
+**Cómo añadir un UE** (hay que hacerlo en el laboratorio; NEMOTEL lo detecta solo):
+1. Copiar `~/arm/Config/ue_zmq.conf` a, por ejemplo, `ue_zmq_2.conf`.
+2. Cambiar en ella el `imsi` y sus claves, y darlo de alta en la base de suscriptores del core (como en la guía del laboratorio).
+3. Poner un `netns` propio (`netns = ue2`) en `[gw]`. `ip_devname` puede repetirse porque cada UE vive en su `netns`.
+4. Darle sus propios puertos ZMQ en `device_args` (ver la limitación siguiente).
+5. Recargar el panel: aparece una fila nueva.
+
+**Limitación importante de la radio ZMQ (sin confirmar en la guía del laboratorio).** El gNB usa un único par de puertos (`tx 2000` y `rx 2001`) y cada UE refleja ese par: ZMQ es **punto a punto**. Para varios UEs contra un mismo gNB, lo que recuerdo de la documentación de srsRAN es que hace falta un *broker* (un intermediario de GNU Radio) que reparta las señales, con puertos distintos por UE. **GNU Radio no está instalado en este equipo y NEMOTEL no monta el broker**: solo arranca y para los procesos. Alternativas si no se quiere el broker: otro emulador de UEs o UEs reales con SDR. Es lo primero que habría que comprobar antes de contar con varios UEs registrados a la vez.
+
+**Pruebas:**
+
+| Prueba | Resultado |
+|---|---|
+| `scripts/lab.sh` con ejecutables falsos, ahora con tres UEs: descubrimiento, UE obligatorio, parar uno sin tocar a los demás, no reiniciar el gNB con otros UEs en marcha, iniciar y parar todos, orden de `iniciar_todo` y `parar_todo`, reinicio del gNB que relanza los UEs, valores raros | **46 pruebas** (antes 25) |
+| API: descubrimiento, estado por UE, `?ue=`, rechazos (422), un solo UE, la terminal recibe el UE | **45 pruebas** (antes 32); se hicieron herméticas (no leen `~/arm`) |
+| Interfaz: acciones idénticas a las de la API y las del script, `?ue=`, claves únicas por pieza y acción | 6 pruebas de control |
+| Suite completa | **564 pruebas** correctas |
+| Pantalla con un laboratorio simulado de 3 UEs (`lab.sh` real con ejecutables falsos): «Iniciar» `ue2` con `ue1` en marcha | Una sola orden con efecto (la sesión de `tmux` de `ue2`), **ninguna señal** al gNB ni a `ue1`; `ue2` con IP `10.45.1.3` |
+| «Parar» `ue1` | Una sola señal, dirigida a su configuración; `ue2` y el gNB siguen en marcha; «Parado desde la app» solo en `ue1` |
+
+Las pruebas encontraron un fallo real: con `netns = ue;3` el script y la API se quedaban con la parte válida («ue») en vez de rechazar el valor entero. Corregido.
+
+**Lo que NO se ha probado:** arrancar dos `srsue` de verdad contra el gNB (falta el broker y no se ejecutó ninguna acción real); que un segundo UE llegue a registrarse.
+
+**Limitaciones y pendiente:**
+- Las acciones de **Seguridad UE** (limitar y bloquear) siguen aplicándose solo al UE del laboratorio; habría que asociar cada UE a su `netns` por IMSI.
+- La evaluación global de Salud sigue sin distinguir una parada voluntaria de una caída.
+- Los registros pasan a llamarse `ue_<id>_consola.log` (el panel de Seguridad UE usa el suyo).
+- La línea de órdenes se compara como patrón de `pgrep -f -x`: los puntos de una ruta valen como comodines (inofensivo, pero no es una comparación literal).
+- Añadir un UE más tarde no reinicia el gNB; si el broker lo exige, habrá que reiniciarlo a mano.
 
 ## 5. Cómo viaja una petición
 
@@ -1652,6 +1707,9 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] Verificar la tabla de UEs con el UE registrado y con tráfico: hay que reiniciar el UE con `sudo` (arrancó antes que el gNB).
 - [ ] Corregir la hora al arrancar: probable reloj de hardware en hora local por el arranque dual con Windows (`timedatectl set-local-rtc 1` o `RealTimeIsUniversal` en Windows).
 - [x] Botón de arrancar, parar y reiniciar el core, el gNB, el UE o todo, con contraseña de `sudo` en una terminal (sección 4.38).
+- [x] El control admite varios srsUE: una fila por UE y «Todos los UEs», sin parar a los demás (sección 4.39).
+- [ ] **Comprobar la radio para varios UEs**: ZMQ es punto a punto; hace falta el broker de GNU Radio (no instalado) o alternativa. Dar de alta cada IMSI en el core y darle a cada UE su `netns` y sus puertos.
+- [ ] Que Seguridad UE (limitar y bloquear) actúe sobre cualquier UE, no solo el del laboratorio.
 - [ ] **Probar el control en el laboratorio real**: pulsar cada acción con tu contraseña y comprobar que `gnb` y `srsue` funcionan dentro de `tmux` de root (sección 4.38, «Lo que NO se ha probado»).
 - [ ] Unificar el panel de control de Seguridad UE (API como root) con el nuevo módulo `laboratorio`, y que el Asistente use el nuevo.
 - [ ] Que la evaluación global de Salud distinga una parada voluntaria («parado por el operador») de una caída.
@@ -1997,3 +2055,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Hecho:** `scripts/lab.sh` (12 acciones), módulo `laboratorio` y panel de control en Salud con reinicio de cada pieza y de toda la arquitectura (sección 4.38).
 - **Pruebas:** 528 correctas. Verificado en el navegador con un laboratorio simulado, y el estado frente al laboratorio real, en solo lectura.
 - **Pendiente:** probarlo en el laboratorio real con tu contraseña. No se ejecutó ninguna acción real.
+
+### 2026-12-09 · Varios srsUE en el control
+
+- **Hecho:** cada configuración de srsue es un UE (identificado por su `netns`) y se reconoce por su línea de órdenes, así que parar uno no toca a los demás. `lab.sh` y la API aceptan `ue`, hay `iniciar_ues` y `parar_ues`, y el panel muestra «Todos los UEs» y una fila por UE.
+- **Regla:** con otros UEs en marcha no se reinicia el gNB (los desconectaría).
+- **Pruebas:** 564 correctas; verificado en pantalla con 3 UEs simulados.
+- **Pendiente y riesgo:** la radio ZMQ es punto a punto; para varios UEs hace falta un broker de GNU Radio que no está instalado. No se probó ningún segundo `srsue` real. Detalle en la sección 4.39.

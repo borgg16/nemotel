@@ -38,3 +38,12 @@ def n2_conectado(sh: Sh = sh_real) -> bool | None:
     if codigo == 127:
         return None
     return "38412" in salida
+
+
+def linea_viva(linea: str, sh: Sh = sh_real) -> bool | None:
+    """¿Hay un proceso cuya línea de órdenes completa es exactamente esta? Así cada srsue se reconoce por su
+    configuración («srsue /ruta/ue.conf») y no se confunde con otro."""
+    codigo, _salida = sh(["pgrep", "-f", "-x", linea])
+    if codigo == 127:
+        return None
+    return codigo == 0
