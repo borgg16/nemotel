@@ -1,0 +1,137 @@
+"""Registro de propuestas del Asistente en SQLite: qué propuso el modelo, qué decidió el operador
+y qué pasó al ejecutarlo. Es el registro de auditoría del módulo.
+
+Mismo patrón que seguridad_ue/historial.py: con datos de ejemplo (ruta None) vive en memoria; si la
+base de datos no se puede abrir, queda desactivada con su motivo y el asistente sigue funcionando.
+"""
+
+import json
+import os
+import sqlite3
+import threading
+from pathlib import Path
+
+from .schemas import EstadoPropuesta, Propuesta
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS propuestas (
+    id TEXT PRIMARY KEY,
+    hilo_id TEXT NOT NULL,
+    herramienta TEXT NOT NULL,
+    titulo TEXT NOT NULL,
+    parametros TEXT NOT NULL,   -- JSON
+    riesgo TEXT NOT NULL,
+    revertible INTEGER NOT NULL,
+    estado TEXT NOT NULL,       -- propuesta | rechazada | aplicada | fallida
+    ts TEXT NOT NULL,           -- UTC ISO
+    resultado TEXT,
+    aviso TEXT                  -- p. ej. acción forzada que las reglas no recomiendan
+);
+"""
+
+COLUMNAS = "id, hilo_id, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso"
+
+
+class Auditoria:
+    def __init__(self, ruta: Path | None):
+        self._ruta = Path(ruta) if ruta is not None else None
+        self._cerrojo = threading.Lock()
+        self._conexion: sqlite3.Connection | None = None
+        self.motivo: str | None = None
+
+    def _db(self) -> sqlite3.Connection | None:
+        if self._conexion is not None or self.motivo is not None:
+            return self._conexion
+        try:
+            if self._ruta is None:
+                conexion = sqlite3.connect(":memory:", check_same_thread=False)
+            else:
+                self._ruta.parent.mkdir(parents=True, exist_ok=True)
+                conexion = sqlite3.connect(self._ruta, check_same_thread=False)
+            conexion.executescript(ESQUEMA)
+            # Bases de datos creadas antes de existir la columna «aviso»
+            columnas = {fila[1] for fila in conexion.execute("PRAGMA table_info(propuestas)")}
+            if "aviso" not in columnas:
+                conexion.execute("ALTER TABLE propuestas ADD COLUMN aviso TEXT")
+            conexion.commit()
+            self._conexion = conexion
+            self._devolver_al_usuario()
+        except (OSError, sqlite3.Error) as error:
+            self.motivo = f"No se puede usar {self._ruta}: {error}"
+        return self._conexion
+
+    def _devolver_al_usuario(self) -> None:
+        """Con sudo, el fichero lo crea root: se devuelve al usuario que lanzó sudo."""
+        uid, gid = os.environ.get("SUDO_UID"), os.environ.get("SUDO_GID")
+        if self._ruta is None or not uid or not gid or os.geteuid() != 0:
+            return
+        try:
+            os.chown(self._ruta, int(uid), int(gid))
+        except (OSError, ValueError):
+            pass
+
+    @property
+    def disponible(self) -> bool:
+        return self._db() is not None
+
+    def _ejecutar(self, sql: str, args: tuple = ()) -> list[tuple]:
+        with self._cerrojo:
+            db = self._db()
+            if db is None:
+                return []
+            try:
+                filas = db.execute(sql, args).fetchall()
+                db.commit()
+                return filas
+            except sqlite3.Error as error:
+                self.motivo = f"Error de la base de datos: {error}"
+                self._conexion = None
+                return []
+
+    def guardar(self, p: Propuesta) -> None:
+        self._ejecutar(
+            f"INSERT OR IGNORE INTO propuestas ({COLUMNAS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                p.id,
+                p.hilo_id,
+                p.herramienta,
+                p.titulo,
+                json.dumps(p.parametros, ensure_ascii=False),
+                p.riesgo.value,
+                int(p.revertible),
+                p.estado.value,
+                p.ts.isoformat(),
+                p.resultado,
+                p.aviso,
+            ),
+        )
+
+    def decidir(self, propuesta_id: str, estado: EstadoPropuesta, resultado: str | None) -> None:
+        self._ejecutar(
+            "UPDATE propuestas SET estado = ?, resultado = ? WHERE id = ?", (estado.value, resultado, propuesta_id)
+        )
+
+    @staticmethod
+    def _propuesta(fila: tuple) -> Propuesta:
+        id_, hilo, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso = fila
+        return Propuesta(
+            id=id_,
+            hilo_id=hilo,
+            herramienta=herramienta,
+            titulo=titulo,
+            parametros=json.loads(parametros),
+            riesgo=riesgo,
+            revertible=bool(revertible),
+            estado=estado,
+            ts=ts,
+            resultado=resultado,
+            aviso=aviso,
+        )
+
+    def obtener(self, propuesta_id: str) -> Propuesta | None:
+        filas = self._ejecutar(f"SELECT {COLUMNAS} FROM propuestas WHERE id = ?", (propuesta_id,))
+        return self._propuesta(filas[0]) if filas else None
+
+    def listar(self, limite: int = 50) -> list[Propuesta]:
+        filas = self._ejecutar(f"SELECT {COLUMNAS} FROM propuestas ORDER BY ts DESC LIMIT ?", (limite,))
+        return [self._propuesta(f) for f in filas]

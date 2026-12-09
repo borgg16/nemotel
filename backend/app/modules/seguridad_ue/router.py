@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request
 
 from ...core.config import get_settings
+from ...core.seguridad import _nombre_host, proteger  # noqa: F401  (_nombre_host: lo usan las pruebas)
 from . import reglas
 from .ajustes import get_ajustes
 from .collectors import mock
@@ -154,26 +155,8 @@ def reiniciar_contexto() -> None:
 
 # --- Protección de las rutas con efecto ---------------------------------------------------------
 
-HOSTS_LOCALES = {"127.0.0.1", "localhost", "::1"}
-
-
-def _nombre_host(cabecera: str) -> str:
-    """«127.0.0.1:8000» → «127.0.0.1»; «[::1]:8000» → «::1»."""
-    cabecera = cabecera.strip().lower()
-    if cabecera.startswith("["):
-        return cabecera[1 : cabecera.find("]")] if "]" in cabecera else cabecera
-    return cabecera.rsplit(":", 1)[0] if cabecera.count(":") == 1 else cabecera
-
-
-def proteger(request: Request) -> None:
-    cliente = request.client.host if request.client else ""
-    if cliente not in HOSTS_LOCALES or _nombre_host(request.headers.get("host", "")) not in HOSTS_LOCALES:
-        raise HTTPException(
-            status_code=403,
-            detail="Las acciones con efecto solo se aceptan desde este equipo: abre NEMOTEL en http://127.0.0.1:8000.",
-        )
-    if request.headers.get("x-nemotel") != "1":
-        raise HTTPException(status_code=403, detail="Falta la cabecera «X-Nemotel: 1» de la interfaz de NEMOTEL.")
+# proteger() vive en app/core/seguridad.py para que la usen todos los módulos con acciones
+# (Seguridad UE y Asistente). Se importa arriba; _nombre_host se reexporta para las pruebas.
 
 
 def _ejecutar(funcion) -> Respuesta:
@@ -289,19 +272,28 @@ def parar_simulador(request: Request) -> Respuesta:
 
 
 @router.post("/acciones/{accion}", response_model=Respuesta)
-def accionar(accion: Accion, ue: str, request: Request) -> Respuesta:
+def accionar(accion: Accion, ue: str, request: Request, forzar: bool = False) -> Respuesta:
     """Ejecuta sobre un UE la acción que se le recomienda ahora mismo (/acciones/bloquear?ue=…).
 
     Solo se acepta la recomendación vigente y ejecutable: si ha cambiado desde que se pintó la
     pantalla, se rechaza con 409 en vez de hacer otra cosa.
+
+    Con `forzar=true` se acepta también una acción que las reglas no recomiendan ahora, porque el
+    operador la ha confirmado expresamente (lo usa el Asistente). Sigue haciendo falta todo lo demás:
+    el control activado, que la política no sea «solo avisar» y que sea el UE del laboratorio. Queda
+    en el historial como forzada.
     """
     proteger(request)
     c = contexto()
     modo = _comprobar_que_se_puede_actuar(c)
     obs, evaluado = _ue_evaluado(c, modo, ue)
     rec = evaluado.recomendacion
-    _admitir_accion(accion, rec)
-    motivo = "; ".join(f.titulo for f in evaluado.factores) or rec.motivo
+    actual = rec.accion.value if rec else "ninguna"
+    recomendada = _admitir_accion(accion, forzar, obs, rec, actual)
+
+    motivo = _motivo_de_la_accion(evaluado, rec, recomendada, actual)
+    if not recomendada:
+        c.historial.evento("accion", f"{accion.value} forzado por el operador (recomendación: {actual})", ue=ue)
     return _aplicar_accion(c, accion, ue, obs, motivo)
 
 
@@ -325,16 +317,30 @@ def _ue_evaluado(c: Contexto, modo: Modo, ue: str):
     return obs, reglas.evaluar(obs, modo, c.source, *c.disponibles())
 
 
-def _admitir_accion(accion: Accion, rec) -> None:
-    """Solo se acepta la recomendación vigente y ejecutable; si no, 409."""
-    if rec is None or rec.accion is not accion:
-        actual = rec.accion.value if rec else "ninguna"
+def _admitir_accion(accion: Accion, forzar: bool, obs, rec, actual: str) -> bool:
+    """True si la acción es la recomendada; False si se acepta como forzada. Si no procede, 409."""
+    if rec is not None and rec.accion is accion:
+        if not rec.ejecutable:
+            raise HTTPException(status_code=409, detail=rec.nota or "Esta acción no se puede ejecutar ahora.")
+        return True
+    if not forzar:
         raise HTTPException(
             status_code=409,
             detail=f"Ahora no se recomienda «{accion.value}» para este UE (recomendación actual: {actual}).",
         )
-    if not rec.ejecutable:
-        raise HTTPException(status_code=409, detail=rec.nota or "Esta acción no se puede ejecutar ahora.")
+    # Forzada: las mismas condiciones que hacen ejecutable una recomendación, salvo la recomendación
+    if accion is Accion.vigilar:
+        raise HTTPException(status_code=409, detail="«vigilar» no es una acción que se ejecute.")
+    if not obs.controlable:
+        raise HTTPException(status_code=409, detail=reglas.NOTA_NO_CONTROLABLE)
+    return False
+
+
+def _motivo_de_la_accion(evaluado, rec, recomendada: bool, actual: str) -> str:
+    motivo = "; ".join(f.titulo for f in evaluado.factores) or (rec.motivo if rec else "")
+    if recomendada:
+        return motivo
+    return f"forzado por el operador; las reglas recomendaban: {actual}" + (f" ({motivo})" if motivo else "")
 
 
 def _aplicar_accion(c: Contexto, accion: Accion, ue: str, obs, motivo: str) -> Respuesta:

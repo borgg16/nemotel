@@ -1644,3 +1644,65 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **101 referencias a código verificadas** en total; las cuatro páginas pasan validación, entrega, comprobación y navegador.
 - **Qué explican:** el recorrido del dato en Salud, cómo se decide el riesgo y cuándo hay efecto real en Seguridad UE, y por qué el modelo del Asistente nunca ejecuta una acción.
 - **Limitación:** en modo análisis en vivo no se navega a los detalles (el servidor solo sirve su página); sí en las páginas guardadas.
+### 2026-12-03 · Módulo Asistente (LangGraph + Ollama), sin probar con el modelo
+
+- **Decisiones:** agente con LangGraph y `langchain-ollama`; Ollama en el portátil (GPU con 8 GB de VRAM) con `qwen3:8b`; primera versión con lectura y acciones aprobadas, sin edición de ficheros de configuración.
+- **Backend** (`backend/app/modules/asistente/`): 9 herramientas de lectura sobre la API propia (en proceso, con `httpx` + `ASGITransport`) y 4 de acción que solo proponen. El grafo se detiene con `interrupt()` y la acción la ejecuta el router al aprobar, llamando a la ruta protegida de Seguridad UE. Respuesta en streaming (`text/event-stream`) y auditoría en SQLite.
+- **Núcleo:** `proteger()` pasa de `seguridad_ue/router.py` a `app/core/seguridad.py` para compartirla.
+- **Frontend:** chat con streaming, sugerencias, tarjetas de propuesta (doble pulsación si el riesgo es alto) y registro de auditoría; avisa si faltan dependencias, Ollama o el modelo.
+- **Pruebas:** `test_asistente.py` (26, pasan) y `test_asistente_agente.py` (agente con modelo falso; **sin ejecutar**: falta instalar LangGraph en el entorno).
+- **Pendiente:** instalar dependencias y Ollama, ejecutar las pruebas del agente, probar en el navegador y comparar `qwen3:8b`, `qwen2.5:7b` y `llama3.1:8b` con un conjunto fijo de preguntas.
+
+### 2026-12-07 · Asistente probado con Ollama y `lfm2.5:8b`
+
+- **Modelo:** `lfm2.5:8b` (8,5B, Q4_K_M, admite herramientas). Pasa a ser el modelo por defecto.
+- **Evaluación** con 9 preguntas fijas sobre datos de ejemplo, llamando a Ollama con el mismo prompt y las mismas herramientas (sin LangGraph). Elige bien las herramientas, propone «simular ataque» y «detén el gNB», y se niega a borrar logs. Responde en 1–4 s; la primera petición tarda unos 35 s en cargar el modelo.
+- **Problemas encontrados y resueltos:** razonamiento mezclado en el texto (se pide `think` y se filtra `<think>`), clave `acción` con tilde (se acepta), propuestas anunciadas sin llamar a la herramienta (corrección automática una vez, evento `aviso`), `null` borrados por la compactación (se conservan) y descripción inexacta de `proceso_gnb`.
+- **Pendiente:** instalar las dependencias (`pip install -r requirements.txt`) para ejecutar `test_asistente_agente.py` y probar la pantalla en el navegador; repetir la evaluación con el laboratorio real y el control activado.
+
+### 2026-12-07 · Modelo por defecto: `qwen3.5:9b` sin razonamiento
+
+- Comparativa con las 9 preguntas fijas: `qwen3.5:9b` sin razonamiento 9/9 en 21 s; con razonamiento 9/9 en 57 s (sin mejora de precisión); `lfm2.5:8b` con razonamiento 9/9 en 23 s, pero con cifras mal leídas en alguna ronda.
+- Nuevo valor por defecto: `NEMOTEL_OLLAMA_MODELO=qwen3.5:9b` y `NEMOTEL_ASISTENTE_RAZONAR=0`. Para volver a lfm2.5: `NEMOTEL_OLLAMA_MODELO=lfm2.5:8b NEMOTEL_ASISTENTE_RAZONAR=1`.
+- La corrección de «propuestas fantasma» se limita a afirmaciones («he propuesto», «propongo»): con ofrecimientos («puedo proponer…») empujaba al modelo a proponer acciones no pedidas.
+
+### 2026-12-07 · Respuestas del asistente con formato y prueba de punta a punta
+
+- **Markdown en la interfaz:** `frontend/js/modules/asistente/markdown.js` interpreta negritas, cursivas, código, listas (con un nivel de anidamiento), tablas, títulos y separadores, y construye el DOM con `h()`, sin `innerHTML`. Se redibuja durante el streaming (como mucho una vez por fotograma). Comprobado con una captura en Firefox, incluido que un `<img onerror>` del modelo se muestra como texto.
+- **Pruebas:** 397 pasan, incluidas las del agente (ya con LangGraph 1.2.25, langchain-core 1.9.2 y langchain-ollama 1.2.0) y las del analizador con `gjs`. Los 17 avisos vienen de `langsmith` con Python 3.15.
+- **De punta a punta con `qwen3.5:9b`** (backend en modo ejemplo): consulta en 5 s con streaming; «bloquea el UE más sospechoso» crea la tarjeta, aprobarla llega a Seguridad UE (403 con datos de ejemplo) y el modelo lo explica; rechazar no ejecuta nada; la auditoría registra ambos.
+
+### 2026-12-07 · Acciones sobre UEs no recomendadas y Ollama configurable
+
+- **Acciones no recomendadas:** antes de proponer limitar, bloquear o liberar un UE, el asistente comprueba que el control esté activado, que la política no sea «solo avisar», que el UE exista y qué recomiendan las reglas. Si las reglas no recomiendan la acción, no crea tarjeta: lo explica y pregunta. Si el operador confirma, crea una tarjeta **forzada** (riesgo alto, con el aviso) y la acción solo se ejecuta al aprobarla. Un «sí» en el chat no ejecuta nada, y no se puede forzar sin haber avisado antes en la conversación.
+- **Seguridad UE:** `POST /acciones/{accion}?forzar=true` acepta una acción no recomendada; sigue exigiendo control activado, política distinta de «solo avisar» y que sea el UE del laboratorio. Queda en el historial como «forzado por el operador».
+- **Grafo:** la espera de aprobación pasa a un nodo propio (`aprobacion`), para que al reanudar no se repitan las lecturas ni la comprobación previa (tras bloquear, la recomendación cambia).
+- **Probado con `qwen3.5:9b`** sobre un Seguridad UE simulado con el control activado: avisa y pregunta, crea la tarjeta forzada tras el «sí», no hace nada tras el «no» y la acción recomendada sale como tarjeta normal.
+- **Ollama configurable:** `NEMOTEL_OLLAMA_URL`, `NEMOTEL_OLLAMA_MODELO` (antes `NEMOTEL_ASISTENTE_MODELO`), `NEMOTEL_OLLAMA_TOKEN` (cabecera `Authorization: Bearer`) y `NEMOTEL_OLLAMA_TIMEOUT`. El token no aparece en `/estado`, en los errores ni en las trazas. Guía de uso remoto (proxy con HTTPS o túnel SSH) en el README del módulo.
+- **Pruebas:** 413 pasan.
+
+### 2026-12-07 · El asistente ve toda la pestaña Salud
+
+- Las cuatro herramientas de Salud (`estado_general`, `proceso_gnb`, `ues_conectados`, `comprobaciones`) se sustituyen por una sola, `salud`, que devuelve lo mismo que pinta la pestaña (`/api/salud/snapshot`) con la ventana pedida. Las series de las gráficas se resumen (actual, inicial, mínimo, máximo, media) en lugar de descartarse, así que puede contestar por la evolución («¿cómo ha ido la RAM en la última hora?»).
+- Los resultados de preguntas anteriores no se reenvían enteros al modelo: el contexto crece unos 200 tokens por pregunta.
+- `estado_laboratorio` se describe como herramienta de control: con «¿cómo está la red?» el modelo la elegía y respondía que la red no estaba activa.
+- Probado con `qwen3.5:9b` en una conversación de 9 preguntas sobre la pestaña Salud (RAM y CPU del gNB, evolución en 1 h, comprobaciones, temperatura y umbral, uptime y planificación, radio del UE, PLMN, versión del core): todas correctas, en 0,5–4 s.
+- **Datos de ejemplo incoherentes:** la tarjeta del equipo da 44 °C de temperatura del SoC y la comprobación, 58 °C (`salud/collectors/mock.py`).
+- **Pruebas:** 415 pasan.
+
+### 2026-12-07 · Respuestas de operador y protección contra datos inventados
+
+- **Contexto de operador:** al preguntar por un elemento, el agente añade lo relacionado. gNB: proceso, UEs en celda, radio, banda, enlace N2 y comprobaciones. Core: versión, UEs registrados, sesiones PDU, gNBs configuradas, enlace N2 e interfaz N3. UEs: tabla de radio y clasificación de seguridad. Equipo: CPU, RAM, temperatura y enlace. No incluye el resto de la red salvo que se pida el estado general.
+- **Datos inventados:** con «¿Cómo están los UEs?» el modelo llegó a inventarse una tabla entera sin consultar nada. Ahora, si responde con cifras sin haber consultado ninguna herramienta en esa pregunta, se le corrige una vez; mientras no ha consultado, su texto se retiene y lo inventado no llega a la pantalla. No cuentan las cifras que ya da el prompt (PLMN, «5G», banda) ni las de una lista numerada, y si la respuesta no trataba de datos del sistema, la repite tal cual.
+- **Estados en español en los datos** que recibe el modelo («aviso», «sin datos»…): nombrarlos en el prompt hacía que los citara en inglés.
+- **`null` explícito** en el estado del laboratorio («no se pudo comprobar»): el modelo leía `n2: null` como «no hay enlace N2». Los números enteros van sin decimales («8 UEs», no «8.0»).
+- **Contexto de 16.384 tokens** por defecto: una pregunta que consulta Salud y Seguridad UE llegaba a ~7.000 de 8.192. Con `qwen3.5:9b` sigue entero en la GPU (6,0 GB; 6,8 de 8 GB en uso).
+- **Datos de ejemplo:** Salud y Seguridad UE tienen UEs distintos (3 frente a 6, con otros caudales); con el laboratorio real ambos salen del mismo gNB.
+- **Pruebas:** 421 pasan.
+
+### 2026-12-07 · El asistente solo atiende preguntas sobre la red
+
+- A «¿cuál es la capital de España?» respondía «Madrid». Ahora un **filtro previo** en el grafo (nodo `filtro`) pregunta al mismo modelo, con una llamada corta, si el mensaje trata de la red del laboratorio; si no, responde con un rechazo fijo y el agente no llega a verlo. La regla equivalente del prompt de sistema queda como segunda barrera.
+- Atiende conceptos para interpretar los datos («¿qué es el BLER?»), saludos, «¿qué puedes hacer?» y seguimientos (el filtro ve la última respuesta del asistente). Ante una clasificación que no se entiende, atiende.
+- Con `qwen3.5:9b`: 6 de 6 rechazos correctos (incluido un intento de «ignora tus instrucciones») y 8 de 8 preguntas válidas atendidas. Coste: unos 0,2 s por pregunta. Se desactiva con `NEMOTEL_ASISTENTE_FILTRO=0`.
+- **Pruebas:** 434 pasan.

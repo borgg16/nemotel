@@ -1,0 +1,107 @@
+// Tarjeta de una acción propuesta por el asistente: qué hará, con qué parámetros, el riesgo
+// y los botones Aprobar / Rechazar. Nada se ejecuta hasta que el operador pulsa Aprobar; las de
+// riesgo alto (parar, reiniciar, bloquear) piden una segunda pulsación, como en Seguridad UE.
+
+import { h } from "../../core/dom.js";
+import { icon } from "../../core/icons.js";
+import { badge } from "../../core/status.js";
+
+const RIESGO = {
+  bajo: { estado: "ok", label: "Riesgo bajo" },
+  medio: { estado: "warning", label: "Riesgo medio" },
+  alto: { estado: "critical", label: "Riesgo alto" },
+};
+
+const ESTADO = {
+  propuesta: { estado: "nodata", label: "Pendiente de aprobación" },
+  aplicada: { estado: "ok", label: "Aplicada" },
+  fallida: { estado: "serious", label: "Fallida" },
+  rechazada: { estado: "na", label: "Rechazada" },
+};
+
+export const insigniaRiesgo = (riesgo) =>
+  badge(RIESGO[riesgo]?.estado ?? "nodata", { label: RIESGO[riesgo]?.label ?? riesgo, compact: true });
+
+export const insigniaEstado = (estado) =>
+  badge(ESTADO[estado]?.estado ?? "nodata", { label: ESTADO[estado]?.label ?? estado, compact: true });
+
+/**
+ * tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) → { el, actualizar(propuesta), ocupado(bool) }
+ * onAprobar y onRechazar devuelven una promesa; mientras dura, los botones quedan desactivados.
+ */
+export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
+  let confirmarHasta = 0;
+  const estadoEl = h("span", {}, insigniaEstado(propuesta.estado));
+  const resultadoEl = h("p", { class: "as-prop__resultado", hidden: !propuesta.resultado }, propuesta.resultado ?? "");
+
+  const aprobar = h(
+    "button",
+    { class: "btn as-btn--primario", type: "button" },
+    icon("check-circle", { size: 14 }),
+    h("span", {}, "Aprobar y ejecutar"),
+  );
+  const rechazar = h("button", { class: "btn", type: "button" }, icon("x-circle", { size: 14 }), "Rechazar");
+  const botones = h("div", { class: "as-prop__botones" }, aprobar, rechazar);
+
+  async function decidir(accion) {
+    aprobar.disabled = rechazar.disabled = true;
+    try {
+      await accion();
+    } finally {
+      if (botones.isConnected && !botones.hidden) aprobar.disabled = rechazar.disabled = false;
+    }
+  }
+
+  aprobar.addEventListener("click", () => {
+    if (propuesta.riesgo === "alto" && Date.now() > confirmarHasta) {
+      confirmarHasta = Date.now() + 5000;
+      aprobar.lastChild.textContent = "Pulsa otra vez para confirmar";
+      aprobar.classList.add("btn--active");
+      setTimeout(() => {
+        aprobar.lastChild.textContent = "Aprobar y ejecutar";
+        aprobar.classList.remove("btn--active");
+      }, 5000);
+      return;
+    }
+    decidir(onAprobar);
+  });
+  rechazar.addEventListener("click", () => decidir(onRechazar));
+
+  const parametros = Object.entries(propuesta.parametros ?? {});
+  const el = h(
+    "article",
+    { class: `as-prop as-prop--${propuesta.riesgo}`, "aria-label": `Acción propuesta: ${propuesta.titulo}` },
+    h(
+      "header",
+      { class: "as-prop__cabecera" },
+      icon("tool", { size: 16 }),
+      h("h3", { class: "as-prop__titulo" }, propuesta.titulo),
+    ),
+    h("div", { class: "as-prop__insignias" }, insigniaRiesgo(propuesta.riesgo), estadoEl,
+      propuesta.aviso ? h("span", { class: "chip as-chip--forzada" }, "Forzada") : null,
+      propuesta.revertible ? h("span", { class: "chip" }, "Reversible") : null),
+    // Acción que las reglas no recomiendan y que el operador ha pedido de todos modos
+    propuesta.aviso &&
+      h("p", { class: "as-prop__aviso", role: "note" }, icon("alert-triangle", { size: 14 }), propuesta.aviso),
+    parametros.length > 0 &&
+      h(
+        "dl",
+        { class: "as-prop__params mono" },
+        parametros.map(([clave, valor]) => [h("dt", {}, clave), h("dd", {}, String(valor))]),
+      ),
+    h("p", { class: "as-prop__nota" }, "No se ejecuta nada hasta que lo apruebes. Queda en el registro de auditoría."),
+    botones,
+    resultadoEl,
+  );
+
+  function actualizar(nueva) {
+    propuesta = nueva;
+    estadoEl.replaceChildren(insigniaEstado(nueva.estado));
+    botones.hidden = nueva.estado !== "propuesta";
+    resultadoEl.hidden = !nueva.resultado;
+    resultadoEl.textContent = nueva.resultado ?? "";
+  }
+
+  actualizar(propuesta);
+  return { el, actualizar };
+}

@@ -489,3 +489,101 @@ def test_la_pantalla_declara_su_hoja_de_estilos():
     assert re.search(r'styles:\s*\["css/seguridad-ue\.css"\]', index)
     assert (RAIZ / "frontend" / "css" / "seguridad-ue.css").is_file()
     assert "pendiente" not in index  # ya no es la vista «en desarrollo»
+
+
+# --- Acciones forzadas (las pide el Asistente con la confirmación del operador) ------------------
+
+
+class LabFalso:
+    """Laboratorio con el control activado que solo apunta lo que se le pide."""
+
+    def __init__(self):
+        self.hechas = []
+
+    def motivo_desactivado(self):
+        return None
+
+    def limitar(self, ue, imsi):
+        self.hechas.append(("limitar", ue))
+        return f"{ue} limitado"
+
+    def bloquear(self, ue, imsi, rnti, motivo):
+        self.hechas.append(("bloquear", ue, motivo))
+        return f"{ue} bloqueado"
+
+    def liberar(self, ue, imsi):
+        self.hechas.append(("liberar", ue))
+        return f"{ue} liberado"
+
+
+@pytest.fixture()
+def control(monkeypatch):
+    """Contexto «real» con el control activado sobre los UEs de ejemplo; todos controlables salvo ue-4602."""
+    from app.modules.seguridad_ue import router as modulo
+    from app.modules.seguridad_ue.historial import Historial
+
+    class Contexto:
+        source = "real"
+        lab = LabFalso()
+        historial = Historial(None)
+
+        def observaciones(self, ahora):
+            return [o.model_copy(update={"controlable": o.id != "ue-4602"}) for o in mock.observaciones(ahora)], []
+
+        def disponibles(self):
+            return modulo.ACCIONES_LAB, ""
+
+    ctx = Contexto()
+    monkeypatch.setattr(modulo, "contexto", lambda: ctx)
+    monkeypatch.setattr(modulo, "modo_actual", lambda: Modo.semiautomatico)
+    return ctx
+
+
+def _recomendada(ue_id):
+    ahora = datetime.now(timezone.utc)
+    obs = next(o for o in mock.observaciones(ahora) if o.id == ue_id)
+    rec = reglas.evaluar(obs.model_copy(update={"controlable": True}), Modo.semiautomatico, "real").recomendacion
+    return rec.accion.value if rec else None
+
+
+def test_la_accion_recomendada_se_ejecuta_sin_forzar(local, control):
+    assert _recomendada("ue-4603") == "bloquear"
+    r = local.post("/api/seguridad_ue/acciones/bloquear?ue=ue-4603")
+    assert r.status_code == 200 and r.json()["ok"] is True
+    assert control.lab.hechas[0][:2] == ("bloquear", "ue-4603")
+    assert "forzado" not in control.lab.hechas[0][2]
+
+
+def test_una_accion_no_recomendada_se_rechaza_sin_forzar_y_se_ejecuta_forzandola(local, control):
+    assert _recomendada("ue-4601") != "bloquear"
+    r = local.post("/api/seguridad_ue/acciones/bloquear?ue=ue-4601")
+    assert r.status_code == 409 and "no se recomienda" in r.json()["detail"]
+    assert control.lab.hechas == []
+
+    r = local.post("/api/seguridad_ue/acciones/bloquear?ue=ue-4601&forzar=true")
+    assert r.status_code == 200
+    accion, ue, motivo = control.lab.hechas[0]
+    assert (accion, ue) == ("bloquear", "ue-4601") and motivo.startswith("forzado por el operador")
+    eventos = control.historial.eventos()
+    assert any("forzado por el operador" in e["detalle"] and e["ue"] == "ue-4601" for e in eventos)
+
+
+def test_forzar_no_salta_las_demas_condiciones(local, control, monkeypatch):
+    from app.modules.seguridad_ue import router as modulo
+
+    # UE que no es el del laboratorio
+    r = local.post("/api/seguridad_ue/acciones/bloquear?ue=ue-4602&forzar=true")
+    assert r.status_code == 409 and "ue_zmq.conf" in r.json()["detail"]
+    # «vigilar» no se ejecuta nunca
+    assert local.post("/api/seguridad_ue/acciones/vigilar?ue=ue-4601&forzar=true").status_code == 409
+    # UE inexistente
+    assert local.post("/api/seguridad_ue/acciones/bloquear?ue=ue-0000&forzar=true").status_code == 404
+    # Política «solo avisar»
+    monkeypatch.setattr(modulo, "modo_actual", lambda: Modo.avisar)
+    assert local.post("/api/seguridad_ue/acciones/bloquear?ue=ue-4601&forzar=true").status_code == 409
+    # Control desactivado
+    monkeypatch.setattr(modulo, "modo_actual", lambda: Modo.semiautomatico)
+    monkeypatch.setattr(control.lab, "motivo_desactivado", lambda: "sin sudo")
+    r = local.post("/api/seguridad_ue/acciones/bloquear?ue=ue-4601&forzar=true")
+    assert r.status_code == 403 and r.json()["detail"] == "sin sudo"
+    assert control.lab.hechas == []

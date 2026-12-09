@@ -8,3 +8,8 @@ pyyaml>=6.0
 pytest>=8.0
 
 # --- Dependencias por módulo: añadid las vuestras aquí debajo, con un comentario con el nombre del módulo ---
+
+# asistente: agente con LangGraph sobre un LLM local servido por Ollama
+langgraph>=1.0,<2
+langchain-core>=1.0,<2
+langchain-ollama>=1.0,<2

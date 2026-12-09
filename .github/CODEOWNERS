@@ -34,5 +34,6 @@
 #
 # /backend/app/modules/asistente/        @usuario
 # /backend/tests/test_asistente.py       @usuario
+# /backend/tests/test_asistente_agente.py @usuario
 # /frontend/js/modules/asistente/        @usuario
 # /frontend/css/asistente.css            @usuario

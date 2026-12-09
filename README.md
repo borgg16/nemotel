@@ -7,15 +7,15 @@ Unifica cuatro módulos, cada uno en su pestaña:
 |---|---|---|
 | Salud | En desarrollo | `main` |
 | Logs | Pendiente | `feat/logs` |
-| Seguridad UE | Pendiente | `feat/seguridad-ue` |
-| Asistente | Pendiente | `feat/asistente` |
+| Seguridad UE | Integrado | `feat/seguridad-ue` |
+| Asistente | En desarrollo (necesita Ollama; ver `backend/app/modules/asistente/README.md`) | `feat/asistente` |
 
 ## Estructura
 
 ```
 nemotel/
 ├─ backend/        API en FastAPI. Un paquete por módulo en app/modules/
-├─ frontend/       Interfaz web de Salud (HTML, CSS y JavaScript sin compilar)
+├─ frontend/       Interfaz web: una carpeta por pestaña (HTML, CSS y JavaScript sin compilar)
 ├─ deploy/         Pila de monitorización: Prometheus y exporters (Fase 2)
 ├─ design/         Referencia visual: DESIGN.md, pantallas y logo
 ├─ docs/           Guías: cómo desarrollar un módulo (MODULOS.md)

@@ -149,13 +149,15 @@ Rutas previstas: `POST /api/acciones` (proponer), `POST /api/acciones/{id}/aprob
 
 Reglas: nada con efecto real se ejecuta sin aprobación explícita (salvo el modo automático de Seguridad UE, que debe ser visible y reversible), y toda acción queda registrada.
 
+Mientras no exista, lo que ya es común está en `backend/app/core/seguridad.py`: `proteger(request)`, que acepta una ruta con efecto solo desde este equipo y con la cabecera `X-Nemotel: 1`. La usan Seguridad UE y Asistente; el Asistente ejecuta sus acciones a través de las rutas de Seguridad UE, sin duplicarlas.
+
 ## 11. Decisiones abiertas por módulo
 
 | Módulo | Primera tarea | Preguntas por resolver |
 |---|---|---|
 | Logs | Contrato de un evento de log, agrupación de repetidos y ficha de solución del administrador | ¿De dónde salen los logs? Los del gNB crecen 15-20 MB por minuto. ¿Dónde se guardan las soluciones anotadas? |
 | Seguridad UE | Contrato de UE con puntuación de riesgo, estado y acciones | ¿Qué datos de tráfico por UE existen para entrenar el modelo? ¿Cómo se bloquea un UE en el gNB? ¿Modo avisar, semiautomático o automático? |
-| Asistente | Contrato del chat y de las tarjetas de acción con diferencias | ¿Qué puede tocar el agente? ¿Con qué modelo? Los cambios deben pasar por una lista cerrada y pedir aprobación |
+| Asistente | Hecho: chat en streaming y tarjetas de acción (`backend/app/modules/asistente/README.md`) | Decidido: LangGraph con Ollama local (`qwen3.5:9b`), lista cerrada de herramientas y aprobación del operador. Pendiente: editar ficheros de configuración con diferencias y revertir |
 
 Seguridad UE y Asistente dependen además del servicio compartido de acciones (sección 10).
 

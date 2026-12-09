@@ -1,7 +1,452 @@
-import { vistaPendiente } from "../../shared/pendiente.js";
+// Pantalla del Asistente: chat con un modelo local (Ollama) que consulta Salud y Seguridad UE
+// y propone acciones que el operador aprueba o rechaza.
+//
+//   1. mount() comprueba GET /api/asistente/estado (dependencias, Ollama, modelo). Si no está
+//      disponible, lo explica y vuelve a comprobarlo cada 15 s; el chat queda desactivado.
+//   2. Cada mensaje abre un POST /chat en streaming: el texto llega a trozos, las consultas a
+//      herramientas se ven como líneas y una acción llega como tarjeta (propuesta.js).
+//   3. Aprobar o rechazar es otro POST en streaming: primero llega el resultado y después la
+//      explicación del modelo.
+//   4. El hilo de la conversación se recuerda en sessionStorage para recuperarlo al volver a la
+//      pestaña (el backend lo guarda en memoria: se pierde si se reinicia).
+//
+// El texto del modelo se pinta siempre como texto (h(), textContent), nunca como HTML: puede
+// repetir cadenas de los logs del UE.
 
-export default vistaPendiente({
-  titulo: "Asistente de configuración",
-  descripcion: "Permitirá pedir cambios de configuración en lenguaje natural, con aprobación antes de aplicarlos.",
-  rama: "feat/asistente",
-});
+import { clear, h } from "../../core/dom.js";
+import { utc } from "../../core/format.js";
+import { icon } from "../../core/icons.js";
+import { panelHead } from "../../shared/panel.js";
+import { stateMessage } from "../../shared/state-message.js";
+import { asistenteApi } from "./api.js";
+import { markdown } from "./markdown.js";
+import { insigniaEstado, tarjetaPropuesta } from "./propuesta.js";
+
+const CLAVE_HILO = "nemotel.asistente.hilo";
+const REINTENTO_MS = 15000;
+
+const SUGERENCIAS = [
+  "¿Cómo está el sistema?",
+  "¿Hay algún UE sospechoso?",
+  "¿Qué está en marcha en el laboratorio?",
+  "Simula un ataque UDP de subida a 30 Mb/s durante 30 s",
+];
+
+const ETIQUETAS = {
+  salud: "Salud de la red",
+  panorama_seguridad: "Panorama de seguridad",
+  detalle_ue: "Ficha de seguridad del UE",
+  reglas_seguridad: "Reglas de seguridad",
+  historial_seguridad: "Historial de seguridad",
+  estado_laboratorio: "Estado del laboratorio",
+  controlar_laboratorio: "Propuesta de control del laboratorio",
+  simular_trafico: "Propuesta de simulación",
+  parar_simulacion: "Propuesta de parar la simulación",
+  actuar_sobre_ue: "Propuesta de acción sobre un UE",
+};
+
+function leerHilo() {
+  try {
+    return sessionStorage.getItem(CLAVE_HILO);
+  } catch {
+    return null;
+  }
+}
+
+function guardarHilo(id) {
+  try {
+    if (id) sessionStorage.setItem(CLAVE_HILO, id);
+    else sessionStorage.removeItem(CLAVE_HILO);
+  } catch {
+    // sin almacenamiento: el hilo solo dura mientras la pestaña esté abierta
+  }
+}
+
+export default {
+  styles: ["css/asistente.css"],
+
+  mount(container, { toast }) {
+    let hiloId = leerHilo();
+    let disponible = false;
+    let ocupado = false;
+    let pendienteId = null;
+    let abortar = new AbortController();
+    let reintento = null;
+    const tarjetas = new Map();
+
+    // --- Esqueleto ---------------------------------------------------------------------------
+
+    const subtitulo = h("span", {}, "Ollama local");
+    const nueva = h(
+      "button",
+      { class: "btn", type: "button", onClick: () => nuevaConversacion() },
+      icon("arrow-right", { size: 14 }),
+      "Nueva conversación",
+    );
+    const aviso = h("div", { class: "as-aviso" });
+    const log = h("div", { class: "as-log", role: "log", "aria-live": "polite", "aria-label": "Conversación" });
+    const pensando = h("p", { class: "as-pensando", hidden: true }, icon("clock", { size: 14 }), "Pensando…");
+    const entrada = h("textarea", {
+      class: "as-entrada",
+      rows: 2,
+      maxlength: 4000,
+      placeholder: "Pregunta por el estado de la red o pide una acción…",
+      "aria-label": "Mensaje para el asistente",
+    });
+    const enviar = h(
+      "button",
+      { class: "btn as-btn--primario", type: "submit" },
+      icon("arrow-right", { size: 14 }),
+      "Enviar",
+    );
+    const formulario = h("form", { class: "as-form" }, entrada, enviar);
+    const sugerencias = h(
+      "div",
+      { class: "as-sugerencias" },
+      SUGERENCIAS.map((texto) =>
+        h(
+          "button",
+          {
+            class: "chip as-sugerencia",
+            type: "button",
+            onClick: () => {
+              entrada.value = texto;
+              entrada.focus();
+            },
+          },
+          texto,
+        ),
+      ),
+    );
+    const listaAuditoria = h("div", { class: "as-aud" });
+
+    container.append(
+      h(
+        "div",
+        { class: "as" },
+        h(
+          "section",
+          { class: "panel as-chat", "aria-labelledby": "as-titulo" },
+          panelHead({ id: "as-titulo", title: "Asistente", subtitle: subtitulo, iconName: "terminal", right: nueva }),
+          aviso,
+          log,
+          pensando,
+          sugerencias,
+          formulario,
+        ),
+        h(
+          "section",
+          { class: "panel", "aria-labelledby": "as-aud-titulo" },
+          panelHead({
+            id: "as-aud-titulo",
+            title: "Registro de auditoría",
+            subtitle: "Propuestas del asistente y su resultado",
+            iconName: "shield",
+          }),
+          listaAuditoria,
+        ),
+      ),
+    );
+
+    // --- Controles -----------------------------------------------------------------------------
+
+    function refrescarControles() {
+      const bloqueado = !disponible || ocupado || pendienteId !== null;
+      entrada.disabled = enviar.disabled = bloqueado;
+      for (const b of sugerencias.querySelectorAll("button")) b.disabled = bloqueado;
+      nueva.disabled = ocupado;
+      pensando.hidden = !ocupado;
+      entrada.placeholder =
+        pendienteId !== null
+          ? "Aprueba o rechaza la acción propuesta para seguir…"
+          : "Pregunta por el estado de la red o pide una acción…";
+    }
+
+    function bajar() {
+      log.scrollTop = log.scrollHeight;
+    }
+
+    // --- Mensajes --------------------------------------------------------------------------------
+
+    // Mensaje del operador: texto tal cual. Mensaje del asistente: Markdown (markdown.js), que se
+    // vuelve a dibujar a medida que llega el streaming, como mucho una vez por fotograma.
+    function burbuja(rol, texto = "") {
+      const esAsistente = rol === "asistente";
+      const cuerpo = esAsistente
+        ? h("div", { class: "as-msg__texto as-md" }, markdown(texto))
+        : h("p", { class: "as-msg__texto" }, texto);
+      log.append(
+        h(
+          "div",
+          { class: `as-msg as-msg--${rol}` },
+          h("span", { class: "as-msg__quien" }, esAsistente ? "Asistente" : "Tú"),
+          cuerpo,
+        ),
+      );
+      bajar();
+
+      let crudo = texto;
+      let pendiente = false;
+      return {
+        anadir(trozo) {
+          crudo += trozo;
+          if (pendiente) return;
+          pendiente = true;
+          requestAnimationFrame(() => {
+            pendiente = false;
+            cuerpo.replaceChildren(markdown(crudo));
+            bajar();
+          });
+        },
+      };
+    }
+
+    function lineaHerramienta(nombre, args) {
+      const argumentos = Object.entries(args ?? {})
+        .map(([k, v]) => `${k}=${v}`)
+        .join(" ");
+      log.append(
+        h(
+          "p",
+          { class: "as-tool" },
+          icon("terminal", { size: 12 }),
+          h("span", {}, ETIQUETAS[nombre] ?? nombre),
+          h("span", { class: "mono" }, `${nombre}${argumentos ? ` · ${argumentos}` : ""}`),
+        ),
+      );
+      bajar();
+    }
+
+    function lineaError(texto) {
+      log.append(h("p", { class: "as-msg as-msg--error", role: "alert" }, icon("alert-triangle", { size: 14 }), texto));
+      bajar();
+    }
+
+    function anadirTarjeta(propuesta) {
+      const tarjeta = tarjetaPropuesta(propuesta, {
+        onAprobar: () => decidir("aprobar", propuesta),
+        onRechazar: () => decidir("rechazar", propuesta),
+      });
+      tarjetas.set(propuesta.id, tarjeta);
+      if (propuesta.estado === "propuesta") pendienteId = propuesta.id;
+      log.append(tarjeta.el);
+      bajar();
+    }
+
+    // --- Streaming -------------------------------------------------------------------------------
+
+    async function procesar(eventos) {
+      let actual = null; // burbuja del asistente que se está escribiendo
+      for await (const ev of eventos) {
+        switch (ev.tipo) {
+          case "hilo":
+          case "fin":
+            hiloId = ev.hilo_id;
+            guardarHilo(hiloId);
+            break;
+          case "texto":
+            actual ??= burbuja("asistente");
+            actual.anadir(ev.texto);
+            break;
+          case "herramienta":
+            actual = null;
+            lineaHerramienta(ev.nombre, ev.args);
+            break;
+          case "propuesta":
+            actual = null;
+            anadirTarjeta(ev.propuesta);
+            break;
+          case "resultado":
+            tarjetas.get(ev.propuesta.id)?.actualizar(ev.propuesta);
+            if (pendienteId === ev.propuesta.id) pendienteId = null;
+            toast(`${ev.propuesta.titulo}: ${insigniaEstado(ev.propuesta.estado).textContent}`);
+            cargarAuditoria();
+            break;
+          case "aviso":
+            actual = null;
+            log.append(h("p", { class: "as-tool" }, icon("info", { size: 12 }), ev.detalle));
+            bajar();
+            break;
+          case "error":
+            actual = null;
+            lineaError(ev.detalle);
+            break;
+        }
+      }
+    }
+
+    async function correr(peticion) {
+      ocupado = true;
+      refrescarControles();
+      try {
+        await procesar(peticion({ signal: abortar.signal }));
+      } catch (error) {
+        if (error?.name !== "AbortError") lineaError(error.message || String(error));
+      } finally {
+        ocupado = false;
+        refrescarControles();
+      }
+    }
+
+    function decidir(accion, propuesta) {
+      return correr((opciones) => asistenteApi[accion](hiloId, propuesta.id, opciones));
+    }
+
+    formulario.addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      const texto = entrada.value.trim();
+      if (!texto || entrada.disabled) return;
+      entrada.value = "";
+      burbuja("usuario", texto);
+      correr((opciones) => asistenteApi.chat(texto, hiloId, opciones));
+    });
+
+    entrada.addEventListener("keydown", (evento) => {
+      if (evento.key === "Enter" && !evento.shiftKey && !evento.isComposing) {
+        evento.preventDefault();
+        formulario.requestSubmit();
+      }
+    });
+
+    function bienvenida() {
+      log.append(
+        h(
+          "div",
+          { class: "as-msg as-msg--asistente" },
+          h("span", { class: "as-msg__quien" }, "Asistente"),
+          h(
+            "p",
+            { class: "as-msg__texto" },
+            "Puedo consultar la salud de la red y la seguridad de los UEs, y proponer acciones sobre el " +
+              "laboratorio. Ninguna acción se ejecuta sin tu aprobación.",
+          ),
+        ),
+      );
+    }
+
+    function nuevaConversacion() {
+      abortar.abort();
+      abortar = new AbortController();
+      hiloId = null;
+      pendienteId = null;
+      guardarHilo(null);
+      tarjetas.clear();
+      clear(log);
+      bienvenida();
+      refrescarControles();
+      entrada.focus();
+    }
+
+    async function recuperarHilo() {
+      if (!hiloId) {
+        bienvenida();
+        return;
+      }
+      try {
+        const hilo = await asistenteApi.hilo(hiloId);
+        if (hilo.mensajes.length === 0 && !hilo.pendiente) throw new Error("hilo vacío");
+        for (const m of hilo.mensajes) {
+          if (m.rol === "herramienta") lineaHerramienta(m.nombre, {});
+          else burbuja(m.rol, m.texto);
+        }
+        if (hilo.pendiente) anadirTarjeta(hilo.pendiente);
+      } catch {
+        // el backend se reinició o el asistente no está disponible: se empieza de cero
+        hiloId = null;
+        guardarHilo(null);
+        clear(log);
+        bienvenida();
+      }
+      refrescarControles();
+    }
+
+    // --- Estado del asistente -------------------------------------------------------------------
+
+    async function comprobarEstado() {
+      let estado;
+      try {
+        estado = await asistenteApi.estado();
+      } catch (error) {
+        estado = { disponible: false, motivo: `No se puede consultar el asistente: ${error.message}` };
+      }
+      disponible = estado.disponible;
+      if (estado.modelo) subtitulo.textContent = `Ollama · ${estado.modelo}`;
+      clear(aviso);
+      if (!disponible) {
+        aviso.append(
+          stateMessage({
+            icon: "alert-triangle",
+            title: "El asistente no está disponible",
+            detail: estado.motivo ?? "Motivo desconocido.",
+            action: { label: "Reintentar", onClick: () => comprobarEstado() },
+            compact: true,
+          }),
+        );
+      }
+      clearTimeout(reintento);
+      if (!disponible) reintento = setTimeout(comprobarEstado, REINTENTO_MS);
+      refrescarControles();
+    }
+
+    // --- Auditoría -------------------------------------------------------------------------------
+
+    async function cargarAuditoria() {
+      let datos;
+      try {
+        datos = await asistenteApi.propuestas(20);
+      } catch (error) {
+        clear(listaAuditoria).append(
+          stateMessage({ icon: "x-circle", title: "No se pudo cargar el registro", detail: error.message, compact: true }),
+        );
+        return;
+      }
+      clear(listaAuditoria);
+      if (!datos.disponible) {
+        listaAuditoria.append(
+          stateMessage({ icon: "slash-circle", title: "Registro no disponible", detail: datos.motivo, compact: true }),
+        );
+        return;
+      }
+      if (datos.propuestas.length === 0) {
+        listaAuditoria.append(
+          stateMessage({
+            icon: "info",
+            title: "Todavía no hay propuestas",
+            detail: "Cada acción que proponga el asistente quedará aquí con su decisión y su resultado.",
+            compact: true,
+          }),
+        );
+        return;
+      }
+      listaAuditoria.append(
+        h(
+          "ol",
+          { class: "as-aud__lista" },
+          datos.propuestas.map((p) =>
+            h(
+              "li",
+              { class: "as-aud__item" },
+              h("span", { class: "as-aud__hora mono" }, utc(p.ts).slice(11, 16) + " UTC"),
+              h("span", { class: "as-aud__titulo" }, p.titulo),
+              h("span", { class: "as-aud__insignias" }, insigniaEstado(p.estado),
+                p.aviso ? h("span", { class: "chip as-chip--forzada" }, "Forzada") : null),
+              p.resultado && h("span", { class: "as-aud__resultado" }, p.resultado),
+            ),
+          ),
+        ),
+      );
+    }
+
+    refrescarControles();
+    comprobarEstado();
+    recuperarHilo();
+    cargarAuditoria();
+
+    return {
+      unmount() {
+        abortar.abort();
+        clearTimeout(reintento);
+      },
+    };
+  },
+};
