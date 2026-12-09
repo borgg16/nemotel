@@ -1,0 +1,392 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEMOTEL · Seguridad UE: detección por reglas y control del laboratorio",
+    "locale": "es",
+    "output": "architecture/nemotel-seguridad-ue.html",
+    "quality_profile": "showcase",
+    "parentHref": "nemotel-arquitectura.html",
+    "repository": {
+      "url": "https://github.com/borgg16/nemotel.git",
+      "link_mode": "local-only",
+      "revision": "d3f01ee144252b98b956049205b1a0be239fb2ad"
+    },
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "pestana",
+      "type": "frontend",
+      "label": "Pestaña Seguridad UE",
+      "sublabel": "panorama, control, simulador, historial",
+      "sources": [
+        {
+          "path": "frontend/js/modules/seguridad-ue/index.js",
+          "line": 57,
+          "end_line": 60,
+          "label": "cuatro lecturas de la API"
+        },
+        {
+          "path": "frontend/js/modules/seguridad-ue/laboratorio.js",
+          "line": 20,
+          "end_line": 30,
+          "label": "POST con la cabecera X-Nemotel"
+        }
+      ]
+    },
+    {
+      "id": "router",
+      "type": "backend",
+      "label": "Router de Seguridad UE",
+      "sublabel": "panorama, modo, acciones",
+      "tag": "/api/seguridad_ue",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/router.py",
+          "line": 174,
+          "end_line": 183,
+          "label": "panorama: observa y evalúa"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/router.py",
+          "line": 244,
+          "end_line": 250,
+          "label": "control del laboratorio"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/router.py",
+          "line": 274,
+          "end_line": 290,
+          "label": "acción sobre un UE"
+        }
+      ]
+    },
+    {
+      "id": "reglas",
+      "type": "backend",
+      "label": "Reglas de detección",
+      "sublabel": "riesgo 0-100 y acción recomendada",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/reglas.py",
+          "line": 159,
+          "end_line": 206,
+          "label": "tres reglas con puntos"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/reglas.py",
+          "line": 216,
+          "end_line": 221,
+          "label": "trámite según el modo"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/reglas.py",
+          "line": 266,
+          "end_line": 296,
+          "label": "evaluar un UE"
+        }
+      ]
+    },
+    {
+      "id": "mock",
+      "type": "backend",
+      "label": "Fuente de ejemplo",
+      "sublabel": "seis UEs de muestra · por defecto",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/collectors/mock.py",
+          "line": 1,
+          "end_line": 12,
+          "label": "casos de la pantalla"
+        }
+      ]
+    },
+    {
+      "id": "fuente",
+      "type": "backend",
+      "label": "Fuente real",
+      "sublabel": "junta tráfico, registros y bloqueos",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/collectors/real.py",
+          "line": 48,
+          "end_line": 64,
+          "label": "FuenteReal"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/router.py",
+          "line": 82,
+          "end_line": 100,
+          "label": "Contexto elige mock o real"
+        }
+      ]
+    },
+    {
+      "id": "colector",
+      "type": "backend",
+      "label": "Colector de tráfico",
+      "sublabel": "subida y bajada de cada UE",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/collectors/gnb_ues.py",
+          "line": 45,
+          "end_line": 60,
+          "label": "ColectorUEs en un hilo"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/collectors/gnb_ues.py",
+          "line": 150,
+          "end_line": 160,
+          "label": "metrics_subscribe"
+        }
+      ]
+    },
+    {
+      "id": "registros",
+      "type": "backend",
+      "label": "Registros del UE",
+      "sublabel": "intentos y fallos de registro",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/collectors/registros_ue.py",
+          "line": 46,
+          "end_line": 58,
+          "label": "Intento de registro"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/collectors/registros_ue.py",
+          "line": 60,
+          "end_line": 70,
+          "label": "lee ue.log"
+        }
+      ]
+    },
+    {
+      "id": "historial",
+      "type": "database",
+      "label": "Historial",
+      "sublabel": "SQLite · registros, eventos, bloqueados",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/historial.py",
+          "line": 25,
+          "end_line": 48,
+          "label": "tablas"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/historial.py",
+          "line": 58,
+          "end_line": 62,
+          "label": "Historial"
+        }
+      ]
+    },
+    {
+      "id": "lab",
+      "type": "security",
+      "label": "Control del laboratorio",
+      "sublabel": "arrancar, limitar, bloquear, simular",
+      "tag": "efecto real",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
+          "line": 108,
+          "end_line": 120,
+          "label": "solo con control activado y root"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
+          "line": 357,
+          "end_line": 384,
+          "label": "limitar y bloquear"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
+          "line": 407,
+          "end_line": 430,
+          "label": "simulador de ataques"
+        }
+      ]
+    },
+    {
+      "id": "proteger",
+      "type": "security",
+      "label": "proteger()",
+      "sublabel": "origen local y cabecera X-Nemotel",
+      "tag": "núcleo",
+      "sources": [
+        {
+          "path": "backend/app/core/seguridad.py",
+          "line": 25,
+          "end_line": 33,
+          "label": "rechaza con 403"
+        }
+      ]
+    },
+    {
+      "id": "gnb",
+      "type": "external",
+      "label": "gNB OCUDU",
+      "sublabel": "WebSocket de métricas",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
+          "line": 229,
+          "end_line": 244,
+          "label": "lo arranca el control"
+        }
+      ]
+    },
+    {
+      "id": "ue",
+      "type": "external",
+      "label": "srsUE",
+      "sublabel": "ue.log · espacio de red ue1",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
+          "line": 134,
+          "end_line": 142,
+          "label": "ip netns exec ue1"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/collectors/registros_ue.py",
+          "line": 1,
+          "end_line": 12,
+          "label": "formato de ue.log"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "pestana-router",
+      "from": "pestana",
+      "to": "router",
+      "label": "GET /panorama cada 2 s",
+      "variant": "emphasis"
+    },
+    {
+      "id": "router-mock",
+      "from": "router",
+      "to": "mock",
+      "label": "mock",
+      "variant": "dashed"
+    },
+    {
+      "id": "router-fuente",
+      "from": "router",
+      "to": "fuente",
+      "label": "NEMOTEL_SOURCE=real"
+    },
+    {
+      "id": "router-reglas",
+      "from": "router",
+      "to": "reglas",
+      "label": "evaluar(UE, modo)"
+    },
+    {
+      "id": "fuente-colector",
+      "from": "fuente",
+      "to": "colector",
+      "label": "tráfico por UE"
+    },
+    {
+      "id": "fuente-registros",
+      "from": "fuente",
+      "to": "registros",
+      "label": "registros"
+    },
+    {
+      "id": "fuente-historial",
+      "from": "fuente",
+      "to": "historial",
+      "label": "guarda intentos"
+    },
+    {
+      "id": "colector-gnb",
+      "from": "colector",
+      "to": "gnb",
+      "label": "WebSocket"
+    },
+    {
+      "id": "registros-ue",
+      "from": "registros",
+      "to": "ue",
+      "label": "lee ue.log"
+    },
+    {
+      "id": "router-historial",
+      "from": "router",
+      "to": "historial",
+      "label": "cambios y acciones"
+    },
+    {
+      "id": "router-proteger",
+      "from": "router",
+      "to": "proteger",
+      "label": "antes de actuar",
+      "variant": "security"
+    },
+    {
+      "id": "router-lab",
+      "from": "router",
+      "to": "lab",
+      "label": "acción del operador",
+      "variant": "security"
+    },
+    {
+      "id": "lab-gnb",
+      "from": "lab",
+      "to": "gnb",
+      "label": "arranca y para",
+      "variant": "security"
+    },
+    {
+      "id": "lab-ue",
+      "from": "lab",
+      "to": "ue",
+      "label": "arranca, limita (tc)",
+      "variant": "security"
+    },
+    {
+      "id": "lab-historial",
+      "from": "lab",
+      "to": "historial",
+      "label": "audita la acción"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Cómo se decide el riesgo",
+      "items": [
+        "Tres reglas suman puntos hasta 100: exceso de subida, tormenta de registros y fallos de registro",
+        "La subida se compara con la línea base del propio UE (aviso a partir de 3 veces, alto a partir de 6)",
+        "De la suma salen el estado, la clasificación y la acción recomendada"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Qué pasa con la acción",
+      "items": [
+        "Modo «avisar»: solo se avisa; «semiautomático» (el de arranque): el operador debe aprobarla",
+        "Modo «automático»: se aplicaría sola; vigilar nunca tiene efecto",
+        "El modo vive en memoria y vuelve a semiautomático al reiniciar"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Cuándo hay efecto real",
+      "items": [
+        "Solo con datos reales, NEMOTEL_SEGURIDAD_CONTROL=1 y el backend como root; si no, 403 con el motivo",
+        "Hay un solo srsue (espacio ue1): las acciones solo se aplican a ese UE",
+        "Cada acción queda en el historial con su resultado"
+      ]
+    }
+  ]
+}

@@ -12,8 +12,9 @@
 # diagrama describe el proyecto con los tres módulos (Salud, Seguridad UE y Asistente), así que
 # hay que tenerlos fusionados en esa rama.
 #
-# El diagrama guardado (architecture/nemotel-arquitectura.html) se abre con doble clic y no necesita
-# esto: solo el botón de análisis necesita un servidor. Lo que genera Archify queda en .archify/
+# Los diagramas guardados (architecture/nemotel-*.html) se abren con doble clic y no necesitan esto: solo
+# el botón de análisis necesita un servidor. La navegación a las vistas de detalle de cada módulo
+# (Salud, Seguridad UE, Asistente) solo está en las páginas guardadas, no en esta. Lo que genera Archify queda en .archify/
 # (ignorado por git).
 set -euo pipefail
 
@@ -60,6 +61,8 @@ for componente in ir["components"]:
             vistas.add(fuente["path"])
             rutas.append({"path": fuente["path"]})
     componente["sources"] = rutas
+    # El servidor del análisis solo sirve su propia página: los enlaces a las vistas de detalle darían 404
+    componente.pop("href", None)
 json.dump(ir, open(destino, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 PY
 

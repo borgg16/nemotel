@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEMOTEL · Asistente: un agente que propone y el operador decide",
+    "locale": "es",
+    "output": "architecture/nemotel-asistente.html",
+    "quality_profile": "showcase",
+    "parentHref": "nemotel-arquitectura.html",
+    "repository": {
+      "url": "https://github.com/borgg16/nemotel.git",
+      "link_mode": "local-only",
+      "revision": "d3f01ee144252b98b956049205b1a0be239fb2ad"
+    },
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "pestana",
+      "type": "frontend",
+      "label": "Pestaña Asistente",
+      "sublabel": "chat en streaming y tarjeta de propuesta",
+      "sources": [
+        {
+          "path": "frontend/js/modules/asistente/api.js",
+          "line": 20,
+          "end_line": 45,
+          "label": "fetch con X-Nemotel y lectura en streaming"
+        },
+        {
+          "path": "frontend/js/modules/asistente/index.js",
+          "line": 227,
+          "end_line": 228,
+          "label": "aprobar o rechazar"
+        }
+      ]
+    },
+    {
+      "id": "router",
+      "type": "backend",
+      "label": "Router del Asistente",
+      "sublabel": "estado, chat, aprobar, rechazar",
+      "tag": "/api/asistente",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/router.py",
+          "line": 121,
+          "end_line": 155,
+          "label": "estado: Ollama, modelo y dependencias"
+        },
+        {
+          "path": "backend/app/modules/asistente/router.py",
+          "line": 163,
+          "end_line": 170,
+          "label": "chat exige X-Nemotel"
+        },
+        {
+          "path": "backend/app/modules/asistente/router.py",
+          "line": 190,
+          "end_line": 216,
+          "label": "aprobar ejecuta la acción"
+        }
+      ]
+    },
+    {
+      "id": "filtro",
+      "type": "backend",
+      "label": "Filtro de alcance",
+      "sublabel": "¿trata de la red del laboratorio?",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/agente.py",
+          "line": 168,
+          "end_line": 183,
+          "label": "rechazo fijo si no trata de la red"
+        },
+        {
+          "path": "backend/app/modules/asistente/agente.py",
+          "line": 127,
+          "end_line": 138,
+          "label": "clasificador con el mismo modelo"
+        }
+      ]
+    },
+    {
+      "id": "modelo",
+      "type": "backend",
+      "label": "Modelo",
+      "sublabel": "prompt del sistema y herramientas",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/agente.py",
+          "line": 185,
+          "end_line": 203,
+          "label": "máximo de pasos y una corrección"
+        },
+        {
+          "path": "backend/app/modules/asistente/agente.py",
+          "line": 110,
+          "end_line": 124,
+          "label": "ChatOllama"
+        }
+      ]
+    },
+    {
+      "id": "herramientas",
+      "type": "backend",
+      "label": "Herramientas",
+      "sublabel": "lecturas y acciones con argumentos validados",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/agente.py",
+          "line": 234,
+          "end_line": 274,
+          "label": "ejecuta lecturas; una sola acción"
+        },
+        {
+          "path": "backend/app/modules/asistente/herramientas.py",
+          "line": 89,
+          "end_line": 105,
+          "label": "lectura o acción"
+        },
+        {
+          "path": "backend/app/modules/asistente/herramientas.py",
+          "line": 353,
+          "end_line": 359,
+          "label": "cliente en proceso (ASGI)"
+        }
+      ]
+    },
+    {
+      "id": "aprobacion",
+      "type": "security",
+      "label": "Aprobación",
+      "sublabel": "el grafo se detiene hasta que decide el operador",
+      "tag": "interrupt",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/agente.py",
+          "line": 280,
+          "end_line": 288,
+          "label": "interrupt y reanudación"
+        },
+        {
+          "path": "backend/app/modules/asistente/agente.py",
+          "line": 151,
+          "end_line": 151,
+          "label": "checkpointer en memoria"
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Rutas de Salud y Seguridad UE",
+      "sublabel": "las mismas que usa la interfaz",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/herramientas.py",
+          "line": 136,
+          "end_line": 160,
+          "label": "lecturas de Salud y Seguridad UE"
+        },
+        {
+          "path": "backend/app/modules/asistente/herramientas.py",
+          "line": 387,
+          "end_line": 395,
+          "label": "ejecutar la acción aprobada"
+        }
+      ]
+    },
+    {
+      "id": "proteger",
+      "type": "security",
+      "label": "proteger()",
+      "sublabel": "origen local y cabecera X-Nemotel",
+      "tag": "núcleo",
+      "sources": [
+        {
+          "path": "backend/app/core/seguridad.py",
+          "line": 25,
+          "end_line": 33,
+          "label": "rechaza con 403"
+        }
+      ]
+    },
+    {
+      "id": "auditoria",
+      "type": "database",
+      "label": "Auditoría",
+      "sublabel": "SQLite · propuestas y decisiones",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/auditoria.py",
+          "line": 17,
+          "end_line": 34,
+          "label": "tabla propuestas"
+        },
+        {
+          "path": "backend/app/modules/asistente/auditoria.py",
+          "line": 35,
+          "end_line": 40,
+          "label": "Auditoria"
+        }
+      ]
+    },
+    {
+      "id": "ollama",
+      "type": "external",
+      "label": "Ollama",
+      "sublabel": "LLM local · :11434",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/ajustes.py",
+          "line": 44,
+          "end_line": 47,
+          "label": "NEMOTEL_OLLAMA_URL"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "pestana-router",
+      "from": "pestana",
+      "to": "router",
+      "label": "POST /chat (SSE)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "router-filtro",
+      "from": "router",
+      "to": "filtro",
+      "label": "conversar"
+    },
+    {
+      "id": "filtro-modelo",
+      "from": "filtro",
+      "to": "modelo",
+      "label": "si trata de la red"
+    },
+    {
+      "id": "filtro-ollama",
+      "from": "filtro",
+      "to": "ollama",
+      "label": "clasifica"
+    },
+    {
+      "id": "modelo-ollama",
+      "from": "modelo",
+      "to": "ollama",
+      "label": "ChatOllama"
+    },
+    {
+      "id": "modelo-herramientas",
+      "from": "modelo",
+      "to": "herramientas",
+      "label": "pide herramientas"
+    },
+    {
+      "id": "herramientas-api",
+      "from": "herramientas",
+      "to": "api",
+      "label": "GET en proceso"
+    },
+    {
+      "id": "herramientas-aprobacion",
+      "from": "herramientas",
+      "to": "aprobacion",
+      "label": "acción que procede",
+      "variant": "security"
+    },
+    {
+      "id": "router-aprobacion",
+      "from": "router",
+      "to": "aprobacion",
+      "label": "reanuda con la decisión",
+      "variant": "security"
+    },
+    {
+      "id": "router-proteger",
+      "from": "router",
+      "to": "proteger",
+      "label": "al aprobar o rechazar",
+      "variant": "security"
+    },
+    {
+      "id": "router-api",
+      "from": "router",
+      "to": "api",
+      "label": "POST si aprueba",
+      "variant": "security"
+    },
+    {
+      "id": "router-auditoria",
+      "from": "router",
+      "to": "auditoria",
+      "label": "propuesta y decisión"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "El modelo nunca ejecuta",
+      "items": [
+        "Una herramienta de acción solo crea una propuesta; la acción la ejecuta el router al aprobar el operador",
+        "Aprobar pasa por proteger(), y la ruta de Seguridad UE sigue exigiendo sudo, control activado y acción recomendada",
+        "Los argumentos se validan con Pydantic: el modelo no pasa texto libre a ningún comando"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Cómo avanza una pregunta",
+      "items": [
+        "El filtro corta lo que no trata de la red del laboratorio antes de que lo vea el agente",
+        "El modelo consulta lo que necesita (Salud y Seguridad UE) y vuelve a razonar con los resultados",
+        "Tope de pasos por pregunta y una sola acción propuesta por turno"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Qué se pierde al reiniciar",
+      "items": [
+        "Las conversaciones y la propuesta pendiente viven en memoria (InMemorySaver)",
+        "La auditoría sí persiste: SQLite con datos reales, memoria con datos de ejemplo",
+        "Sin Ollama o sin sus dependencias el resto del backend arranca y /estado explica qué falta"
+      ]
+    }
+  ]
+}

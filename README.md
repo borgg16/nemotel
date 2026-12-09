@@ -51,7 +51,7 @@ en el equipo, no en un contenedor, porque lee `/proc` y habla con Docker. El cor
 
 ## Arquitectura
 
-`architecture/nemotel-arquitectura.html` es el diagrama interactivo del proyecto (ábrelo con doble clic). Para usar su botón **Code Analysis**, que analiza el código Python del backend, ejecuta `architecture/analizar.sh` y abre la dirección que imprime (hace falta Node.js, la herramienta Archify y tener fusionados los tres módulos en la rama activa). Más detalle en la sección 4.34 del informe.
+En `architecture/` hay un diagrama interactivo del proyecto (ábrelo con doble clic): `nemotel-arquitectura.html` es la vista general y de ahí se entra al detalle de Salud, Seguridad UE y Asistente. Para usar el botón **Code Analysis**, que analiza el código Python del backend, ejecuta `architecture/analizar.sh` y abre la dirección que imprime (hace falta Node.js, la herramienta Archify y tener fusionados los tres módulos en la rama activa). Más detalle en la sección 4.34 del informe.
 
 ## Probar
 

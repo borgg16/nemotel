@@ -1056,9 +1056,14 @@ Se contrastó cada cifra con el sistema operativo, con el gNB en marcha (PID 468
 
 | Fichero | Qué es |
 |---|---|
-| `nemotel-arquitectura.html` | Diagrama interactivo (se abre con doble clic): 14 componentes, 19 relaciones, 3 tarjetas y **34 referencias a líneas de código verificadas** contra el commit analizado |
-| `nemotel.architecture.json` | La fuente del diagrama (se puede editar y regenerar) |
-| `analizar.sh` | Abre el diagrama con el botón **Code Analysis** (necesita un servidor local, por eso el script) |
+| `nemotel-arquitectura.html` | **Vista general** (se abre con doble clic): 14 componentes, 19 relaciones y 3 tarjetas. Cada módulo enlaza con su detalle |
+| `nemotel-salud.html` | **Detalle de Salud**: de la pestaña al router, la fuente real (o la de ejemplo) y cada origen de datos; evaluador y umbrales |
+| `nemotel-seguridad-ue.html` | **Detalle de Seguridad UE**: fuentes de tráfico y registros, reglas de riesgo, modo, historial y control del laboratorio |
+| `nemotel-asistente.html` | **Detalle del Asistente**: el grafo del agente (filtro, modelo, herramientas y aprobación), Ollama, la auditoría y la acción aprobada |
+| `nemotel*.architecture.json` | Las cuatro fuentes (se pueden editar y regenerar) |
+| `analizar.sh` | Abre la vista general con el botón **Code Analysis** (necesita un servidor local, por eso el script) |
+
+Los cuatro diagramas suman **101 referencias a líneas de código** verificadas contra el commit analizado (34 + 23 + 24 + 20), citadas en el componente que origina cada relación. Se navega con los enlaces de los módulos y el botón «Volver al diagrama principal». Se quitó el pie promocional de Archify (`feedback_links: false`).
 
 `.archify/`, la carpeta de trabajo de Archify, está en `.gitignore`. También lo está el informe estático de análisis (`nemotel-analisis-codigo.html`, 3 MB y con rutas locales): se regenera con el script.
 
@@ -1073,7 +1078,9 @@ Se contrastó cada cifra con el sistema operativo, con el gNB en marcha (PID 468
 - Salud (`gnb_ws.py`) y Seguridad UE (`gnb_ues.py`) tienen cada uno su cliente del mismo WebSocket del gNB. El segundo lo reconoce en su documentación y propone moverlo a `core/`.
 - El módulo de Seguridad UE es el único con efecto real sobre el laboratorio (`laboratorio.py`, con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`); el Asistente solo puede proponer y actúa llamando a las rutas de Seguridad UE al aprobar el operador.
 
-**Limitaciones:** el diagrama describe un estado fusionado que no existe como commit en GitHub (por eso las referencias van en modo `local-only`, sin enlaces web). Es una vista de módulos; el detalle de cada uno (agente, reglas, recolectores) queda en las citas de código y se podría ampliar con diagramas por módulo. Se revisaron a mano dos cruces de líneas señalados por la comprobación automática y no tapan ningún nodo.
+**Navegación y análisis en vivo:** el servidor del análisis solo sirve su propia página, por lo que los enlaces a las vistas de detalle solo funcionan en las páginas guardadas; `analizar.sh` los quita de su copia temporal del JSON.
+
+**Limitaciones:** los diagramas describen un estado fusionado que no existe como commit en GitHub (por eso las referencias van en modo `local-only`, sin enlaces web). Se revisaron a mano los cruces de líneas señalados por la comprobación automática (2 en la vista general y 1 en Seguridad UE) y no tapan ningún nodo; Seguridad UE es el diagrama más denso. Siguen sin dibujarse el frontend por dentro, los clientes de Salud y Seguridad UE del WebSocket por separado y el despliegue.
 
 ## 5. Cómo viaja una petición
 
@@ -1386,7 +1393,8 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] Fusionar `salud`, `main` y `feat/asistente` en GitHub (el análisis en vivo con `architecture/analizar.sh` necesita los tres módulos en la misma rama).
 - [ ] Sacar a `core/` lo que comparten los módulos: los esquemas que importa el Asistente de Seguridad UE y el cliente del WebSocket del gNB.
 - [ ] Reducir la complejidad de las funciones señaladas por el análisis (`observaciones`, `_correr`, `accionar`).
-- [ ] Ampliar el diagrama con una vista de detalle por módulo (agente, reglas, recolectores).
+- [x] Vistas de detalle por módulo (Salud, Seguridad UE y Asistente) enlazadas desde la vista general (sección 4.34).
+- [ ] Dibujar por dentro el frontend y el despliegue (Docker, scripts, CI), que no están en los diagramas.
 - [x] Falso «gNB detenido»: `process-exporter` no reclasificaba procesos que hacen `exec` (arm-lab, tmux, entrada del contenedor). Resuelto con `--recheck` (sección 4.29).
 - [x] Casi todo «sin datos» tras arrancar el equipo: el reloj saltó hacia atrás y Prometheus descartaba las muestras nuevas. Resuelto con `out_of_order_time_window: 30m` y una fila que lo detecta (sección 4.29).
 - [ ] Averiguar por qué el reloj del equipo arranca unos 11 minutos adelantado antes de sincronizar con NTP (posible desfase del reloj de la placa, RTC). Si el salto supera 30 min, Prometheus volverá a quedarse ciego hasta que el reloj lo alcance.
@@ -1629,3 +1637,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Analizado** en un clon temporal con las tres ramas fusionadas (solo chocó `informe.md`); no se tocó ninguna rama.
 - **Entregado en `architecture/`:** diagrama interactivo con 34 referencias a código verificadas, su JSON fuente y `analizar.sh`, que abre el botón **Code Analysis**. `.archify/` está en `.gitignore`.
 - **Resultado:** 12 hallazgos de complejidad (0 errores, 2 avisos y 10 informativos), un import entre módulos contra la regla de `docs/MODULOS.md` y dos clientes del mismo WebSocket del gNB. Detalle en la sección 4.34.
+
+### 2026-12-09 · Vistas de detalle por módulo
+
+- **Tres diagramas nuevos** en `architecture/`: Salud, Seguridad UE y Asistente, enlazados desde sus nodos de la vista general, con botón «Volver».
+- **101 referencias a código verificadas** en total; las cuatro páginas pasan validación, entrega, comprobación y navegador.
+- **Qué explican:** el recorrido del dato en Salud, cómo se decide el riesgo y cuándo hay efecto real en Seguridad UE, y por qué el modelo del Asistente nunca ejecuta una acción.
+- **Limitación:** en modo análisis en vivo no se navega a los detalles (el servidor solo sirve su página); sí en las páginas guardadas.
