@@ -49,6 +49,10 @@ scripts/parar.sh             # para la pila de monitorización (no toca el labor
 Fuente de datos: variable `NEMOTEL_SOURCE` (`mock` por defecto, `real` para el laboratorio). El backend corre
 en el equipo, no en un contenedor, porque lee `/proc` y habla con Docker. El core, el gNB y el UE se arrancan aparte.
 
+## Arquitectura
+
+`architecture/nemotel-arquitectura.html` es el diagrama interactivo del proyecto (ábrelo con doble clic). Para usar su botón **Code Analysis**, que analiza el código Python del backend, ejecuta `architecture/analizar.sh` y abre la dirección que imprime (hace falta Node.js, la herramienta Archify y tener fusionados los tres módulos en la rama activa). Más detalle en la sección 4.34 del informe.
+
 ## Probar
 
 ```bash

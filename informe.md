@@ -3,7 +3,7 @@ titulo: NEMOTEL · Informe de Salud: backend y frontend
 fecha: 2026-12-02
 tags: [nemotel, backend, fastapi, 5g, salud]
 estado: Salud completo (fases 0 a 6); pendiente de reparto de pestañas
-actualizado: 2026-12-03
+actualizado: 2026-12-09
 ---
 
 # NEMOTEL · Informe de Salud: backend y frontend
@@ -1040,6 +1040,41 @@ Se contrastó cada cifra con el sistema operativo, con el gNB en marcha (PID 468
 
 **Textos.** «Reinicios fortuitos» pasa a «Reinicios (24 h)» con la nota «Incluye paradas manuales», porque no se puede distinguir una caída de una parada voluntaria. Además, «1 reinicio» va ahora en singular. Pruebas: 273 pasan.
 
+### 4.34 Arquitectura del proyecto completo con Archify (2026-12-09)
+
+**Qué hay en GitHub.** El proyecto completo no está en una sola rama. Se comprobó con `git fetch`:
+
+| Rama en GitHub | Contenido |
+|---|---|
+| `main` | Núcleo, plantillas y el módulo **Seguridad UE** (PR n.º 1 de un compañero, ya fusionado) |
+| `salud` | Todo el trabajo de Salud de este informe (fases 3 a 6 y las correcciones posteriores) |
+| `feat/asistente` | El módulo **Asistente** (agente LangGraph con un modelo local en Ollama) y `proteger()` movido al núcleo |
+
+**Cómo se analizó.** Sin tocar ninguna rama, se clonó el repositorio en una carpeta temporal y se fusionaron allí las tres ramas. Solo chocó `informe.md`, que es documentación. El resultado, con 162 ficheros, fue el que se leyó y se analizó.
+
+**Entregables en `architecture/`:**
+
+| Fichero | Qué es |
+|---|---|
+| `nemotel-arquitectura.html` | Diagrama interactivo (se abre con doble clic): 14 componentes, 19 relaciones, 3 tarjetas y **34 referencias a líneas de código verificadas** contra el commit analizado |
+| `nemotel.architecture.json` | La fuente del diagrama (se puede editar y regenerar) |
+| `analizar.sh` | Abre el diagrama con el botón **Code Analysis** (necesita un servidor local, por eso el script) |
+
+`.archify/`, la carpeta de trabajo de Archify, está en `.gitignore`. También lo está el informe estático de análisis (`nemotel-analisis-codigo.html`, 3 MB y con rutas locales): se regenera con el script.
+
+**Cómo funciona el botón.** `analizar.sh` arranca `archify start` sobre la rama activa con el diagrama como mapa: cada componente apunta a ficheros, y el análisis relaciona el código con el diagrama. Al pulsar **Code Analysis** salen aros de hallazgos sobre cada módulo, un Atlas de ficheros y dependencias y un Atlas 3D. El script genera una copia temporal del JSON que apunta al commit actual y conserva solo las rutas de los ficheros, de modo que sigue funcionando aunque cambie el código; si faltan módulos en la rama, avisa en vez de fallar. La interfaz del análisis solo está en inglés o chino.
+
+**Resultado del análisis** (adaptador Python: 45 ficheros, unas 5.900 líneas; los tests y el código generado quedan fuera):
+- **12 hallazgos: 0 errores, 2 avisos y 10 informativos**, todos de complejidad de función, y ninguno fuera del diagrama. Los más altos: `observaciones` en `seguridad_ue/collectors/real.py` (31), `_correr` en `asistente/agente.py` (29), `accionar` en `seguridad_ue/router.py` (23), `compactar` en `asistente/herramientas.py` (18) y `_filas_ue` en `salud/collectors/real.py` (17).
+- **No cubierto:** el frontend (41 ficheros de JavaScript, unas 3.900 líneas), porque cada análisis usa un solo lenguaje. Tampoco el YAML de Prometheus, que sale en gris («sin código asociado»).
+
+**Hallazgos de estructura, leyendo el código:**
+- `asistente/herramientas.py` importa de `seguridad_ue.schemas`, contra la regla de `docs/MODULOS.md` (no importar de otros módulos). Lo compartido debería ir en `core/`.
+- Salud (`gnb_ws.py`) y Seguridad UE (`gnb_ues.py`) tienen cada uno su cliente del mismo WebSocket del gNB. El segundo lo reconoce en su documentación y propone moverlo a `core/`.
+- El módulo de Seguridad UE es el único con efecto real sobre el laboratorio (`laboratorio.py`, con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`); el Asistente solo puede proponer y actúa llamando a las rutas de Seguridad UE al aprobar el operador.
+
+**Limitaciones:** el diagrama describe un estado fusionado que no existe como commit en GitHub (por eso las referencias van en modo `local-only`, sin enlaces web). Es una vista de módulos; el detalle de cada uno (agente, reglas, recolectores) queda en las citas de código y se podría ampliar con diagramas por módulo. Se revisaron a mano dos cruces de líneas señalados por la comprobación automática y no tapan ningún nodo.
+
 ## 5. Cómo viaja una petición
 
 ```mermaid
@@ -1347,6 +1382,11 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [x] Tarjeta gNB e inspección del proceso contrastadas con el sistema; corregidos el disco, los reinicios y el uptime con el gNB parado (sección 4.33).
 - [ ] Distinguir caídas de paradas manuales en los reinicios (p. ej. leyendo el código de salida o el log del gNB).
 - [ ] Revisar con el navegador (no solo con el atributo) que los elementos ocultos lo están de verdad, como parte de las comprobaciones visuales.
+- [x] Diagrama de arquitectura del proyecto completo y análisis de código con Archify en `architecture/` (sección 4.34).
+- [ ] Fusionar `salud`, `main` y `feat/asistente` en GitHub (el análisis en vivo con `architecture/analizar.sh` necesita los tres módulos en la misma rama).
+- [ ] Sacar a `core/` lo que comparten los módulos: los esquemas que importa el Asistente de Seguridad UE y el cliente del WebSocket del gNB.
+- [ ] Reducir la complejidad de las funciones señaladas por el análisis (`observaciones`, `_correr`, `accionar`).
+- [ ] Ampliar el diagrama con una vista de detalle por módulo (agente, reglas, recolectores).
 - [x] Falso «gNB detenido»: `process-exporter` no reclasificaba procesos que hacen `exec` (arm-lab, tmux, entrada del contenedor). Resuelto con `--recheck` (sección 4.29).
 - [x] Casi todo «sin datos» tras arrancar el equipo: el reloj saltó hacia atrás y Prometheus descartaba las muestras nuevas. Resuelto con `out_of_order_time_window: 30m` y una fila que lo detecta (sección 4.29).
 - [ ] Averiguar por qué el reloj del equipo arranca unos 11 minutos adelantado antes de sincronizar con NTP (posible desfase del reloj de la placa, RTC). Si el salto supera 30 min, Prometheus volverá a quedarse ciego hasta que el reloj lo alcance.
@@ -1582,3 +1622,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Corregido el uptime con el gNB parado:** habría salido de miles de años; ahora queda «sin datos».
 - **Texto:** «Reinicios (24 h)», con la nota de que incluye las paradas manuales.
 - **Pruebas:** 273 pasan. Detalle en la sección 4.33.
+
+### 2026-12-09 · Arquitectura y análisis de código
+
+- **GitHub:** `main` tiene Seguridad UE, `salud` el trabajo de Salud y `feat/asistente` el Asistente. No hay una sola rama con todo.
+- **Analizado** en un clon temporal con las tres ramas fusionadas (solo chocó `informe.md`); no se tocó ninguna rama.
+- **Entregado en `architecture/`:** diagrama interactivo con 34 referencias a código verificadas, su JSON fuente y `analizar.sh`, que abre el botón **Code Analysis**. `.archify/` está en `.gitignore`.
+- **Resultado:** 12 hallazgos de complejidad (0 errores, 2 avisos y 10 informativos), un import entre módulos contra la regla de `docs/MODULOS.md` y dos clientes del mismo WebSocket del gNB. Detalle en la sección 4.34.
