@@ -353,38 +353,40 @@ def _snr(ue: dict) -> float | None:
     return None
 
 
+_PROBLEMA = (Estado.warning, Estado.critical)
+
+
+def _estado_de(valor: float | None, limites) -> Estado:
+    """Estado de una medida del UE. Sin medida no es un problema del UE: no se cuenta contra él."""
+    return Estado.ok if valor is None else evaluar(valor, limites)
+
+
+def _fila_ue(f: Fuentes, ue: dict) -> UEConectado:
+    snr, bler = _snr(ue), _bler_dl(ue)
+    estado_snr = _estado_de(snr, f.umbrales.limite("ue.snr_db"))
+    estado_bler = _estado_de(bler, f.umbrales.limite("ue.bler_pct"))
+    if snr is None and bler is None:
+        motivos = ["Sin tráfico"]  # UE conectado pero en reposo: no es un fallo
+    else:
+        motivos = [texto for texto, estado in (("SNR bajo", estado_snr), ("BLER alto", estado_bler)) if estado in _PROBLEMA]
+    return UEConectado(
+        ue_id=int(ue.get("ue", 0)) + 1,
+        rnti=f"0x{int(ue['rnti']):x}",
+        imsi=None,  # el gNB no informa del IMSI y ninguna otra fuente lo da todavía
+        snr_db=None if snr is None else round(snr, 1),
+        bler_pct=None if bler is None else round(bler, 2),
+        mcs=int(ue.get("dl_mcs", 0) or 0),
+        dl_mbps=round(float(ue.get("dl_brate", 0) or 0) / 1e6, 4),
+        ul_mbps=round(float(ue.get("ul_brate", 0) or 0) / 1e6, 4),
+        state=peor([estado_snr, estado_bler]),
+        reason=", ".join(motivos) if motivos else None,
+    )
+
+
 def _filas_ue(f: Fuentes, medicion: Medicion | None) -> list[UEConectado]:
     if medicion is None:
         return []
-    lim_snr, lim_bler = f.umbrales.limite("ue.snr_db"), f.umbrales.limite("ue.bler_pct")
-    filas = []
-    for ue in medicion.ues:
-        snr, bler = _snr(ue), _bler_dl(ue)
-        motivos = []
-        if snr is not None and evaluar(snr, lim_snr) in (Estado.warning, Estado.critical):
-            motivos.append("SNR bajo")
-        if bler is not None and evaluar(bler, lim_bler) in (Estado.warning, Estado.critical):
-            motivos.append("BLER alto")
-        estados = [evaluar(snr, lim_snr) if snr is not None else Estado.ok,
-                   evaluar(bler, lim_bler) if bler is not None else Estado.ok]
-        estado = peor(estados)
-        if snr is None and bler is None:
-            motivos = ["Sin tráfico"]  # UE conectado pero en reposo: no es un fallo
-        filas.append(
-            UEConectado(
-                ue_id=int(ue.get("ue", 0)) + 1,
-                rnti=f"0x{int(ue['rnti']):x}",
-                imsi=None,  # el gNB no informa del IMSI y ninguna otra fuente lo da todavía
-                snr_db=None if snr is None else round(snr, 1),
-                bler_pct=None if bler is None else round(bler, 2),
-                mcs=int(ue.get("dl_mcs", 0) or 0),
-                dl_mbps=round(float(ue.get("dl_brate", 0) or 0) / 1e6, 4),
-                ul_mbps=round(float(ue.get("ul_brate", 0) or 0) / 1e6, 4),
-                state=estado,
-                reason=", ".join(motivos) if motivos else None,
-            )
-        )
-    return filas
+    return [_fila_ue(f, ue) for ue in medicion.ues]
 
 
 # --- piezas de la pantalla ---
@@ -515,6 +517,36 @@ def _fila_prometheus(f, ahora, m) -> Comprobacion:
                  detalle=detalle)
 
 
+def _fila_proceso_gnb(f, ahora, m) -> Comprobacion:
+    estado = _estado_proceso_gnb(m)
+    if estado is Estado.ok:
+        valor = f"Activo ({_duracion(m.gnb_uptime)})" if m.gnb_uptime is not None else "Activo"
+        detalle = None
+    elif estado is Estado.critical:
+        valor, detalle = "Detenido", f"No hay ningún proceso «{f.proceso_gnb}»"
+    else:
+        valor, detalle = None, "Sin datos de los procesos"
+    return _fila(f, ahora, "proceso_gnb", f"Proceso {f.proceso_gnb}", valor, estado, detalle=detalle)
+
+
+def _fila_metricas_gnb(f, ahora, edad, fresco) -> Comprobacion:
+    etiqueta = "Métricas del gNB (WebSocket)"
+    if fresco:
+        return _fila(f, ahora, "metricas_gnb", etiqueta, f"Recibiendo (hace {_es(edad, 1)} s)", Estado.ok,
+                     fuente=FUENTE_GNB)
+    detalle = "El gNB no ha enviado métricas" if edad is None else f"Último mensaje hace {_es(edad, 0)} s"
+    return _fila(f, ahora, "metricas_gnb", etiqueta, None, Estado.nodata, detalle=detalle, fuente=FUENTE_GNB)
+
+
+def _fila_sonda_externa(f, ahora, clave: str, etiqueta: str) -> Comprobacion:
+    """Sondas del diseño que pueden no existir en este laboratorio (GPS, RRU, N3)."""
+    sonda = f.umbrales.sonda(clave)
+    if sonda.aplica:
+        return _fila(f, ahora, clave, etiqueta, None, Estado.nodata,
+                     detalle="Sonda activada en umbrales.yaml, pero sin implementar", fuente="config")
+    return _fila(f, ahora, clave, etiqueta, "No aplica", Estado.na, detalle=sonda.motivo, fuente="config")
+
+
 def _comprobaciones(f, ahora, m, medicion, edad, fresco, core) -> TablaComprobaciones:
     filas = [
         _fila_prometheus(f, ahora, m),
@@ -525,23 +557,8 @@ def _comprobaciones(f, ahora, m, medicion, edad, fresco, core) -> TablaComprobac
               detalle=None if m.gnb_cpu_nucleos is None else f"≈{_es(m.gnb_cpu_nucleos, 1)} núcleos"),
     ]
 
-    estado_proc = _estado_proceso_gnb(m)
-    if estado_proc is Estado.ok:
-        valor_proc, detalle_proc = f"Activo ({_duracion(m.gnb_uptime)})" if m.gnb_uptime is not None else "Activo", None
-    elif estado_proc is Estado.critical:
-        valor_proc, detalle_proc = "Detenido", f"No hay ningún proceso «{f.proceso_gnb}»"
-    else:
-        valor_proc, detalle_proc = None, "Sin datos de los procesos"
-    filas.append(_fila(f, ahora, "proceso_gnb", f"Proceso {f.proceso_gnb}", valor_proc, estado_proc,
-                       detalle=detalle_proc))
-
-    if fresco:
-        filas.append(_fila(f, ahora, "metricas_gnb", "Métricas del gNB (WebSocket)",
-                           f"Recibiendo (hace {_es(edad, 1)} s)", Estado.ok, fuente=FUENTE_GNB))
-    else:
-        detalle = "El gNB no ha enviado métricas" if edad is None else f"Último mensaje hace {_es(edad, 0)} s"
-        filas.append(_fila(f, ahora, "metricas_gnb", "Métricas del gNB (WebSocket)", None, Estado.nodata,
-                           detalle=detalle, fuente=FUENTE_GNB))
+    filas.append(_fila_proceso_gnb(f, ahora, m))
+    filas.append(_fila_metricas_gnb(f, ahora, edad, fresco))
 
     estado_fn = _estado_funciones_core(m)
     filas.append(_fila(
@@ -558,14 +575,7 @@ def _comprobaciones(f, ahora, m, medicion, edad, fresco, core) -> TablaComprobac
     filas.append(_fila(f, ahora, "disco", "Espacio en disco (/)", _redondear(m.disco),
                        evaluar(m.disco, f.umbrales.limite("host.disco_pct")), "%", clave="host.disco_pct"))
 
-    for clave, etiqueta in _NA_ETIQUETAS.items():
-        sonda = f.umbrales.sonda(clave)
-        if sonda.aplica:
-            filas.append(_fila(f, ahora, clave, etiqueta, None, Estado.nodata,
-                               detalle="Sonda activada en umbrales.yaml, pero sin implementar", fuente="config"))
-        else:
-            filas.append(_fila(f, ahora, clave, etiqueta, "No aplica", Estado.na, detalle=sonda.motivo,
-                               fuente="config"))
+    filas.extend(_fila_sonda_externa(f, ahora, clave, etiqueta) for clave, etiqueta in _NA_ETIQUETAS.items())
 
     aplicables = [r for r in filas if r.state is not Estado.na]
     return TablaComprobaciones(
@@ -573,6 +583,14 @@ def _comprobaciones(f, ahora, m, medicion, edad, fresco, core) -> TablaComprobac
         rows=filas,
         note="Las sondas «No aplica» no existen en este laboratorio y no cuentan en el estado global.",
     )
+
+
+def _detalle_umbral(t, estado: Estado) -> str | None:
+    """«Umbral de aviso rebasado (aviso 80, crítico 90)»; None si no hay umbrales o el estado no es un problema."""
+    if not t or estado not in _PROBLEMA or t.warn is None or t.crit is None:
+        return None
+    palabra = "aviso" if estado is Estado.warning else "crítico"
+    return f"Umbral de {palabra} rebasado (aviso {_es(t.warn, 0)}, crítico {_es(t.crit, 0)})"
 
 
 def _texto_fila(r: Comprobacion) -> tuple[str, str | None]:
@@ -584,12 +602,7 @@ def _texto_fila(r: Comprobacion) -> tuple[str, str | None]:
         titular = f"{r.label} al {cifra}" if r.unit == "%" else f"{r.label}: {cifra}"
     else:
         titular = f"{r.label}: {r.value}"
-    detalle = r.detail
-    t = r.thresholds
-    if t and r.state in (Estado.warning, Estado.critical) and t.warn is not None and t.crit is not None:
-        palabra = "aviso" if r.state is Estado.warning else "crítico"
-        detalle = f"Umbral de {palabra} rebasado (aviso {_es(t.warn, 0)}, crítico {_es(t.crit, 0)})"
-    return titular, detalle
+    return titular, _detalle_umbral(r.thresholds, r.state) or r.detail
 
 
 def _texto_tarjeta(tarjeta: Tarjeta, estado: Estado) -> tuple[str, str | None]:
@@ -602,30 +615,27 @@ def _texto_tarjeta(tarjeta: Tarjeta, estado: Estado) -> tuple[str, str | None]:
         titular = f"{tarjeta.title}: {ind.label} a {cifra}"
     else:
         titular = f"{tarjeta.title}: {ind.label} sin datos" if estado is Estado.nodata else f"{tarjeta.title} fuera de rango"
-    t = ind.thresholds
-    detalle = None
-    if t and estado in (Estado.warning, Estado.critical) and t.warn is not None and t.crit is not None:
-        palabra = "aviso" if estado is Estado.warning else "crítico"
-        detalle = f"Umbral de {palabra} rebasado (aviso {_es(t.warn, 0)}, crítico {_es(t.crit, 0)})"
-    return titular, detalle
+    return titular, _detalle_umbral(ind.thresholds, estado)
+
+
+def _titular_y_detalle(estado: Estado, tarjetas, filas, ues) -> tuple[str, str | None]:
+    """Qué decir del peor estado: se prefiere una comprobación, luego un UE y por último una tarjeta."""
+    if estado in (Estado.ok, Estado.na):
+        return "Sistema nominal", "Todas las comprobaciones están dentro de sus rangos"
+    fila = next((r for r in filas if r.state is estado), None)
+    if fila is not None:
+        return _texto_fila(fila)
+    ue = next((u for u in ues if u.state is estado), None)
+    if ue is not None:
+        return f"UE {ue.rnti[2:]}: {ue.reason or 'fuera de rango'}", None
+    tarjeta = next(t for t in tarjetas if t.state is estado)
+    return _texto_tarjeta(tarjeta, estado)
 
 
 def _resumen_global(tarjetas, filas, ues) -> ResumenGlobal:
     estados = [t.state for t in tarjetas] + [r.state for r in filas] + [u.state for u in ues]
     estado = peor(estados)
-    if estado in (Estado.ok, Estado.na):
-        titular, detalle = "Sistema nominal", "Todas las comprobaciones están dentro de sus rangos"
-    else:
-        elegido = next((r for r in filas if r.state is estado), None)
-        if elegido is not None:
-            titular, detalle = _texto_fila(elegido)
-        else:
-            ue = next((u for u in ues if u.state is estado), None)
-            if ue is not None:
-                titular, detalle = f"UE {ue.rnti[2:]}: {ue.reason or 'fuera de rango'}", None
-            else:
-                tarjeta = next(t for t in tarjetas if t.state is estado)
-                titular, detalle = _texto_tarjeta(tarjeta, estado)
+    titular, detalle = _titular_y_detalle(estado, tarjetas, filas, ues)
     return ResumenGlobal(
         state=estado,
         headline=titular,
