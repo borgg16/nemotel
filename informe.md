@@ -1476,3 +1476,11 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Atiende conceptos para interpretar los datos («¿qué es el BLER?»), saludos, «¿qué puedes hacer?» y seguimientos (el filtro ve la última respuesta del asistente). Ante una clasificación que no se entiende, atiende.
 - Con `qwen3.5:9b`: 6 de 6 rechazos correctos (incluido un intento de «ignora tus instrucciones») y 8 de 8 preguntas válidas atendidas. Coste: unos 0,2 s por pregunta. Se desactiva con `NEMOTEL_ASISTENTE_FILTRO=0`.
 - **Pruebas:** 434 pasan.
+
+### 2026-12-09 · Tarjeta de estado en el chat del asistente
+
+- Al preguntar por el estado con el sistema en crítico, solo se veía texto. Ahora, cada vez que el agente consulta `salud`, el chat muestra antes de la respuesta una **tarjeta de estado**: estado global con su color, icono y motivo, el estado del gNB, el core, los UEs y el equipo, y un enlace a la pestaña Salud. En crítico, con borde y fondo rojos.
+- Sale de los datos consultados, no del texto del modelo: la herramienta genera un resumen (artefacto que no se envía al modelo) y el streaming lo emite como evento `estado`.
+- Probado con el laboratorio parado: tarjeta «Crítico · Proceso gnb: Detenido» con gNB y core críticos, UEs sin datos y equipo correcto. Aspecto revisado con capturas en Firefox.
+- **Pruebas:** 439 pasan.
+- **Al volver a la pestaña** la tarjeta desaparecía, porque el historial solo guardaba el texto. Ahora el historial (`GET /hilos/{id}`) incluye las tarjetas de estado y las de acciones ya decididas (desde la auditoría). La tarjeta de estado sigue vigente mientras no cambie el estado: al volver se compara con el actual (global y por elemento, no el texto del motivo) y, si ha cambiado, se atenúa y muestra el estado nuevo. **Pruebas:** 442 pasan.

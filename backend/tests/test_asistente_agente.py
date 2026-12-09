@@ -608,3 +608,42 @@ def test_el_clasificador_de_ollama_usa_el_mismo_modelo_y_contexto(monkeypatch):
     monkeypatch.setattr(agente, "modelo_ollama", registrar)
     agente.clasificador_ollama(AjustesAsistente(modelo="qwen3.5:9b", contexto=16384))
     assert creados == [{"num_predict": 8}]  # respuesta corta; mismo modelo y contexto (sin recargar)
+
+
+def test_al_consultar_salud_llega_la_tarjeta_de_estado_antes_de_la_respuesta(montar):
+    cliente, modelo = montar(llamada("salud"), AIMessage(content="La red está en aviso."))
+    ev = eventos(cliente.post("/api/asistente/chat", json={"texto": "¿Cómo está el sistema?"}))
+    tipos = [e["tipo"] for e in ev]
+    assert tipos.index("estado") < tipos.index("texto")
+    estado = de_tipo(ev, "estado")[0]["estado"]
+    assert estado["estado"] == "warning" and len(estado["elementos"]) == 4
+    # El modelo recibe los datos, no el resumen de la tarjeta (va aparte, como artefacto)
+    resultado = [m for m in modelo.llamadas[1] if isinstance(m, ToolMessage)][0]
+    assert "global_status" in resultado.content and "titular" not in resultado.content
+
+
+def test_las_demas_herramientas_no_envian_tarjeta_de_estado(montar):
+    cliente, _modelo = montar(llamada("reglas_seguridad"), AIMessage(content="Hay tres reglas."))
+    assert not de_tipo(eventos(cliente.post("/api/asistente/chat", json={"texto": "¿Qué reglas hay?"})), "estado")
+
+
+
+def test_el_historial_conserva_las_tarjetas_de_estado_y_de_acciones(montar, ejecuciones):
+    cliente, _modelo = montar(
+        llamada("salud", id_="s1"),
+        AIMessage(content="Todo en aviso."),
+        llamada("controlar_laboratorio", {"accion": "parar_gnb"}, id_="a1"),
+        AIMessage(content="Parado."),
+    )
+    hilo = eventos(cliente.post("/api/asistente/chat", json={"texto": "¿Estado?"}))[-1]["hilo_id"]
+    eventos(cliente.post("/api/asistente/chat", json={"texto": "para el gNB", "hilo_id": hilo}))
+    pendiente = cliente.get(f"/api/asistente/hilos/{hilo}").json()
+    assert pendiente["pendiente"]["id"] == "a1"
+    assert not any(m.get("propuesta") for m in pendiente["mensajes"])  # aún sin decidir: va en «pendiente»
+
+    eventos(cliente.post(f"/api/asistente/hilos/{hilo}/aprobar", json={"propuesta_id": "a1"}))
+    datos = cliente.get(f"/api/asistente/hilos/{hilo}").json()
+    herramientas = [m for m in datos["mensajes"] if m["rol"] == "herramienta"]
+    assert herramientas[0]["estado"]["estado"] == "warning" and herramientas[0]["propuesta"] is None
+    assert herramientas[1]["propuesta"]["id"] == "a1" and herramientas[1]["propuesta"]["estado"] == "aplicada"
+    assert datos["pendiente"] is None

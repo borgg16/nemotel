@@ -38,7 +38,8 @@ START → filtro ──(no trata de la red)──→ END (rechazo fijo)
 | `datos/` | La base de datos de la auditoría (no se sube al repositorio) |
 
 En el frontend (`frontend/js/modules/asistente/`): `index.js` (pantalla y streaming), `api.js`
-(cliente de la API), `propuesta.js` (tarjeta de acción) y `markdown.js` (formato de las respuestas).
+(cliente de la API), `propuesta.js` (tarjeta de acción), `estado.js` (tarjeta de estado) y `markdown.js`
+(formato de las respuestas).
 Estilos en `frontend/css/asistente.css`.
 
 ## Arrancarlo
@@ -117,8 +118,19 @@ enseña la URL sin credenciales.
 | `POST /hilos/{id}/rechazar` | `{propuesta_id}` → no se ejecuta nada |
 | `GET /propuestas` | Registro de auditoría |
 
-Eventos del streaming (`data: {json}`): `hilo`, `texto`, `herramienta`, `propuesta`, `resultado`,
-`aviso`, `error` y `fin`. El detalle está en `schemas.py`.
+Eventos del streaming (`data: {json}`): `hilo`, `texto`, `herramienta`, `estado`, `propuesta`,
+`resultado`, `aviso`, `error` y `fin`. El detalle está en `schemas.py`.
+
+**Tarjeta de estado.** Cada vez que el agente consulta `salud`, el chat muestra antes de la respuesta una
+tarjeta con el estado global (color, icono y motivo, como el aviso de la pestaña Salud), el estado del
+gNB, el core, los UEs y el equipo, y un enlace a Salud. Sale de los datos consultados (evento `estado`,
+que el backend saca de la respuesta de la API como artefacto y no envía al modelo), así que es exacta aunque
+el modelo resuma mal. En estado crítico, la tarjeta va con borde y fondo rojos.
+
+Las tarjetas (de estado y de acciones ya decididas) se guardan en el historial de la conversación, así
+que siguen ahí al cambiar de pestaña y volver. La tarjeta de estado vale mientras el sistema no cambie: al
+volver se compara con el estado actual (el global y el de cada elemento) y, si ha cambiado, se atenúa
+y muestra el estado nuevo, con la sugerencia de volver a preguntar.
 
 ## Herramientas
 

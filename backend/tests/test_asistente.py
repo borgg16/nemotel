@@ -469,3 +469,29 @@ def test_el_filtro_se_puede_desactivar(monkeypatch):
     monkeypatch.setenv("NEMOTEL_ASISTENTE_FILTRO", "0")
     assert AjustesAsistente().filtro is False
     assert modulo.fabrica_clasificador(AjustesAsistente()) is None
+
+
+# --- Tarjeta de estado ----------------------------------------------------------------------------
+
+
+def test_consultar_salud_devuelve_el_resumen_para_la_tarjeta_y_las_demas_no():
+    from app.modules.asistente.herramientas import consultar
+
+    async def dos():
+        async with cliente_interno(app) as cliente:
+            h, a = validar("salud", {})
+            salud = await consultar(cliente, h, a)
+            h, a = validar("reglas_seguridad", {})
+            return salud, await consultar(cliente, h, a)
+
+    (texto, resumen), (_texto, nada) = _correr(dos())
+    assert '"global_status"' in texto and nada is None
+    assert resumen["estado"] == "warning" and resumen["titular"] == "RAM del gNB al 87 %"
+    assert [e["id"] for e in resumen["elementos"]] == ["gnb", "core", "ues", "host"]
+    assert resumen["fuente"] == "mock" and resumen["ts"]
+
+
+def test_resumen_salud_tolera_datos_incompletos():
+    from app.modules.asistente.herramientas import resumen_salud
+
+    assert resumen_salud({}) is None and resumen_salud(None) is None

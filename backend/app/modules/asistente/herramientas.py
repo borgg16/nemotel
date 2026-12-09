@@ -102,6 +102,9 @@ class Herramienta:
     # Texto que sustituye a los null del primer nivel del resultado. Un modelo pequeño lee un null
     # como «no» (p. ej. «no hay enlace N2» cuando solo no se pudo comprobar).
     nulos: str | None = None
+    # Resumen para la interfaz (no lo ve el modelo), sacado de la respuesta completa de la API:
+    # p. ej. la tarjeta de estado que el chat muestra al consultar Salud.
+    artefacto: Callable[[Any], dict | None] | None = None
 
 
 def _q(texto: str) -> str:
@@ -146,6 +149,7 @@ HERRAMIENTAS: list[Herramienta] = [
         "cualquier pregunta sobre el estado, el rendimiento o los recursos de la red.",
         ArgsSalud,
         lambda a: "/api/salud/snapshot?" + urlencode({"ventana": a.ventana}),
+        artefacto=lambda datos: resumen_salud(datos),
     ),
     # Lectura: Seguridad UE
     Herramienta(
@@ -369,19 +373,47 @@ def _detalle(respuesta: httpx.Response) -> str:
     return str(detalle or respuesta.reason_phrase or "sin detalle")
 
 
-async def leer(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _Args) -> str:
-    """Ejecuta una herramienta de lectura y devuelve el resultado como texto para el modelo."""
+def resumen_salud(datos: Any) -> dict | None:
+    """Lo que necesita la tarjeta de estado del chat, del snapshot de Salud (estados sin traducir:
+    la interfaz los pinta con sus colores e iconos)."""
+    try:
+        general = datos["overview"]["global_status"]
+        return {
+            "estado": general["state"],
+            "titular": general["headline"],
+            "detalle": general.get("detail"),
+            "elementos": [
+                {"id": c["id"], "titulo": c["title"], "estado": c["state"]} for c in datos["overview"]["cards"]
+            ],
+            "fuente": datos.get("source"),
+            "ts": datos.get("ts"),
+        }
+    except (KeyError, TypeError):
+        return None
+
+
+async def consultar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _Args) -> tuple[str, dict | None]:
+    """Ejecuta una herramienta de lectura: el texto para el modelo y, si la herramienta lo tiene, el
+    artefacto para la interfaz."""
     assert herramienta.tipo == "lectura"
     try:
         respuesta = await cliente.get(herramienta.ruta(args), headers={"Accept": "application/json"})
     except httpx.HTTPError as error:
-        return f"Error: no se pudo consultar ({error})."
+        return f"Error: no se pudo consultar ({error}).", None
     if respuesta.status_code >= 400:
-        return f"Error {respuesta.status_code}: {_detalle(respuesta)}"
-    datos = compactar(respuesta.json())
+        return f"Error {respuesta.status_code}: {_detalle(respuesta)}", None
+    crudo = respuesta.json()
+    datos = compactar(crudo)
     if herramienta.nulos and isinstance(datos, dict):
         datos = {k: herramienta.nulos if v is None else v for k, v in datos.items()}
-    return json.dumps(datos, ensure_ascii=False, separators=(",", ":"))
+    artefacto = herramienta.artefacto(crudo) if herramienta.artefacto else None
+    return json.dumps(datos, ensure_ascii=False, separators=(",", ":")), artefacto
+
+
+async def leer(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _Args) -> str:
+    """Ejecuta una herramienta de lectura y devuelve el resultado como texto para el modelo."""
+    texto, _artefacto = await consultar(cliente, herramienta, args)
+    return texto
 
 
 async def ejecutar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _Args) -> tuple[bool, str]:

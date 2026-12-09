@@ -247,6 +247,116 @@
   outline-offset: 1px;
 }
 
+/* Tarjeta de estado (evento «estado», al consultar Salud) */
+.as-estado {
+  align-self: stretch;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--st-ok);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.as-estado--warning { border-left-color: var(--st-warning); }
+.as-estado--serious { border-left-color: var(--st-serious); }
+.as-estado--critical {
+  border-color: var(--st-critical);
+  border-left-color: var(--st-critical);
+  background: color-mix(in srgb, var(--st-critical) 8%, var(--surface));
+}
+.as-estado--nodata,
+.as-estado--na { border-left-color: var(--st-nodata); }
+
+.as-estado__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.as-estado__titular {
+  font: 600 14px/20px var(--font-sans);
+}
+
+.as-estado__detalle {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.as-estado__elementos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 6px 12px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.as-estado__elemento {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--r-ctl);
+  background: var(--tile);
+  font-size: 13px;
+}
+
+.as-estado__nombre {
+  min-width: 0;
+}
+
+.as-estado__elemento .badge {
+  flex: none;
+}
+
+.as-estado--desactualizada > :not(.as-estado__cambio):not(footer) {
+  opacity: 0.55;
+}
+
+.as-estado__cambio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-ctl);
+  background: var(--tile);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.as-estado__sugerencia {
+  color: var(--text-3);
+}
+
+.as-estado__pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.as-estado__enlace {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.as-estado__enlace:hover {
+  text-decoration: underline;
+}
+
 /* Tarjeta de acción propuesta */
 .as-prop {
   align-self: stretch;

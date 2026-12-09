@@ -17,9 +17,10 @@ MODULO = RAIZ / "frontend" / "js" / "modules" / "asistente"
 
 
 @pytest.mark.skipif(shutil.which("gjs") is None, reason="gjs no está instalado")
-def test_el_analizador_markdown_pasa_sus_pruebas():
+@pytest.mark.parametrize("fichero", ["markdown.test.mjs", "estado.test.mjs"])
+def test_las_pruebas_de_javascript_pasan(fichero):
     r = subprocess.run(
-        ["gjs", "-m", str(Path(__file__).parent / "js" / "markdown.test.mjs")],
+        ["gjs", "-m", str(Path(__file__).parent / "js" / fichero)],
         capture_output=True,
         text=True,
         timeout=60,
@@ -41,3 +42,16 @@ def test_el_atributo_hidden_oculta_de_verdad_en_el_asistente():
     # Una regla con display (flex, grid…) anula el [hidden] del navegador: «Pensando…» no se ocultaba
     css = (RAIZ / "frontend" / "css" / "asistente.css").read_text(encoding="utf-8")
     assert re.search(r"\.as \[hidden\]\s*\{\s*display:\s*none !important;", css)
+
+
+def test_el_chat_pinta_la_tarjeta_de_estado_con_los_componentes_de_estado():
+    index = (MODULO / "index.js").read_text(encoding="utf-8")
+    estado = (MODULO / "estado.js").read_text(encoding="utf-8")
+    assert 'case "estado":' in index and "tarjetaEstado(ev.estado)" in index
+    assert 'from "../../core/status.js"' in estado and 'href: "#salud"' in estado
+
+
+def test_al_volver_a_la_pestana_se_recuperan_las_tarjetas_y_se_comprueba_su_vigencia():
+    index = (MODULO / "index.js").read_text(encoding="utf-8")
+    assert "if (m.estado)" in index and "anadirTarjeta(m.propuesta)" in index
+    assert "comprobarVigencia(ultima)" in index and "marcarDesactualizada(el, overview)" in index

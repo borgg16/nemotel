@@ -43,7 +43,7 @@ from typing_extensions import TypedDict
 
 from .ajustes import AjustesAsistente
 from .auditoria import Auditoria
-from .herramientas import POR_NOMBRE, ErrorHerramienta, cliente_interno, esquemas, leer, proponer, revisar, validar
+from .herramientas import POR_NOMBRE, ErrorHerramienta, cliente_interno, consultar, esquemas, proponer, revisar, validar
 from .pensamiento import FiltroPensamiento, sin_pensamiento
 from .prompt import (
     CLASIFICADOR,
@@ -238,6 +238,7 @@ class Asistente:
         llamadas = estado["messages"][-1].tool_calls
         anteriores = [texto_de(m.content) for m in estado["messages"] if isinstance(m, ToolMessage)]
         salida: dict[str, str] = {}
+        artefactos: dict[str, dict] = {}
         propuesta = None
 
         async with cliente_interno(self._app) as cliente:
@@ -266,10 +267,15 @@ class Asistente:
                 except ErrorHerramienta as error:
                     salida[llamada["id"]] = str(error)
                     continue
-                salida[llamada["id"]] = await leer(cliente, herramienta, args)
+                salida[llamada["id"]], artefacto = await consultar(cliente, herramienta, args)
+                if artefacto:
+                    artefactos[llamada["id"]] = artefacto
 
+        # El artefacto viaja con el resultado, pero no se envía al modelo (solo a la interfaz)
         mensajes = [
-            ToolMessage(content=salida[c["id"]], tool_call_id=c["id"], name=c["name"]) for c in llamadas if c["id"] in salida
+            ToolMessage(content=salida[c["id"]], tool_call_id=c["id"], name=c["name"], artifact=artefactos.get(c["id"]))
+            for c in llamadas
+            if c["id"] in salida
         ]
         return {"messages": mensajes, "propuesta": propuesta}
 
@@ -320,7 +326,19 @@ class Asistente:
             elif isinstance(m, AIMessage) and sin_pensamiento(texto_de(m.content)):
                 resultado.append(MensajeHilo(rol="asistente", texto=sin_pensamiento(texto_de(m.content))))
             elif isinstance(m, ToolMessage):
-                resultado.append(MensajeHilo(rol="herramienta", texto=texto_de(m.content)[:500], nombre=m.name))
+                # Las tarjetas también vuelven al recuperar la conversación (p. ej. al cambiar de pestaña)
+                estado = m.artifact if m.name == "salud" and isinstance(m.artifact, dict) else None
+                es_accion = (h := POR_NOMBRE.get(m.name or "")) is not None and h.tipo == "accion"
+                propuesta = self.auditoria.obtener(m.tool_call_id) if es_accion else None
+                resultado.append(
+                    MensajeHilo(
+                        rol="herramienta",
+                        texto=texto_de(m.content)[:500],
+                        nombre=m.name,
+                        estado=estado,
+                        propuesta=propuesta,
+                    )
+                )
         return resultado
 
     async def _correr(self, entrada, hilo_id: str, consulto: bool = False) -> AsyncIterator[dict]:
@@ -354,6 +372,11 @@ class Asistente:
                             propuesta = Propuesta.model_validate(parada.value)
                             self.auditoria.guardar(propuesta)
                             yield {"tipo": "propuesta", "propuesta": propuesta.model_dump(mode="json")}
+                    elif nodo == "herramientas" and valor:
+                        # Tarjeta de estado: sale de los datos consultados, no del texto del modelo
+                        for m in valor.get("messages", []):
+                            if isinstance(m, ToolMessage) and m.name == "salud" and m.artifact:
+                                yield {"tipo": "estado", "estado": m.artifact}
                     elif nodo == "filtro" and valor:  # fuera de alcance: el rechazo fijo
                         yield {"tipo": "texto", "texto": texto_de(valor["messages"][-1].content)}
                     elif nodo == "modelo" and valor:

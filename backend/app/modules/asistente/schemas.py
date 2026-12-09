@@ -6,6 +6,8 @@ con un campo `tipo`:
     {"tipo": "hilo", "hilo_id": "…"}                         primer evento: el hilo de la conversación
     {"tipo": "texto", "texto": "…"}                         trozo de la respuesta del modelo
     {"tipo": "herramienta", "nombre": "…", "args": {…}}      el modelo consulta una herramienta
+    {"tipo": "estado", "estado": {…}}                        resumen de estado de Salud para la tarjeta del chat
+                                                             (estado global, titular, detalle y elementos)
     {"tipo": "propuesta", "propuesta": {Propuesta}}          acción en espera de aprobación
     {"tipo": "resultado", "propuesta": {Propuesta}}          decisión del operador y resultado (aprobar/rechazar)
     {"tipo": "aviso", "detalle": "…"}                        nota del sistema (p. ej. se corrige al modelo)
@@ -77,6 +79,8 @@ class MensajeHilo(BaseModel):
     rol: str                         # usuario | asistente | herramienta
     texto: str
     nombre: str | None = None        # herramienta consultada
+    estado: dict[str, Any] | None = None  # tarjeta de estado (consulta de salud)
+    propuesta: Propuesta | None = None    # tarjeta de una acción ya decidida
 
 
 class Hilo(BaseModel):

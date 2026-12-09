@@ -19,6 +19,8 @@ import { icon } from "../../core/icons.js";
 import { panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
 import { asistenteApi } from "./api.js";
+import { marcarDesactualizada, mismoEstado, tarjetaEstado } from "./estado.js";
+import { saludApi } from "../../core/api.js";
 import { markdown } from "./markdown.js";
 import { insigniaEstado, tarjetaPropuesta } from "./propuesta.js";
 
@@ -262,6 +264,12 @@ export default {
             toast(`${ev.propuesta.titulo}: ${insigniaEstado(ev.propuesta.estado).textContent}`);
             cargarAuditoria();
             break;
+          case "estado":
+            // Tarjeta con el estado de Salud, antes de la respuesta del modelo
+            actual = null;
+            log.append(tarjetaEstado(ev.estado));
+            bajar();
+            break;
           case "aviso":
             actual = null;
             log.append(h("p", { class: "as-tool" }, icon("info", { size: 12 }), ev.detalle));
@@ -337,6 +345,16 @@ export default {
       entrada.focus();
     }
 
+    // La tarjeta de estado sigue valiendo mientras el sistema no cambie; si ha cambiado, se avisa.
+    async function comprobarVigencia({ el, resumen }) {
+      try {
+        const overview = await saludApi.overview();
+        if (!mismoEstado(resumen, overview)) marcarDesactualizada(el, overview);
+      } catch {
+        // sin datos de Salud ahora mismo: la tarjeta se queda como estaba
+      }
+    }
+
     async function recuperarHilo() {
       if (!hiloId) {
         bienvenida();
@@ -345,11 +363,22 @@ export default {
       try {
         const hilo = await asistenteApi.hilo(hiloId);
         if (hilo.mensajes.length === 0 && !hilo.pendiente) throw new Error("hilo vacío");
+        let ultima = null; // la última tarjeta de estado, para comprobar si sigue vigente
         for (const m of hilo.mensajes) {
-          if (m.rol === "herramienta") lineaHerramienta(m.nombre, {});
-          else burbuja(m.rol, m.texto);
+          if (m.rol !== "herramienta") {
+            burbuja(m.rol, m.texto);
+          } else if (m.propuesta) {
+            anadirTarjeta(m.propuesta); // acción ya decidida: la tarjeta con su resultado
+          } else {
+            lineaHerramienta(m.nombre, {});
+            if (m.estado) {
+              ultima = { el: tarjetaEstado(m.estado), resumen: m.estado };
+              log.append(ultima.el);
+            }
+          }
         }
         if (hilo.pendiente) anadirTarjeta(hilo.pendiente);
+        if (ultima) comprobarVigencia(ultima);
       } catch {
         // el backend se reinició o el asistente no está disponible: se empieza de cero
         hiloId = null;
