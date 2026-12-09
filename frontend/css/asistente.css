@@ -36,6 +36,42 @@
   cursor: not-allowed;
 }
 
+/* Continuo Edge-Cloud: un chip por nivel */
+.as-continuo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.as-nivel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  color: var(--text-3);
+  font: 500 11px/14px var(--font-mono);
+  cursor: help;
+}
+
+.as-nivel--activo {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+
+.as-nivel--disponible {
+  color: var(--text-2);
+}
+
+.as-nivel--caido {
+  border-style: dashed;
+  opacity: 0.7;
+  text-decoration: line-through;
+}
+
 /* Conversación */
 .as-log {
   display: flex;

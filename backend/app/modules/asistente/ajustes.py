@@ -17,6 +17,13 @@ Comportamiento del asistente:
     NEMOTEL_ASISTENTE_DB=datos/asistente.db      registro de propuestas (auditoría)
     NEMOTEL_ASISTENTE_FILTRO=1                   0 = no filtrar las preguntas que no tratan de la red
 
+Continuo Edge-Cloud (ver continuum.py): NEMOTEL_CLOUD_OLLAMA_* y NEMOTEL_FOG_OLLAMA_* (URL, MODELO, TOKEN,
+TIMEOUT) añaden niveles por encima del local; NEMOTEL_EDGE_OLLAMA_* configura el local (si no, las
+NEMOTEL_OLLAMA_* de arriba).
+
+    NEMOTEL_CONTINUUM_TTL=30                     segundos que se recuerda si un nivel está disponible
+    NEMOTEL_CONTINUUM_SONDEO=2                   segundos máximos para comprobar un nivel
+
 Ollama no tiene autenticación propia. En este equipo, que escuche solo en 127.0.0.1 (su opción por
 defecto). En otra máquina, detrás de un proxy con HTTPS que exija el token, o por un túnel SSH
 (ver README.md). El token es un secreto: va en el entorno o en un .env, nunca en el repositorio.
@@ -62,6 +69,8 @@ class AjustesAsistente:
         if os.getenv("NEMOTEL_ASISTENTE_DB")
         else _por_defecto_db()
     )
+    continuum_ttl: float = field(default_factory=lambda: float(os.getenv("NEMOTEL_CONTINUUM_TTL", "30")))
+    continuum_sondeo: float = field(default_factory=lambda: float(os.getenv("NEMOTEL_CONTINUUM_SONDEO", "2")))
     # Filtro de alcance: rechaza lo que no trata de la red antes de que llegue al agente
     filtro: bool = field(default_factory=lambda: os.getenv("NEMOTEL_ASISTENTE_FILTRO", "1") == "1")
     # Vueltas máximas modelo ⇄ herramientas por mensaje, para que un modelo confundido no entre en bucle

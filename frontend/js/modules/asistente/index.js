@@ -25,7 +25,11 @@ import { markdown } from "./markdown.js";
 import { insigniaEstado, tarjetaPropuesta } from "./propuesta.js";
 
 const CLAVE_HILO = "nemotel.asistente.hilo";
-const REINTENTO_MS = 15000;
+const REINTENTO_MS = 15000; // sin ningún nivel disponible
+const REFRESCO_MS = 60000; // con alguno: para ver si vuelve un nivel superior
+
+// Niveles del continuo Edge-Cloud (backend: continuum.py), del más potente al básico
+const NIVELES = { cloud: "Cloud", fog: "Fog", edge: "Edge" };
 
 const SUGERENCIAS = [
   "¿Cómo está el sistema?",
@@ -79,6 +83,10 @@ export default {
     // --- Esqueleto ---------------------------------------------------------------------------
 
     const subtitulo = h("span", {}, "Ollama local");
+    // Indicador del continuo: un chip por nivel configurado (activo, disponible o no disponible)
+    const continuo = h("div", { class: "as-continuo", "aria-label": "Continuo Edge-Cloud" });
+    let niveles = []; // último estado de los niveles (GET /estado)
+    let nivelActivo = null;
     const nueva = h(
       "button",
       { class: "btn", type: "button", onClick: () => nuevaConversacion() },
@@ -130,6 +138,7 @@ export default {
           "section",
           { class: "panel as-chat", "aria-labelledby": "as-titulo" },
           panelHead({ id: "as-titulo", title: "Asistente", subtitle: subtitulo, iconName: "terminal", right: nueva }),
+          continuo,
           aviso,
           log,
           pensando,
@@ -172,8 +181,37 @@ export default {
 
     // Mensaje del operador: texto tal cual. Mensaje del asistente: Markdown (markdown.js), que se
     // vuelve a dibujar a medida que llega el streaming, como mucho una vez por fotograma.
-    function burbuja(rol, texto = "") {
+    function pintarContinuo() {
+      clear(continuo);
+      continuo.hidden = niveles.length < 2; // solo Edge: no hay nada que elegir
+      for (const n of niveles) {
+        const activo = n.nombre === nivelActivo;
+        const clase = activo ? "activo" : n.disponible ? "disponible" : "caido";
+        continuo.append(
+          h(
+            "span",
+            {
+              class: `as-nivel as-nivel--${clase}`,
+              title: n.disponible ? `${n.etiqueta}: ${n.modelo} en ${n.url}` : `${n.etiqueta}: ${n.motivo ?? "no disponible"}`,
+            },
+            icon(activo ? "check-circle" : n.disponible ? "network" : "slash-circle", { size: 12 }),
+            n.etiqueta,
+          ),
+        );
+      }
+    }
+
+    function usarNivel(nombre, modelo) {
+      nivelActivo = nombre;
+      if (nombre) subtitulo.textContent = `${NIVELES[nombre] ?? nombre}${modelo ? ` · ${modelo}` : ""}`;
+      pintarContinuo();
+    }
+
+    const quien = (nivel) => (nivel ? `Asistente · ${NIVELES[nivel] ?? nivel}` : "Asistente");
+
+    function burbuja(rol, texto = "", nivel = null) {
       const esAsistente = rol === "asistente";
+      const etiqueta = h("span", { class: "as-msg__quien" }, esAsistente ? quien(nivel) : "Tú");
       const cuerpo = esAsistente
         ? h("div", { class: "as-msg__texto as-md" }, markdown(texto))
         : h("p", { class: "as-msg__texto" }, texto);
@@ -181,7 +219,7 @@ export default {
         h(
           "div",
           { class: `as-msg as-msg--${rol}` },
-          h("span", { class: "as-msg__quien" }, esAsistente ? "Asistente" : "Tú"),
+          etiqueta,
           cuerpo,
         ),
       );
@@ -190,6 +228,10 @@ export default {
       let crudo = texto;
       let pendiente = false;
       return {
+        // Qué nivel del continuo ha dado la respuesta (llega con el evento «nivel»)
+        etiquetar(nivelRespuesta) {
+          etiqueta.textContent = quien(nivelRespuesta);
+        },
         anadir(trozo) {
           crudo += trozo;
           if (pendiente) return;
@@ -239,6 +281,7 @@ export default {
 
     async function procesar(eventos) {
       let actual = null; // burbuja del asistente que se está escribiendo
+      let nivelEnCurso = null; // nivel del continuo que está respondiendo (para rotular las burbujas)
       for await (const ev of eventos) {
         switch (ev.tipo) {
           case "hilo":
@@ -247,7 +290,7 @@ export default {
             guardarHilo(hiloId);
             break;
           case "texto":
-            actual ??= burbuja("asistente");
+            actual ??= burbuja("asistente", "", nivelEnCurso);
             actual.anadir(ev.texto);
             break;
           case "herramienta":
@@ -263,6 +306,12 @@ export default {
             if (pendienteId === ev.propuesta.id) pendienteId = null;
             toast(`${ev.propuesta.titulo}: ${insigniaEstado(ev.propuesta.estado).textContent}`);
             cargarAuditoria();
+            break;
+          case "nivel":
+            // El nivel del continuo que ha respondido (puede cambiar en mitad de la conversación)
+            nivelEnCurso = ev.nivel;
+            actual?.etiquetar(ev.nivel);
+            usarNivel(ev.nivel, ev.modelo);
             break;
           case "estado":
             // Tarjeta con el estado de Salud, antes de la respuesta del modelo
@@ -366,7 +415,7 @@ export default {
         let ultima = null; // la última tarjeta de estado, para comprobar si sigue vigente
         for (const m of hilo.mensajes) {
           if (m.rol !== "herramienta") {
-            burbuja(m.rol, m.texto);
+            burbuja(m.rol, m.texto, m.nivel);
           } else if (m.propuesta) {
             anadirTarjeta(m.propuesta); // acción ya decidida: la tarjeta con su resultado
           } else {
@@ -399,7 +448,10 @@ export default {
         estado = { disponible: false, motivo: `No se puede consultar el asistente: ${error.message}` };
       }
       disponible = estado.disponible;
-      if (estado.modelo) subtitulo.textContent = `Ollama · ${estado.modelo}`;
+      niveles = estado.niveles ?? [];
+      if (estado.nivel) usarNivel(estado.nivel, estado.modelo);
+      else if (estado.modelo) subtitulo.textContent = `Ollama · ${estado.modelo}`;
+      pintarContinuo();
       clear(aviso);
       if (!disponible) {
         aviso.append(
@@ -413,7 +465,7 @@ export default {
         );
       }
       clearTimeout(reintento);
-      if (!disponible) reintento = setTimeout(comprobarEstado, REINTENTO_MS);
+      reintento = setTimeout(comprobarEstado, disponible ? REFRESCO_MS : REINTENTO_MS);
       refrescarControles();
     }
 

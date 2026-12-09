@@ -495,3 +495,11 @@ def test_resumen_salud_tolera_datos_incompletos():
     from app.modules.asistente.herramientas import resumen_salud
 
     assert resumen_salud({}) is None and resumen_salud(None) is None
+
+
+def test_las_cifras_que_ya_salieron_en_la_conversacion_no_cuentan_como_inventadas():
+    from app.modules.asistente.prompt import da_datos
+
+    conversacion = 'Pregunta. {"value":87,"unit":"%"} La memoria residente es 6.96 GB.'
+    assert not da_datos("Antes te dije que la RAM estaba al 87 % (6,96 GB).", conversacion)
+    assert da_datos("La RAM está al 91 %.", conversacion)

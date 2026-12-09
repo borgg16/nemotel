@@ -594,20 +594,34 @@ def test_al_aprobar_no_se_vuelve_a_pasar_por_el_filtro(montar, ejecuciones):
     assert ejecuciones == [("controlar_laboratorio", {"accion": "parar_gnb"})]
 
 
-def test_el_clasificador_de_ollama_usa_el_mismo_modelo_y_contexto(monkeypatch):
-    pytest.importorskip("langchain_ollama")
-    from app.modules.asistente import agente
+def test_el_filtro_usa_el_mismo_continuo_que_el_agente_con_respuestas_cortas():
+    import asyncio
+
+    from app.modules.asistente.agente import clasificador_ollama
+    from app.modules.asistente.continuum import Disponibilidad, ModeloContinuo, Nivel
 
     creados = []
-    original = agente.modelo_ollama
 
-    def registrar(ajustes, **opciones):
-        creados.append(opciones)
-        return original(ajustes, **opciones)
+    class Respuesta:
+        content = "NO"
+        response_metadata = {}
 
-    monkeypatch.setattr(agente, "modelo_ollama", registrar)
-    agente.clasificador_ollama(AjustesAsistente(modelo="qwen3.5:9b", contexto=16384))
-    assert creados == [{"num_predict": 8}]  # respuesta corta; mismo modelo y contexto (sin recargar)
+    class Modelo:
+        async def ainvoke(self, mensajes):
+            return Respuesta()
+
+    def fabrica(nivel, **opciones):
+        creados.append((nivel.nombre, opciones))
+        return Modelo()
+
+    class Siempre(Disponibilidad):
+        async def sondear(self, nivel):
+            return True, None, True
+
+    llm = ModeloContinuo([Nivel("edge", "http://x", "qwen3.5:9b")], fabrica, Siempre())
+    clasificar = clasificador_ollama(AjustesAsistente(razonar=False), llm)
+    assert asyncio.run(clasificar("¿capital de España?", None)) is False
+    assert creados == [("edge", {"num_predict": 8})]  # mismo nivel y modelo, respuesta corta
 
 
 def test_al_consultar_salud_llega_la_tarjeta_de_estado_antes_de_la_respuesta(montar):
@@ -647,3 +661,24 @@ def test_el_historial_conserva_las_tarjetas_de_estado_y_de_acciones(montar, ejec
     assert herramientas[0]["estado"]["estado"] == "warning" and herramientas[0]["propuesta"] is None
     assert herramientas[1]["propuesta"]["id"] == "a1" and herramientas[1]["propuesta"]["estado"] == "aplicada"
     assert datos["pendiente"] is None
+
+
+def test_recordar_cifras_de_la_conversacion_no_provoca_correccion(montar):
+    cliente, modelo = montar(
+        llamada("salud", id_="s1"),
+        AIMessage(content="La RAM del gNB está al 87 %."),
+        AIMessage(content="Me preguntaste por la RAM del gNB, que estaba al 87 %."),
+    )
+    hilo = eventos(cliente.post("/api/asistente/chat", json={"texto": "¿Cómo está la RAM del gNB?"}))[-1]["hilo_id"]
+    ev = eventos(cliente.post("/api/asistente/chat", json={"texto": "¿Qué te pregunté antes?", "hilo_id": hilo}))
+    assert not de_tipo(ev, "aviso") and len(modelo.llamadas) == 3
+    assert "87 %" in "".join(e["texto"] for e in de_tipo(ev, "texto"))
+
+
+def test_la_respuesta_descartada_por_cifras_sin_consultar_no_aparece_en_el_historial(montar):
+    cliente, _modelo = montar(
+        AIMessage(content="Hay 5 UEs."), llamada("salud", id_="s1"), AIMessage(content="Hay 3 UEs en celda.")
+    )
+    hilo = eventos(cliente.post("/api/asistente/chat", json={"texto": "¿Cuántos UEs hay?"}))[-1]["hilo_id"]
+    textos = [m["texto"] for m in cliente.get(f"/api/asistente/hilos/{hilo}").json()["mensajes"] if m["rol"] == "asistente"]
+    assert textos == ["Hay 3 UEs en celda."]

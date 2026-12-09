@@ -1484,3 +1484,13 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Probado con el laboratorio parado: tarjeta «Crítico · Proceso gnb: Detenido» con gNB y core críticos, UEs sin datos y equipo correcto. Aspecto revisado con capturas en Firefox.
 - **Pruebas:** 439 pasan.
 - **Al volver a la pestaña** la tarjeta desaparecía, porque el historial solo guardaba el texto. Ahora el historial (`GET /hilos/{id}`) incluye las tarjetas de estado y las de acciones ya decididas (desde la auditoría). La tarjeta de estado sigue vigente mientras no cambie el estado: al volver se compara con el actual (global y por elemento, no el texto del motivo) y, si ha cambiado, se atenúa y muestra el estado nuevo. **Pruebas:** 442 pasan.
+
+### 2026-12-09 · Continuo Edge-Cloud para el asistente
+
+- **Tres niveles de Ollama**, del más potente al básico: Cloud (`NEMOTEL_CLOUD_OLLAMA_*`), Fog (`NEMOTEL_FOG_OLLAMA_*`) y Edge (`NEMOTEL_EDGE_OLLAMA_*`, por defecto el Ollama local de siempre). Cada uno con URL, modelo, token, tiempo de espera y contexto propios. Cloud y Fog solo existen si tienen URL (`continuum.py`).
+- **Elección en cada llamada:** el primer nivel disponible (responde, acepta el token y tiene el modelo), recordado 30 s. Si el elegido falla al llamarlo, se marca caído y la misma llamada se repite en el siguiente. El filtro de alcance usa el mismo nivel que el agente.
+- **Contexto entre niveles:** la conversación vive en el estado del agente, así que el nivel que responda recibe el historial. Si no cabe en su contexto, se recorta solo lo enviado, conservando las preguntas del operador (y se avisa); la interfaz sigue mostrando la conversación completa.
+- **Interfaz y API:** `/estado` informa de cada nivel y del activo; la pantalla muestra un chip por nivel y qué nivel dio cada respuesta («Asistente · Fog»).
+- **Prueba real:** Cloud (`qwen3.5:9b` tras un reenviador TCP), Fog caído y Edge (`lfm2.5:8b`). Respondió Cloud; al cortarlo a mitad de conversación, Edge respondió recordando lo que había dicho Cloud («la RAM del gNB, al 87 %»).
+- **Arreglos encontrados en la prueba:** las cifras que ya salieron en la conversación ya no cuentan como «inventadas» (la corrección impedía responder de memoria tras cambiar de nivel), y las respuestas descartadas por esa corrección ya no aparecen en el historial.
+- **Pruebas:** 474 pasan.

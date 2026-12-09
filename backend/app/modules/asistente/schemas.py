@@ -10,6 +10,8 @@ con un campo `tipo`:
                                                              (estado global, titular, detalle y elementos)
     {"tipo": "propuesta", "propuesta": {Propuesta}}          acción en espera de aprobación
     {"tipo": "resultado", "propuesta": {Propuesta}}          decisión del operador y resultado (aprobar/rechazar)
+    {"tipo": "nivel", "nivel": "fog", "etiqueta": "Fog", "modelo": "…"}
+                                                             nivel del continuo Edge-Cloud que ha respondido
     {"tipo": "aviso", "detalle": "…"}                        nota del sistema (p. ej. se corrige al modelo)
     {"tipo": "error", "detalle": "…"}                        algo falló (Ollama caído…)
     {"tipo": "fin", "hilo_id": "…"}                          fin de la respuesta
@@ -62,17 +64,32 @@ class Decision(BaseModel):
     propuesta_id: str
 
 
+class EstadoNivel(BaseModel):
+    """Un nivel del continuo Edge-Cloud (continuum.py)."""
+
+    nombre: str                      # cloud | fog | edge
+    etiqueta: str                    # Cloud | Fog | Edge
+    url: str                         # sin credenciales
+    modelo: str
+    token: bool = False              # si se envía token (nunca el token en sí)
+    disponible: bool
+    motivo: str | None = None        # por qué no está disponible
+
+
 class EstadoAsistente(BaseModel):
-    """GET /api/asistente/estado: si el asistente puede contestar y, si no, por qué y qué hacer."""
+    """GET /api/asistente/estado: si el asistente puede contestar y, si no, por qué y qué hacer.
+    `modelo`, `ollama_url` y `token` son los del nivel activo (o los de Edge si no hay ninguno)."""
 
     disponible: bool
     modelo: str
     ollama_url: str                  # sin credenciales
     token: bool = False              # si se envía token a Ollama (nunca el token en sí)
-    ollama_ok: bool
-    modelo_ok: bool
+    ollama_ok: bool                  # algún Ollama responde
+    modelo_ok: bool                  # algún nivel está disponible (responde y tiene el modelo)
     dependencias_ok: bool
     motivo: str | None = None
+    nivel: str | None = None         # nivel activo: el más potente disponible
+    niveles: list[EstadoNivel] = Field(default_factory=list)  # de Cloud a Edge, solo los configurados
 
 
 class MensajeHilo(BaseModel):
@@ -81,6 +98,7 @@ class MensajeHilo(BaseModel):
     nombre: str | None = None        # herramienta consultada
     estado: dict[str, Any] | None = None  # tarjeta de estado (consulta de salud)
     propuesta: Propuesta | None = None    # tarjeta de una acción ya decidida
+    nivel: str | None = None              # nivel del continuo que dio la respuesta (cloud, fog, edge)
 
 
 class Hilo(BaseModel):

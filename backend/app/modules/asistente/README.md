@@ -1,7 +1,8 @@
 # Módulo Asistente
 
-Chat con un modelo de lenguaje **local** (Ollama) que consulta el estado de la red (Salud y
-Seguridad UE) y **propone** acciones sobre el laboratorio. Ninguna acción se ejecuta sin que el
+Chat con un modelo de lenguaje servido por Ollama (en un **continuo Edge-Cloud**: el más potente
+disponible de Cloud, Fog y Edge, el local) que consulta el estado de la red (Salud y Seguridad UE) y
+**propone** acciones sobre el laboratorio. Ninguna acción se ejecuta sin que el
 operador la apruebe en su tarjeta, y todas quedan en el registro de auditoría.
 
 El agente está hecho con **LangGraph**:
@@ -34,6 +35,7 @@ START → filtro ──(no trata de la red)──→ END (rechazo fijo)
 | `pensamiento.py` | Quita el razonamiento `<think>…</think>` del texto, también en streaming |
 | `auditoria.py` | SQLite: cada propuesta, la decisión del operador y su resultado |
 | `router.py` | Las rutas `/api/asistente/...` |
+| `continuum.py` | Continuo Edge-Cloud: niveles Cloud, Fog y Edge, disponibilidad, paso al siguiente nivel y ajuste de la conversación a su contexto (sin LangChain) |
 | `ajustes.py` | Ollama (URL, modelo, token, tiempo de espera) y comportamiento (`NEMOTEL_*`) |
 | `datos/` | La base de datos de la auditoría (no se sube al repositorio) |
 
@@ -82,6 +84,49 @@ acciones fallan al aprobarlas con el motivo.
 | `NEMOTEL_ASISTENTE_CTX` | `16384` | Ventana de contexto. Con `qwen3.5:9b` cabe en 8 GB de VRAM (6,0 GB); con 8192, una pregunta que consulta Salud y Seguridad UE llega a ~7.000 tokens |
 | `NEMOTEL_ASISTENTE_DB` | `datos/asistente.db` | Registro de auditoría (solo con datos reales; con datos de ejemplo, en memoria) |
 | `NEMOTEL_ASISTENTE_FILTRO` | `1` | `0` = no filtrar las preguntas que no tratan de la red |
+| `NEMOTEL_CONTINUUM_TTL` | `30` | Segundos que se recuerda si un nivel del continuo está disponible |
+| `NEMOTEL_CONTINUUM_SONDEO` | `2` | Segundos máximos para comprobar un nivel |
+
+### Continuo Edge-Cloud
+
+El asistente puede usar tres niveles de Ollama, del más potente al básico. En cada llamada al modelo usa
+el primero **disponible** (responde, acepta el token y tiene el modelo descargado):
+
+| Nivel | Variables | Si no se configura |
+|---|---|---|
+| **Cloud** (superior) | `NEMOTEL_CLOUD_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` | No existe |
+| **Fog** (intermedio) | `NEMOTEL_FOG_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` | No existe |
+| **Edge** (caso base) | `NEMOTEL_EDGE_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` | Las `NEMOTEL_OLLAMA_*` de arriba (el Ollama local) |
+
+Cloud y Fog existen solo si tienen URL; sin `_MODELO`, `_TIMEOUT` o `_CTX` usan los valores generales. Por
+ejemplo, Cloud con un modelo grande y Edge con el local:
+
+```bash
+NEMOTEL_CLOUD_OLLAMA_URL=https://ia.ejemplo.org NEMOTEL_CLOUD_OLLAMA_MODELO=qwen3.5:27b \
+NEMOTEL_CLOUD_OLLAMA_TOKEN=<token> NEMOTEL_CLOUD_OLLAMA_CTX=32768 \
+NEMOTEL_FOG_OLLAMA_URL=http://fog.lab:11434 scripts/arrancar.sh
+```
+
+- **Elección:** Cloud → Fog → Edge. La disponibilidad de cada nivel se recuerda `NEMOTEL_CONTINUUM_TTL`
+  segundos (30), para no comprobarla en cada pregunta; pasado ese tiempo se vuelve a probar, así que cuando
+  Cloud vuelve, se recupera solo. Cada comprobación espera como mucho `NEMOTEL_CONTINUUM_SONDEO` segundos (2).
+- **Si un nivel falla al llamarlo** (no conecta, tiempo agotado, token rechazado, modelo inexistente), se marca
+  como caído y la misma llamada se repite en el siguiente nivel: el operador no ve el error. Un error que no
+  es del servidor (una petición mal formada) no se repite en otro nivel. Si falla cuando ya ha empezado a
+  responder, tampoco (se duplicaría el texto).
+- **El contexto se conserva al cambiar de nivel.** La conversación vive en el estado del agente, no en el
+  modelo: cada llamada envía el historial al nivel que responde. Probado con Cloud (`qwen3.5:9b`) cortado
+  a mitad de conversación: Edge (`lfm2.5:8b`) respondió recordando lo que había dicho Cloud.
+- **Si la conversación no cabe en el contexto del nivel** (`_CTX`), se recorta solo lo que se le envía.
+  Nunca se tocan el prompt de sistema ni la pregunta actual; de lo anterior se quitan, por orden, las
+  consultas antiguas a herramientas, las respuestas antiguas del asistente (de la más antigua a la más
+  reciente), el texto de los mensajes largos del operador y, solo como último recurso, los mensajes más
+  antiguos del operador. Se avisa al modelo (en el prompt) y al operador (evento `aviso`), y **la
+  interfaz sigue mostrando la conversación completa**.
+- **En la pantalla:** bajo el título, un chip por nivel (el activo resaltado, el caído tachado; al pasar
+  el ratón, su modelo o el motivo), y cada respuesta indica qué nivel la dio («Asistente · Fog»). Con solo
+  Edge configurado, el indicador no aparece. `/estado` informa de los tres niveles y del activo.
+- **El filtro de alcance** usa el mismo nivel que el agente, para que Ollama no cargue otro modelo.
 
 ### Ollama en otra máquina
 
@@ -118,7 +163,7 @@ enseña la URL sin credenciales.
 | `POST /hilos/{id}/rechazar` | `{propuesta_id}` → no se ejecuta nada |
 | `GET /propuestas` | Registro de auditoría |
 
-Eventos del streaming (`data: {json}`): `hilo`, `texto`, `herramienta`, `estado`, `propuesta`,
+Eventos del streaming (`data: {json}`): `hilo`, `texto`, `herramienta`, `estado`, `nivel`, `propuesta`,
 `resultado`, `aviso`, `error` y `fin`. El detalle está en `schemas.py`.
 
 **Tarjeta de estado.** Cada vez que el agente consulta `salud`, el chat muestra antes de la respuesta una
@@ -251,7 +296,7 @@ Salud manda.
 ## Pruebas
 
 ```bash
-cd backend && ./.venv/bin/pytest tests/test_asistente.py tests/test_asistente_agente.py tests/test_asistente_markdown.py
+cd backend && ./.venv/bin/pytest tests/test_asistente*.py
 ```
 
 No necesitan Ollama: el agente se prueba con un modelo falso. `test_asistente_agente.py` se omite si
