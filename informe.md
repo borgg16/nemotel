@@ -1557,7 +1557,7 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] Cambiar los tiempos fijos de `arm-lab` (12 s y 20 s) por una espera real al `NG Setup`, o usar el control de la app.
 - [ ] Subir las ramas `main`, `feat/asistente` y `salud` con sus commits nuevos (están solo en local) y decidir cómo se integran.
 - [ ] Regenerar los diagramas de `architecture/` si se quiere que las líneas citadas sigan el código actual (apuntan al commit anterior al refactor).
-- [ ] Revisar el repositorio de herramientas de desarrollo que ha pasado el usuario (`github.com/affaan-m/ECC`, análisis de código y pruebas) antes de usarlo.
+- [ ] Decidir qué usar del repositorio `github.com/affaan-m/ECC` que ha pasado el usuario. Primera lectura (solo la página, sin clonar ni ejecutar nada): es un sistema para optimizar asistentes de programación con IA (Claude Code, Codex, Cursor…): habilidades, comandos, reglas, ganchos (`hooks`), configuraciones de MCP y un instalador (`install.sh`). Es muy grande (más de 5.000 commits, 120 ramas). Su instalación modifica la configuración del asistente y añade ganchos que ejecutan órdenes, así que conviene revisar los componentes concretos que interesen (revisión de código, pruebas, seguridad) y probarlos antes en una carpeta aparte; no es una herramienta de pruebas para el código Python de la app.
 - [x] Vistas de detalle por módulo (Salud, Seguridad UE y Asistente) enlazadas desde la vista general (sección 4.34).
 - [ ] Dibujar por dentro el frontend y el despliegue (Docker, scripts, CI), que no están en los diagramas.
 - [x] Falso «gNB detenido»: `process-exporter` no reclasificaba procesos que hacen `exec` (arm-lab, tmux, entrada del contenedor). Resuelto con `--recheck` (sección 4.29).
