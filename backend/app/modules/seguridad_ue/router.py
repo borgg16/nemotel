@@ -297,18 +297,36 @@ def accionar(accion: Accion, ue: str, request: Request) -> Respuesta:
     """
     proteger(request)
     c = contexto()
+    modo = _comprobar_que_se_puede_actuar(c)
+    obs, evaluado = _ue_evaluado(c, modo, ue)
+    rec = evaluado.recomendacion
+    _admitir_accion(accion, rec)
+    motivo = "; ".join(f.titulo for f in evaluado.factores) or rec.motivo
+    return _aplicar_accion(c, accion, ue, obs, motivo)
+
+
+def _comprobar_que_se_puede_actuar(c: Contexto) -> Modo:
+    """Control activado y política que no sea «solo avisar». Devuelve el modo vigente."""
     desactivado = c.lab.motivo_desactivado()
     if desactivado:
         raise HTTPException(status_code=403, detail=desactivado)
     modo = modo_actual()
     if modo is Modo.avisar:
         raise HTTPException(status_code=409, detail=reglas.NOTA_MODO_AVISAR)
+    return modo
+
+
+def _ue_evaluado(c: Contexto, modo: Modo, ue: str):
+    """El UE pedido, tal como lo ven ahora las fuentes, y su evaluación por las reglas."""
     observaciones, _avisos = c.observaciones(datetime.now(timezone.utc))
     obs = next((o for o in observaciones if o.id == ue), None)
     if obs is None:
         raise HTTPException(status_code=404, detail=f"UE '{ue}' no encontrado")
-    evaluado = reglas.evaluar(obs, modo, c.source, *c.disponibles())
-    rec = evaluado.recomendacion
+    return obs, reglas.evaluar(obs, modo, c.source, *c.disponibles())
+
+
+def _admitir_accion(accion: Accion, rec) -> None:
+    """Solo se acepta la recomendación vigente y ejecutable; si no, 409."""
     if rec is None or rec.accion is not accion:
         actual = rec.accion.value if rec else "ninguna"
         raise HTTPException(
@@ -318,7 +336,8 @@ def accionar(accion: Accion, ue: str, request: Request) -> Respuesta:
     if not rec.ejecutable:
         raise HTTPException(status_code=409, detail=rec.nota or "Esta acción no se puede ejecutar ahora.")
 
-    motivo = "; ".join(f.titulo for f in evaluado.factores) or rec.motivo
+
+def _aplicar_accion(c: Contexto, accion: Accion, ue: str, obs, motivo: str) -> Respuesta:
     if accion is Accion.limitar:
         return _ejecutar(lambda: c.lab.limitar(ue, obs.imsi))
     if accion is Accion.bloquear:
