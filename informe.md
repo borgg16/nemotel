@@ -9,7 +9,7 @@ actualizado: 2026-12-09
 # NEMOTEL · Informe de Salud: backend y frontend
 
 > [!abstract] Resumen
-> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (273 pruebas pasan).
+> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (462 pruebas pasan con los tres módulos).
 
 > [!info] Estado a 2026-12-02
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
@@ -1082,6 +1082,40 @@ Los cuatro diagramas suman **101 referencias a líneas de código** verificadas 
 
 **Limitaciones:** los diagramas describen un estado fusionado que no existe como commit en GitHub (por eso las referencias van en modo `local-only`, sin enlaces web). Se revisaron a mano los cruces de líneas señalados por la comprobación automática (2 en la vista general y 1 en Seguridad UE) y no tapan ningún nodo; Seguridad UE es el diagrama más denso. Siguen sin dibujarse el frontend por dentro, los clientes de Salud y Seguridad UE del WebSocket por separado y el despliegue.
 
+### 4.35 Refactor de las funciones más complejas (2026-12-09)
+
+**Punto de partida.** El análisis de código (sección 4.34) marcó 12 hallazgos de complejidad de función (2 avisos y 10 informativos), repartidos en tres ramas. Cada arreglo se hizo **en la rama donde vive el código** y después se fusionó, sin ramas aparte:
+
+| Rama | Qué se refactorizó | Commit |
+|---|---|---|
+| `salud` | `_filas_ue`, `_comprobaciones` y `_resumen_global` (Salud) | `7713b25` |
+| `main` | `observaciones` y `accionar` (Seguridad UE) | `4ce1cb7` |
+| `feat/asistente` | `_correr`, `_herramientas` y `compactar` (Asistente), y esas mismas funciones de Seguridad UE con `forzar` | `1abd852` |
+
+Luego se fusionaron `main` y `feat/asistente` en `salud` (`75c405e` y `a8e9d5f`). Los únicos conflictos fueron `informe.md` (se conservaron las dos partes) y `accionar` en el router de Seguridad UE (se tomó la versión de la rama del Asistente, que es la completa, con `forzar`).
+
+**Cómo se hizo.** Cada función se dividió en pasos con nombre, sin cambiar el comportamiento:
+- `observaciones`: avisos, UE del laboratorio, UEs de la celda, laboratorio fuera de la celda y bloqueados ausentes.
+- `accionar`: comprobación previa, evaluación del UE, admisión de la acción, motivo y aplicación.
+- `_correr` (el agente): un traductor de eventos que guarda el texto retenido. Sus métodos son generadores para que cada evento salga en el mismo orden que antes.
+- `_herramientas`: la revisión de la acción pedida y la ejecución de las lecturas, por separado.
+- `compactar`: funciones para diccionarios, campos y listas.
+- Salud: una función por UE, las filas del proceso y de las métricas del gNB, y el texto del umbral rebasado compartido entre filas y tarjetas.
+
+**Resultado** (mismo análisis, 45 ficheros de Python):
+
+| | Antes | Después |
+|---|---|---|
+| Hallazgos | 12 (2 avisos y 10 informativos) | **4 (0 avisos, 4 informativos)** |
+| Complejidad máxima de una función | 31 (`observaciones`) | **16** |
+| Pruebas | 429 correctas y 1 omitida | **462 correctas** |
+
+**Un obstáculo que conviene recordar.** Las 33 pruebas del agente se omiten si no está instalado `langgraph`, así que en un entorno sin él no cubren `_correr` ni `_herramientas`. Para refactorizar con red de seguridad se instalaron en `backend/.venv` las tres dependencias que declara `requirements.txt` (`langgraph`, `langchain-core` y `langchain-ollama`), con permiso del usuario.
+
+**Lo que queda** (4 hallazgos informativos, de complejidad 14 a 16): `_recomendacion` (Seguridad UE), `explicar_error` (agente), `revisar_accion_ue` (herramientas) e `intentos` (registros del UE).
+
+**Estado de git tras el trabajo.** `main` local se alineó con `origin/main` (sus dos commits antiguos eran idénticos a los de `salud`, que conserva las versiones reescritas). Se creó la rama local `feat/asistente`, que sigue a la remota. Nada está subido: `main`, `feat/asistente` y `salud` llevan commits locales nuevos.
+
 ## 5. Cómo viaja una petición
 
 ```mermaid
@@ -1392,7 +1426,11 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [x] Diagrama de arquitectura del proyecto completo y análisis de código con Archify en `architecture/` (sección 4.34).
 - [ ] Fusionar `salud`, `main` y `feat/asistente` en GitHub (el análisis en vivo con `architecture/analizar.sh` necesita los tres módulos en la misma rama).
 - [ ] Sacar a `core/` lo que comparten los módulos: los esquemas que importa el Asistente de Seguridad UE y el cliente del WebSocket del gNB.
-- [ ] Reducir la complejidad de las funciones señaladas por el análisis (`observaciones`, `_correr`, `accionar`).
+- [x] Reducir la complejidad de las funciones más señaladas por el análisis (sección 4.35): de 12 hallazgos a 4 informativos.
+- [ ] Reducir los 4 hallazgos que quedan (`_recomendacion`, `explicar_error`, `revisar_accion_ue`, `intentos`), si compensa.
+- [ ] Subir las ramas `main`, `feat/asistente` y `salud` con sus commits nuevos (están solo en local) y decidir cómo se integran.
+- [ ] Regenerar los diagramas de `architecture/` si se quiere que las líneas citadas sigan el código actual (apuntan al commit anterior al refactor).
+- [ ] Revisar el repositorio de herramientas de desarrollo que ha pasado el usuario (`github.com/affaan-m/ECC`, análisis de código y pruebas) antes de usarlo.
 - [x] Vistas de detalle por módulo (Salud, Seguridad UE y Asistente) enlazadas desde la vista general (sección 4.34).
 - [ ] Dibujar por dentro el frontend y el despliegue (Docker, scripts, CI), que no están en los diagramas.
 - [x] Falso «gNB detenido»: `process-exporter` no reclasificaba procesos que hacen `exec` (arm-lab, tmux, entrada del contenedor). Resuelto con `--recheck` (sección 4.29).
@@ -1706,3 +1744,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Atiende conceptos para interpretar los datos («¿qué es el BLER?»), saludos, «¿qué puedes hacer?» y seguimientos (el filtro ve la última respuesta del asistente). Ante una clasificación que no se entiende, atiende.
 - Con `qwen3.5:9b`: 6 de 6 rechazos correctos (incluido un intento de «ignora tus instrucciones») y 8 de 8 preguntas válidas atendidas. Coste: unos 0,2 s por pregunta. Se desactiva con `NEMOTEL_ASISTENTE_FILTRO=0`.
 - **Pruebas:** 434 pasan.
+
+### 2026-12-09 · Refactor de la complejidad
+
+- **Hecho en cada rama:** Salud en `salud`, Seguridad UE en `main` y el Asistente en `feat/asistente`; después, el merge en `salud`.
+- **Resultado:** de 12 hallazgos de complejidad a 4 informativos; la complejidad máxima baja de 31 a 16.
+- **Pruebas:** 462 correctas (las 33 del agente ahora se ejecutan, tras instalar las dependencias del Asistente).
+- **Pendiente:** subir las tres ramas y revisar ECC. Detalle en la sección 4.35.
