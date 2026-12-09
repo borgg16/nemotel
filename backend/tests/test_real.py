@@ -558,3 +558,21 @@ def test_un_reinicio_se_escribe_en_singular_y_se_aclara_que_incluye_paradas_manu
 def test_las_consultas_ignoran_la_hora_de_arranque_vacia_y_el_disco_se_calcula_como_df():
     assert "> 0" in real.Q_GNB_UPTIME and "> 0)[24h:" in real.Q_GNB_REINICIOS
     assert "node_filesystem_free_bytes" in real.Q_DISCO  # usado / (usado + disponible), como df
+
+
+# --- uptime del gNB tras un salto del reloj ---
+
+def test_un_uptime_negativo_de_prometheus_no_se_muestra():
+    # El equipo arrancó con el reloj adelantado y NTP lo corrigió: «ahora − arranque» sale negativo
+    r = construir(fuentes(prom=PrometheusFalso(Q_GNB_UPTIME=-3747.0)))
+    uptime = next(i for i in r.proceso.indicators if i.id == "uptime")
+    assert uptime.value is None and uptime.state is Estado.nodata
+    assert fila(r, "proceso_gnb").value == "Activo"  # sin cifra, pero sin inventar un tiempo negativo
+
+
+def test_si_se_puede_leer_de_proc_se_usa_el_uptime_que_no_depende_del_reloj():
+    proceso = {"pid": 1849, "threads": 24, "policy": "SCHED_OTHER", "uptime_s": 125.0}
+    r = construir(fuentes(prom=PrometheusFalso(Q_GNB_UPTIME=-3747.0), proceso=proceso))
+    uptime = next(i for i in r.proceso.indicators if i.id == "uptime")
+    assert uptime.value == "2 min 5 s"
+    assert fila(r, "proceso_gnb").value == "Activo (2 min 5 s)"

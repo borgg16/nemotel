@@ -6,12 +6,13 @@ global:
   scrape_interval: 5s
   scrape_timeout: 4s
 
-# Acepta muestras hasta 30 min más antiguas que la última guardada. Sin esto, si el reloj del
-# sistema salta hacia atrás (p. ej. al sincronizar con NTP tras arrancar), Prometheus descarta
-# todas las muestras nuevas («out of bounds») hasta que el reloj alcanza a la última guardada.
+# Acepta muestras hasta 2 h más antiguas que la última guardada. Sin esto, si el reloj del sistema salta
+# hacia atrás (al sincronizar con NTP tras arrancar), Prometheus descarta todas las muestras nuevas
+# («out of bounds») hasta que el reloj alcanza a la última guardada. Con 30 min no bastó: el reloj de
+# este equipo ha llegado a arrancar una hora adelantado (2026-12-09).
 storage:
   tsdb:
-    out_of_order_time_window: 30m
+    out_of_order_time_window: 2h
 
 scrape_configs:
   - job_name: prometheus          # Prometheus se vigila a sí mismo

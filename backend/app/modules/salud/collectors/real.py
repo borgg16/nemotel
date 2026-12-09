@@ -646,8 +646,18 @@ def _resumen_global(tarjetas, filas, ues) -> ResumenGlobal:
     )
 
 
-def _proceso(f, ahora, m, estado_ram) -> Proceso:
-    info = f.proceso(f.proceso_gnb) or {}
+def _uptime_del_gnb(m: Medidas, info: dict) -> float | None:
+    """Cuánto lleva en marcha el gNB. Se prefiere la lectura de /proc, que no depende del reloj; la de
+    Prometheus (hora de arranque guardada) se descarta si sale negativa tras un salto del reloj."""
+    if m.gnb_procs == 0:
+        return None  # parado: no hay uptime que mostrar
+    local = info.get("uptime_s")
+    if local is not None:
+        return local
+    return m.gnb_uptime if m.gnb_uptime is not None and m.gnb_uptime >= 0 else None
+
+
+def _proceso(f, ahora, m, estado_ram, info) -> Proceso:
     hilos = info.get("threads")
     if hilos is None and m.gnb_hilos is not None:
         hilos = int(m.gnb_hilos)
@@ -683,6 +693,8 @@ def construir_todo(f: Fuentes, ventana: str = "15m", ahora: datetime | None = No
     minutos, etiqueta = VENTANAS.get(ventana, VENTANAS["15m"])
 
     m = _leer_prometheus(f, minutos)
+    info_gnb = f.proceso(f.proceso_gnb) or {}
+    m.gnb_uptime = _uptime_del_gnb(m, info_gnb)
     medicion = f.gnb.ultima()
     edad = f.gnb.edad()
     fresco = medicion is not None and edad is not None and edad <= f.frescura_gnb_s
@@ -712,7 +724,7 @@ def construir_todo(f: Fuentes, ventana: str = "15m", ahora: datetime | None = No
         ),
         ues=tabla_ues,
         comprobaciones=comprobaciones,
-        proceso=_proceso(f, ahora, m, estado_ram),
+        proceso=_proceso(f, ahora, m, estado_ram, info_gnb),
     )
 
 
