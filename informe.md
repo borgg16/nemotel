@@ -1391,6 +1391,272 @@ Las pruebas encontraron un fallo real: con `netns = ue;3` el script y la API se 
 - La línea de órdenes se compara como patrón de `pgrep -f -x`: los puntos de una ruta valen como comodines (inofensivo, pero no es una comparación literal).
 - Añadir un UE más tarde no reinicia el gNB; si el broker lo exige, habrá que reiniciarlo a mano.
 
+### 4.40 Módulo Logs: registros y capturas del laboratorio con filtros rápidos (2026-12-09)
+
+**Petición.** Ver en NEMOTEL los registros de los bloques del laboratorio (sobre todo el gNB y el core) y decidir cómo revisar los UEs. Además, **filtros preparados de un solo clic**, basados en los filtros de Wireshark que se configuraron al instalar el laboratorio y en la información de los paquetes. El frontend se hizo con las skills de UI y UX, y el funcionamiento se verificó con las herramientas de ECC.
+
+**Resumen.** Hay un módulo nuevo, `logs`, en solo lectura, con dos vistas que comparten los filtros rápidos:
+- **Registros:** eventos del gNB, del core, de cada UE y de las acciones del operador. Se interpretan, se filtran por nivel, capa, fuente y texto, y los repetidos se agrupan.
+- **Capturas · Wireshark:** los PCAP del gNB y de cada UE, decodificados con `tshark` con los mismos ajustes que Wireshark en la instalación. Muestra la tabla de paquetes y el árbol de protocolos (`tshark -V`).
+
+Un clic en un filtro rápido («Registro del UE», «Sesión PDU»…) filtra a la vez las líneas de los registros y, en la captura, aplica el filtro de Wireshark del mismo procedimiento.
+
+#### 4.40.1 De dónde salen los datos
+
+`fuentes.py` lo descubre todo a partir de la configuración del laboratorio. Las rutas no están fijadas en el código:
+
+| Fuente (id) | Bloque | Origen | Cómo se encuentra |
+|---|---|---|---|
+| `gnb` | gNB | `Logs/gnb.log` (srsRAN/OCUDU) | `log.filename` de `Config/gnb_zmq.yaml` |
+| `gnb.consola` | gNB | `Logs/gnb_consola.log` | Registro de la sesión `tmux` del control (sección 4.38) |
+| `core` | Core | `docker logs --tail` del contenedor de Open5GS | `NEMOTEL_CORE_CONTAINER` (por defecto `open5gs_5gc`) |
+| `ue.<id>` | UE | El `[log] filename` de cada `ue_zmq*.conf` | Un UE por configuración, identificado por su `netns` (como en la sección 4.39) |
+| `ue.<id>.consola` | UE | `Logs/ue_<id>_consola.log` | Registro de la consola de srsue |
+| `control` | Control | `Logs/nemotel_control.log` | Las acciones de arranque y parada del operador |
+
+| Captura (id) | Contenido | Cómo se encuentra |
+|---|---|---|
+| `gnb.mac` | MAC-NR del gNB (DLT 157) | `pcap.mac_enable` / `mac_filename` |
+| `gnb.ngap` | NGAP entre el gNB y el AMF (DLT 152) | `pcap.ngap_enable` / `ngap_filename` |
+| `ue.<id>.mac` | MAC-NR del UE | `[pcap] mac_nr_filename` |
+| `ue.<id>.nas` | NAS 5GS del UE (DLT 148) | `[pcap] nas_filename` |
+
+Variables para cambiar las rutas: `NEMOTEL_LAB_DIR`, `NEMOTEL_LAB_CONFIG`, `NEMOTEL_LAB_LOGS`, `NEMOTEL_GNB_CONFIG`, `NEMOTEL_UE_CONFIGS` y `NEMOTEL_CORE_CONTAINER`.
+
+Una captura desactivada aparece como «desactivada» y una que aún no existe como «no existe», cada una con un mensaje que explica qué hacer. Si la configuración de un UE no da rutas, se buscan en la carpeta `Logs` del laboratorio y no en `/tmp`, para no leer un fichero que cualquier usuario del equipo podría haber creado.
+
+#### 4.40.2 Formatos e intérpretes (`parsers.py`)
+
+| Formato | Ejemplo | Qué se saca |
+|---|---|---|
+| srsRAN/OCUDU (gNB y UE) | `2026-12-09T17:06:15.300000 [RLC     ] [E] ue=0 DRB1 UL: Max number…` | Fecha UTC, capa, nivel (`D/I/W/E`) y el slot entre corchetes, que se separa del mensaje. Las líneas sin cabecera (el volcado de configuración) continúan el evento anterior |
+| Open5GS (core) | `12/09 17:06:15.123: [amf] WARNING: … (../src/amf/x.c:12)` | Quita los colores ANSI y la referencia al código fuente. La fecha no trae año: se deduce, y si quedara en el futuro se toma el año anterior. `FATAL` es crítico |
+| Consola de srsue y del gNB | `Attaching UE…`, `PDU Session Establishment successful. IP: 10.45.1.2` | Nivel deducido del texto. Las tablas de métricas pasan a `debug` |
+| Control | `… usuario=lab accion=parar_ue resultado=ok …` | `resultado` distinto de `ok` es grave |
+
+Niveles comunes, de `app.core.estado`: crítico, grave, aviso, info y depuración.
+
+**Agrupar repetidos.** Dos líneas son la misma si coinciden en fuente, nivel, capa y mensaje una vez cambiados por `#` los números, los valores hexadecimales y los UUID. Así, «Retry registration with NRF» del core, que lleva el UUID de cada función, se agrupa en una sola fila con `×N`, la primera fecha y la última.
+
+#### 4.40.3 Leer un registro que crece 15-20 MB por minuto (`incremental.py`)
+
+El `gnb.log` real tiene **41,9 MB**, y casi todo son líneas de PHY, SCHED y MAC (una por slot). Leerlo entero en cada petición no es viable, así que se hace así:
+
+1. **Lectura incremental:** la primera consulta lee la ventana final del fichero (48 MB si el ruido de radio está oculto, 8 MB si no). Las siguientes solo leen los bytes añadidos desde entonces. El id de cada evento es su posición en bytes (`gnb:1234567`), estable entre lecturas.
+2. **El ruido se descarta al leer:** cuando «Ocultar ruido de radio» está activo, las cabeceras de PHY, SCHED, MAC, FAPI y OFH se apartan sin interpretarlas, con una comparación rápida de la capa, antes de la expresión regular.
+3. **Detecta un fichero nuevo** si cambia el inodo, si el fichero encoge o si se reescribe en el mismo sitio (srsRAN lo hace al arrancar). Para el último caso guarda una huella de los primeros 64 bytes leídos.
+4. **Límites de memoria:** 60.000 eventos por fichero y 200.000 en todo el módulo. Los estados menos usados se olvidan.
+5. **Cerrojo:** FastAPI atiende las rutas síncronas en varios hilos. Dos pestañas que consultan a la vez no duplican líneas (hay una prueba con 8 hilos).
+
+| Medida (laboratorio real) | Antes | Ahora |
+|---|---|---|
+| `GET /eventos` (todas las fuentes) | 1,8 s, y no llegaba al arranque del gNB | **0,16 s**, y la siguiente 0,14 s |
+| Cuánto del gNB se lee | 8 MB | **41,9 MB** (el fichero entero) |
+| Eventos tras filtrar (por defecto) | — | 455 grupos de 4 fuentes |
+
+El core no tiene fichero: se piden las últimas `min(20000, max_bytes/150)` líneas a Docker, y la respuesta se guarda 2 s para que dos peticiones seguidas no lancen dos `docker logs`. Como `--tail` no da posiciones estables, el id de cada evento del core es un hash de la línea completa (fecha incluida) más un contador si hay líneas idénticas.
+
+#### 4.40.4 Los ajustes de Wireshark de la instalación (`capturas.py`)
+
+Al instalar el laboratorio se creó en Wireshark el perfil «5G». NEMOTEL pasa sus ajustes a `tshark` como opciones (`-o uat:user_dlts:…`, `--enable-heuristic`), así que no dependen del perfil del usuario que ejecuta la API:
+
+| Ajuste | Valor | Para qué |
+|---|---|---|
+| DLT de usuario 148 | `nas-5gs` | Capturas NAS del UE |
+| DLT de usuario 149 | `udp` | MAC-NR encapsulado en UDP |
+| DLT de usuario 152 | `ngap` | Captura NGAP del gNB |
+| DLT de usuario 157 | `mac-nr-framed` | Captura MAC del gNB y del UE |
+| Heurísticos | `mac_nr_udp`, `rlc_nr_udp`, `pdcp_nr_udp` | Bajar de MAC a RLC, PDCP y RRC |
+| `nas-5gs.null_decipher` | `TRUE` | El laboratorio usa cifrado nulo: el NAS se lee |
+| Filtro reciente | `nr-rrc` | El que se usó en la instalación: es el filtro rápido «Señalización RRC» |
+
+Detalles de `tshark` 4.6.9 que se tuvieron en cuenta:
+- Los conjuntos llevan comas (`in {0x41, 0x42}`); sin comas el filtro se rechaza. Hay una prueba que lo comprueba en cada filtro.
+- El código de salida 14 significa que el fichero se está escribiendo y acaba a medio paquete. La lista es válida y se avisa.
+- El código 4 significa que el filtro no es válido; el mensaje de `tshark` llega a la pantalla.
+
+El botón **«Copiar orden de Wireshark»** da la orden `wireshark … -r <captura> -Y <filtro>`, entrecomillada con `shlex.join`, para abrir la misma vista en Wireshark.
+
+**Seguridad de `tshark`.** Se ejecuta sin shell, con una lista de argumentos, y el filtro es un solo argumento: un filtro malicioso solo puede ser un filtro mal escrito.
+- Tiene un tiempo máximo de 20 s, y como mucho hay dos `tshark` a la vez.
+- La salida se lee línea a línea y el proceso se para al pasar del límite de paquetes, así que una captura enorme no se guarda entera en memoria.
+- No se admiten saltos de línea ni filtros de más de 400 caracteres.
+
+#### 4.40.5 Los filtros rápidos (`filtros.py`)
+
+Cada filtro tiene dos caras: la de los **registros** (niveles, capas y una expresión regular) y la de **Wireshark**. Si una de las dos no tiene sentido, se omite, y la interfaz solo enseña en cada vista los filtros que se aplican a ella. Resultados sobre el laboratorio real (`gnb_mac.pcap` con 37 paquetes; registros sin agrupar):
+
+| Grupo | Filtro | Filtro de Wireshark | En los registros | Eventos | Paquetes |
+|---|---|---|---|---|---|
+| Diagnóstico | Errores y avisos | `_ws.malformed \|\| _ws.expert.severity >= warning` | Nivel aviso o más grave | 188 | 3 |
+| Diagnóstico | Solo señalización | `nr-rrc \|\| nas-5gs \|\| ngap` | Quita el ruido de radio y deja RRC, NGAP, NAS y el core | 3.532 | 19 |
+| Diagnóstico | Acciones del operador | — | Bloque control | 8 | — |
+| Procedimientos | Registro del UE | `nas-5gs.mm.message_type in {0x41, 0x42, 0x43, 0x44}` | Registration request/accept/complete/reject, IMSI attach, InitialUEMessage, RRC Connected, GUTI | 29 | 4 |
+| Procedimientos | Autenticación y seguridad | Mensajes NAS 0x56-0x5f y Security Mode de RRC | Authentication, Security Mode, AKA, integridad y cifrado (sin el ruido de radio) | 47 | 7 |
+| Procedimientos | Sesión PDU | `nas-5gs.sm.message_type \|\| ngap.procedureCode == 29 \|\| ngap.procedureCode == 28` | PDU Session, sesiones del UPF, F-SEID, DNN e IP asignada | 48 | 2 |
+| Procedimientos | Señalización RRC | `nr-rrc` | Capas RRC y RRC-NR | 71 | 19 |
+| Procedimientos | NGAP · interfaz N2 | `ngap` | Capas NGAP, CU-CP y AMF, o texto de NGAP, N2, NG Setup o SCTP | 264 | 0 (la captura NGAP está vacía, ver limitaciones) |
+| Radio | Acceso aleatorio | `mac-nr.rar \|\| nr-rrc.rrcSetupRequest_element` | PRACH, Random Access, RAR, RA-RNTI, Msg3 y RRC Setup Request | 5 | 2 |
+| Radio | Capacidades y reconfiguración | UE capability, RRC Reconfiguration, medidas | Capabilities, Reconfiguration y Measurement Report | 18 | 4 |
+| Radio | Solo subida (UL) | `mac-nr.direction == 0` | — | — | 17 |
+| Radio | Solo bajada (DL) | `mac-nr.direction == 1` | — | — | 20 |
+
+Al validar los resultados se encontró un fallo: «Registro del UE» aceptaba «Retry registration with NRF» (el registro de las funciones del core, no del UE) y «Attaching dl_teid» (un túnel). Se ajustó la expresión y hay una prueba para cada uno de esos casos.
+
+Además de los filtros rápidos, en la vista de capturas se puede escribir cualquier filtro de Wireshark (la misma sintaxis que su barra). Si `tshark` lo rechaza, su error aparece bajo el campo, que queda marcado con `aria-invalid`.
+
+#### 4.40.6 Cómo se revisan los UEs
+
+Para los UEs no hay una sola fuente que lo cuente todo, así que se combinan tres:
+
+1. **El panel «UEs según su consola»:** lee la consola de cada srsue y saca los **hitos** de conexión: `Attaching UE`, `Random Access Complete`, `RRC Connected`, `PDU Session Establishment successful` (con la IP), `RRC NR reconfiguration successful`, y los fallos (grave) y las liberaciones o desconexiones (aviso). Cada UE tiene un estado (Conectado, con aviso, sin datos), su IMSI, su IP y los pasos. Cada paso lleva un icono según su estado y el estado en texto para el lector de pantalla, no solo un color. Ahora dice: «ue1 · Conectado con IP 10.45.1.2».
+2. **«Ver su registro»:** filtra la lista por el registro y la consola de ese UE.
+3. **«Ver su captura»:** abre la captura MAC (o NAS) de ese UE en la vista de capturas.
+
+Desde un evento, **«Seguir el rastro»** busca todo lo del mismo IMSI o RNTI en todas las fuentes, y **«Ver … en la captura»** salta a la captura con el mismo filtro rápido.
+
+#### 4.40.7 Interfaz y redacción (UI y UX)
+
+Se usaron las skills de UI y UX (`make-interfaces-feel-better`, `frontend-a11y` y `design:ux-copy`) con los tokens de `DESIGN.md`.
+
+- **Cabecera:** título, pestañas «Registros» y «Capturas · Wireshark» (pestañas de WAI-ARIA con ←/→, Inicio y Fin), y chips «Datos de ejemplo» y «En pausa · Espacio para seguir». La pausa es la de la cabecera global; no se duplicó el botón. Al lado, el atajo `/ buscar`.
+- **Filtros rápidos** en tres grupos (Diagnóstico, Procedimientos, Radio). El filtro activo muestra su descripción, su filtro de Wireshark en código y un botón «Quitar filtro».
+- **Registros:**
+  - Chips de nivel con recuento: el recuento no depende del nivel elegido, para ver cuántos graves hay aunque se miren solo los críticos.
+  - Fuente y capa, «Agrupar repetidos», «Ocultar ruido de radio» y un buscador con espera de 300 ms.
+  - Lista del más reciente al más antiguo, con hora (y fecha si no es de hoy), nivel, fuente, capa, mensaje y `×N`.
+  - Panel de detalle con la línea original, «Copiar» y «Seguir el rastro».
+  - Pie con lo leído de cada fuente («gNB: 41,9 MB desde 17:06»).
+- **Capturas:** selector con el tamaño de cada captura, «Actualizar», «Copiar orden de Wireshark», campo de filtro con «Aplicar» y «Limpiar», tabla (Nº, Hora, Dir., RNTI, Protocolo, Información) con marca de los paquetes malformados o con aviso experto, y árbol de protocolos.
+- **Refresco:** los registros cada 3 s (6 s con el ruido visible), las capturas cada 15 s solo si se ven, y las fuentes cada 10 s. Todo se para en pausa.
+- **Responsive:** dos columnas por encima de 1.100 px y una por debajo. La fila de evento se reorganiza a 720 px. No hay desbordamiento horizontal ni a 375 px.
+
+**Redacción.** Los mensajes de error siguen «qué ha pasado + por qué + qué hacer». Ejemplos:
+- «La captura está vacía. … Los paquetes aparecen al parar el programa (desde Salud o con Ctrl+C en su terminal).»
+- «Ningún evento cumple estos filtros. Los registros se han leído, pero ninguna línea coincide. Quita el filtro rápido, baja el nivel o cambia la búsqueda.» Lleva el botón «Quitar filtros».
+- «tshark no está instalado (sudo apt install tshark)».
+- «Filtro de Wireshark no válido: … Corrige el filtro: es la misma sintaxis que la barra de Wireshark.»
+
+#### 4.40.8 API
+
+Todas las rutas son `GET`, están en solo lectura y se sirven solo con una cabecera `Host` local (127.0.0.1, localhost o ::1), porque los registros contienen IMSI, IPs y configuración. Esto frena el «DNS rebinding» y reutiliza `HOSTS_LOCALES` de `core/seguridad.py`.
+
+| Ruta | Parámetros | Devuelve |
+|---|---|---|
+| `/api/logs/fuentes` | — | Registros y capturas con su estado, tamaño y fecha, el resumen de cada UE y la versión de `tshark` |
+| `/api/logs/filtros` | — | Los filtros rápidos con sus dos caras |
+| `/api/logs/eventos` | `fuentes`, `filtro`, `nivel`, `capas`, `q` (≤ 200), `ocultar_ruido`, `agrupar`, `limite` (1-2000), `profundidad_mb` (8, 16, 32, 48 o 64) | Eventos, recuento por nivel, capas presentes, coincidencias, si se truncó y qué se leyó de cada fuente |
+| `/api/logs/paquetes` | `captura`, `filtro` o `wireshark` (≤ 400), `limite` (1-5000) | Paquetes, el filtro aplicado, aviso y la orden de Wireshark |
+| `/api/logs/paquetes/{captura}/{numero}` | `numero` ≥ 1 | Árbol de protocolos (`tshark -V`) |
+
+Errores: fuente, captura o paquete desconocido → 404 (con una excepción propia, `Desconocida`, para no confundirlo con un `KeyError` interno). Filtro rápido inexistente, filtro de la otra vista o filtro de Wireshark no válido → 422. Falta `tshark` o no se puede leer la captura → 503. Con `NEMOTEL_SOURCE=mock`, una historia coherente: arranque del gNB, registro del UE, sesión PDU y errores del core, pasada por los mismos intérpretes, y 37 paquetes tomados del `gnb_mac.pcap` real.
+
+#### 4.40.9 Pruebas
+
+`backend/tests/test_logs.py`: **73 pruebas**, herméticas. El laboratorio se simula en una carpeta temporal, y Docker y `tshark` se sustituyen por funciones falsas, salvo las que validan cada filtro rápido con el `tshark` real sobre un PCAP vacío (se saltan si no está instalado).
+
+| Bloque | Qué se prueba |
+|---|---|
+| Intérpretes | Fecha, capa, nivel y slot del gNB; continuaciones; colores y año del core; `FATAL`; consola y tablas de métricas; control fallido |
+| Agrupación | Repeticiones y primera fecha; UUID del core |
+| Filtros | Ids únicos; `nr-rrc` de la instalación; comas en los conjuntos; cada filtro compila en `tshark`; un filtro mal escrito se rechaza; «Registro del UE» no confunde el NRF ni el túnel |
+| Fuentes | Descubrimiento de 2 UEs con comentarios en línea; `netns` raro descartado entero; variables de rutas; YAML que no es un diccionario; rutas por defecto dentro de `Logs` |
+| Lectura incremental | Solo lo nuevo; truncado; reescritura en el mismo sitio con el mismo tamaño (huella); ventana; 8 hilos a la vez sin duplicados |
+| Docker | Salidas juntas, motivos legibles y la caché de 2 s |
+| `tshark` | Paquete con dirección, RNTI y aviso; captura a medio escribir (código 14); filtro rechazado; sin `tshark`; orden entrecomillada; parada al pasar del límite (con un `tshark` falso que escribe 100.000 líneas) |
+| Fuente real y rutas | Lectura real de gNB, UE, control y core; Docker caído no tumba lo demás; ids del core estables; 404, 422 y 403 con su motivo; captura vacía sin llamar a `tshark` |
+
+**Suite completa: 637 pruebas correctas.**
+
+#### 4.40.10 Verificación con las herramientas de ECC
+
+Las herramientas de ECC (Everything Claude Code) se usaron en solo lectura desde una copia; no se ejecutó su instalador.
+
+**`verification-loop`:**
+
+| Fase | Resultado |
+|---|---|
+| Compilación (`compileall`, `node --check`) | Correcta |
+| Tipos y lint (pyright, ruff, mypy) | **No instalados** en el entorno: fase no ejecutada |
+| Pruebas | 628 correctas en la primera pasada y 637 tras las correcciones |
+| Cobertura | `coverage` no está instalado |
+| Búsqueda de secretos, `innerHTML` con datos y `shell=True` | Limpia |
+
+**`browser-qa`** contra la API real (puerto 8010, `NEMOTEL_SOURCE=real`):
+- 0 errores de consola, todas las peticiones `/api/logs` con 200, CLS 0 y carga en 138 ms.
+- Funcionan:
+  - Buscar un IMSI.
+  - «Grave», que deja solo graves y críticos.
+  - La lista vacía con «Quitar filtros».
+  - Los atajos `/`, ←/→ e Inicio/Fin.
+  - Un filtro de Wireshark mal escrito, que muestra el error de `tshark`.
+  - `mac-nr.rar`, que da 1 paquete.
+  - El mensaje de la captura NGAP vacía.
+- Comprobado a 375 px, a 768 px y en escritorio, con los temas oscuro y claro.
+
+**Revisiones de los agentes de ECC** y qué se hizo con cada hallazgo:
+
+| Revisor | Hallazgo | Corrección |
+|---|---|---|
+| `security-reviewer` | Los registros (IMSI, IPs, configuración) se servían a cualquier `Host`: DNS rebinding | Dependencia del router que exige un `Host` local (403 si no) |
+| `security-reviewer` | Rutas por defecto de los UEs en `/tmp` (otro usuario podría colocar un fichero) | Se buscan en `<laboratorio>/Logs` |
+| `security-reviewer` | `tshark` sin límite de procesos ni de salida | Semáforo de 2, lectura en streaming y parada al pasar del límite |
+| `security-reviewer` | `profundidad_mb` libre (1-64): cada valor creaba un estado de lectura | Solo 8, 16, 32, 48 o 64 |
+| `fastapi-reviewer` / `python-reviewer` | Estado incremental sin cerrojo: dos peticiones a la vez podían duplicar líneas | Cerrojo en `incremental.leer` y en las cachés de `lectura` y `capturas` |
+| `fastapi-reviewer` / `python-reviewer` | Reescritura en el mismo sitio sin detectar; orden de dos sentencias que dejaba `inicio` mal; el recorte no movía `inicio` | Huella de 64 bytes; las dos sentencias corregidas |
+| `fastapi-reviewer` / `python-reviewer` | Sin límite global de eventos | 200.000 en total |
+| `fastapi-reviewer` / `python-reviewer` | `KeyError` capturado como «desconocido» (escondería un fallo interno) | Excepción propia `Desconocida` |
+| `fastapi-reviewer` / `python-reviewer` | Ids del core por índice (cambiaban al llegar líneas nuevas) | Hash de la línea |
+| `fastapi-reviewer` / `python-reviewer` | `version()` lanzaba `tshark` en cada petición | Se calcula una vez |
+| `fastapi-reviewer` / `python-reviewer` | `descartables()` se recalculaba por evento | Se calcula una vez |
+| `fastapi-reviewer` / `python-reviewer` | YAML del gNB que no es un diccionario tumbaba `/fuentes` | Se ignora |
+| `fastapi-reviewer` / `python-reviewer` | `Query` en un parámetro de ruta | `Path(ge=1)` |
+| `fastapi-reviewer` / `python-reviewer` | `stat` sin capturar en una captura borrada | `ErrorCaptura` con el motivo (503) |
+| `a11y-architect` | Los botones de filtros rápidos se recreaban en cada clic y el foco se perdía | Se crean una vez y solo cambia `aria-pressed` |
+| `a11y-architect` | El refresco cada 3 s y 15 s rehacía la lista y la tabla: se perdían el foco y la posición | Solo se repintan si cambian los datos, y el foco se restaura por id o número |
+| `a11y-architect` | La región «polite» anunciaba «Actualizando…» en cada refresco | Se escribe solo si el texto cambia; el refresco automático no anuncia nada |
+| `a11y-architect` | Filas de paquetes con `tabindex`, `aria-label` y `aria-selected` en un `tr` | Un `<button>` en la celda Nº, la selección con `aria-current` y ↑/↓ entre botones |
+| `a11y-architect` | Al elegir una fila, el foco saltaba al panel de detalle | Se queda en la lista |
+| `a11y-architect` | Al saltar a la captura, el foco se quedaba en un botón oculto | Va al título «Paquetes» |
+| `a11y-architect` | Hitos de los UEs distinguidos solo por color | Icono por estado y texto para el lector |
+| `a11y-architect` | Selección de una fila crítica o grave poco visible | Contorno de 2 px |
+| `a11y-architect` | Tinte del chip de nivel pulsado al 14 % (contraste justo en tema claro) | 8 % |
+| `a11y-architect` | `<pre>` con nombre pero sin rol | `role="region"` |
+| `a11y-architect` | Faltaban Inicio y Fin en las pestañas | Añadidos |
+| `a11y-architect` | Buscador sin anillo de foco | `:focus-within` |
+| `a11y-architect` | Atajo `/` sin indicar | Visible en la cabecera |
+
+Después de las correcciones se volvió a comprobar en el navegador, a 768 px y con el tema claro:
+- El foco sigue en el filtro rápido pulsado.
+- Una fila de evento con el foco lo conserva tras el refresco.
+- Fin lleva a «Capturas».
+- ↓ pasa al paquete siguiente, y el clic lo marca con `aria-current` sin mover el foco.
+- No hay desbordamiento horizontal ni errores de consola nuevos.
+
+#### 4.40.11 Lo que enseñó el laboratorio real
+
+El filtro «Errores y avisos» sacó, en un clic, problemas reales:
+- **UPF:** «Invalid packet [IP version:6, Packet Length:48]» ×6. El UE manda IPv6 (probablemente *router solicitations*) y la sesión es solo IPv4. Es inofensivo, pero ensucia el registro.
+- **Core:** un `FATAL` con `backtrace()` (×5) al reiniciar el core, a las 18:04:23.
+- **Core:** «NGReset» con «Cause[Group:1 Cause:21]» ×3, el reinicio de la interfaz N2 cuando el gNB vuelve a conectar.
+- **Core:** «UnRef NF EndPoint» y «NF has already been added», ruido del NRF al reiniciar las funciones.
+- **gNB:** «CPUn scaling governor is not set to performance» ×16, uno por núcleo. Conviene poner el gobernador en `performance` para la radio en tiempo real.
+
+#### 4.40.12 Limitaciones
+
+- **Las capturas NGAP y NAS se quedan en 0 bytes hasta que se para el programa:** srsRAN las escribe al cerrar. La interfaz lo explica; la captura MAC sí se va escribiendo.
+- **`ue.log` puede ser compartido:** si dos UEs tienen el mismo `filename`, sus líneas se mezclan. Cada UE debería tener el suyo.
+- **Continuaciones partidas:** si un evento con líneas de continuación queda partido entre dos lecturas incrementales, las continuaciones de la segunda se pierden. Solo pasa con el volcado de configuración del arranque.
+- **Sin lint ni cobertura:** pyright, ruff, mypy y coverage no están instalados; esas fases de ECC no se ejecutaron.
+- **El core se lee de Docker**, no de un fichero: si Docker no responde, el core queda «sin datos» y lo demás sigue.
+- **La cabecera global** muestra «ESPERANDO DATOS» al abrir `#logs` directamente: solo Salud publica ese estado. Es el comportamiento de siempre.
+- **Pendiente:** la «ficha de solución» del administrador (anotar la causa y la solución de un error que se repite), prevista en `docs/MODULOS.md`, no se ha hecho.
+
+**Ficheros:**
+- Backend: `backend/app/modules/logs/` (`schemas`, `filtros`, `parsers`, `lectura`, `incremental`, `fuentes`, `capturas`, `motor`, `router`, `collectors/real`, `collectors/mock`).
+- Frontend: `frontend/js/modules/logs/` (`index`, `registros`, `capturas`, `comun`) y `frontend/css/logs.css`.
+- Pruebas: `backend/tests/test_logs.py`.
+
 ## 5. Cómo viaja una petición
 
 ```mermaid
@@ -2062,3 +2328,12 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Regla:** con otros UEs en marcha no se reinicia el gNB (los desconectaría).
 - **Pruebas:** 564 correctas; verificado en pantalla con 3 UEs simulados.
 - **Pendiente y riesgo:** la radio ZMQ es punto a punto; para varios UEs hace falta un broker de GNU Radio que no está instalado. No se probó ningún segundo `srsue` real. Detalle en la sección 4.39.
+
+### 2026-12-09 · Módulo Logs
+
+- **Hecho:** módulo `logs` en solo lectura con dos vistas, Registros (gNB, core, UEs y control) y Capturas (PCAP con `tshark` y los ajustes de Wireshark de la instalación), y 12 filtros rápidos de un clic que filtran a la vez los registros y la captura. Para cada UE, un resumen de su consola y accesos a su registro y su captura.
+- **Rendimiento:** lectura incremental del `gnb.log` real (41,9 MB entero) en 0,16 s; antes, 1,8 s con solo 8 MB.
+- **Verificación con ECC:** `verification-loop`, `browser-qa` y cuatro revisores (seguridad, FastAPI, Python y accesibilidad). Todos sus hallazgos se corrigieron; entre ellos, `Host` local obligatorio, cerrojos, `tshark` acotado y el foco que no se pierde al refrescar.
+- **Pruebas:** 637 correctas (73 del módulo).
+- **Hallazgos del laboratorio:** paquetes IPv6 rechazados en el UPF, un `FATAL` del core al reiniciarlo, NGReset y el gobernador de CPU del gNB.
+- **Pendiente:** las capturas NGAP y NAS solo se escriben al parar; la ficha de solución del administrador. Detalle en la sección 4.40.

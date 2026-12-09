@@ -6,7 +6,7 @@ Unifica cuatro módulos, cada uno en su pestaña:
 | Pestaña | Estado | Rama de trabajo |
 |---|---|---|
 | Salud | En desarrollo | `main` |
-| Logs | Pendiente | `feat/logs` |
+| Logs | Hecho: registros y capturas con filtros rápidos (informe §4.40) | `logs` |
 | Seguridad UE | Integrado | `feat/seguridad-ue` |
 | Asistente | En desarrollo (necesita Ollama; ver `backend/app/modules/asistente/README.md`) | `feat/asistente` |
 
