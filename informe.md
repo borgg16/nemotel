@@ -9,7 +9,7 @@ actualizado: 2026-12-09
 # NEMOTEL · Informe de Salud: backend y frontend
 
 > [!abstract] Resumen
-> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (462 pruebas pasan con los tres módulos).
+> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (467 pruebas pasan con los tres módulos).
 
 > [!info] Estado a 2026-12-02
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
@@ -1116,6 +1116,127 @@ Luego se fusionaron `main` y `feat/asistente` en `salud` (`75c405e` y `a8e9d5f`)
 
 **Estado de git tras el trabajo.** `main` local se alineó con `origin/main` (sus dos commits antiguos eran idénticos a los de `salud`, que conserva las versiones reescritas). Se creó la rama local `feat/asistente`, que sigue a la remota. Nada está subido: `main`, `feat/asistente` y `salud` llevan commits locales nuevos.
 
+### 4.36 Verificación de Salud tras el refactor (2026-12-09)
+
+**Alcance.** Comprobar que la pantalla de Salud funciona de punta a punta después de refactorizar (sección 4.35), con datos de ejemplo y con el laboratorio real. Ramas: `salud` con `main` y `feat/asistente` fusionadas.
+
+| Prueba | Resultado |
+|---|---|
+| Pruebas automáticas (`pytest`) | **467 correctas** (las 33 del agente incluidas) |
+| Rutas de Salud con datos de ejemplo: `health`, `meta`, `overview` (15 min y 24 h), `ues`, `comprobaciones`, `process/gnb`, `snapshot` (las cuatro ventanas), `sync` y una ventana inválida (422) | 15 de 15 correctas, sin errores en `errors` |
+| Las mismas rutas con datos reales y el laboratorio completo en marcha | 15 de 15 correctas; estado global «Aviso» por la temperatura del SoC |
+| Contraste con el sistema (laboratorio real) | RAM del gNB 17,6 % (coincide con `VmRSS`), disco 48,66 % (coincide con `df`), uptime del gNB 3 min 34 s (igual que `ps`) |
+| Pantalla en el navegador (1440 px): cuatro tarjetas, cuatro gráficas, ventanas En vivo, 15 min, 1 h y 24 h, pausa con la barra espaciadora, «Sincronizar» (aviso «Sincronizado con las fuentes»), cambio de tema | Correcto, **sin errores de consola** y sin el chip «Datos de ejemplo» |
+
+**Tres fallos encontrados y corregidos** (commit `765fc13`):
+
+1. **Prometheus ciego otra vez tras arrancar el equipo.** El diario del sistema registró «Time jumped backwards» a las 13:04 y los contenedores habían arrancado a las 14:03: el reloj iba **una hora adelantado** al arrancar. La ventana de muestras fuera de orden de 30 minutos (sección 4.29) no bastaba y Prometheus descartaba todo («out of bounds»). **Arreglo:** ventana de **2 h** en `deploy/prometheus/prometheus.yml`; con ella volvió a ingerir datos al momento. **Causa probable de fondo:** el equipo tiene Windows y Linux (particiones NTFS) y Windows guarda el reloj de hardware en hora local; Linux lo lee como UTC y avanza una hora hasta que NTP lo corrige. Es una hipótesis, no está confirmada. Dos soluciones en el equipo (no se aplicó ninguna, requieren `sudo` o cambios en Windows): `sudo timedatectl set-local-rtc 1 --adjust-system-clock`, o poner en Windows `RealTimeIsUniversal=1` en el registro.
+2. **Uptime del gNB negativo** («−1 h 2 m 27 s» en pantalla): la hora de arranque que guarda Prometheus también estaba adelantada. **Arreglo:** el uptime se calcula con `/proc` (uptime del equipo menos el arranque del proceso, en ticks), que no depende del reloj; si el gNB no fuera local, un valor negativo de Prometheus se descarta. Cuatro pruebas nuevas.
+3. **El refactor no rompió nada**, y las pruebas del agente solo se ejecutan con `langgraph` instalado (sección 4.35).
+
+**Observaciones que no son fallos de Salud:**
+- **El UE no se registró** en esta prueba. Su registro muestra «Sending Registration Request» a las 12:53:50 y «Cell Selection - Completed with failure», y el gNB completó `NG Setup` a las 12:53:51: el UE arrancó **antes** de que el gNB estuviera listo. Causa: `arm-lab` espera tiempos fijos (12 s para el gNB y 20 s para el UE), y el gNB tarda unos 8 s. Con ZMQ el UE solo se engancha a un gNB recién arrancado y listo. Salud lo refleja bien («UEs en celda: 0»); habría que reiniciar el UE. Es el argumento principal de la sección 4.37.
+- **Las gráficas de 1 h y 24 h** no aparecen en las tarjetas del gNB y del core si el proceso lleva menos que el paso de la consulta (2 y 48 min). Es lo esperado (no hay suficientes puntos).
+
+**Sin verificar todavía:** la tabla de UEs y su tráfico con el UE registrado (hay que reiniciar el UE con `sudo`) y la retención de 24 h (solo hay datos desde el arranque).
+
+**Informe propio de Salud.** Se pidió separar el informe de Salud si al subir había conflictos con el trabajo de los compañeros. Se simuló la fusión de `salud` con `origin/main` y con `origin/feat/asistente` (`git merge-tree`): **0 ficheros en conflicto**, así que se mantiene un único `informe.md`. El riesgo está en que varias ramas añadan entradas al final del registro de avance (ya chocó dos veces al fusionar). Si vuelve a ocurrir, se crearía `informe-salud.md` y cada compañero tendría el suyo.
+
+### 4.37 Arrancar y parar el laboratorio desde la app (investigación, 2026-12-09)
+
+**Petición.** Un botón dentro de la app para arrancar o parar el gNB o el core, accesible y seguro para el administrador de la red. **Esta sección es solo investigación y diseño: no se ha implementado nada nuevo.**
+
+#### Qué existe ya
+
+El módulo Seguridad UE (de un compañero) ya trae un **panel «Control del laboratorio»** con iniciar, parar y reiniciar el core, el gNB y el UE, más «Preparar red» (`seguridad_ue/laboratorio.py` y `frontend/js/modules/seguridad-ue/laboratorio.js`). Lo que hace bien:
+
+| Protección | Cómo |
+|---|---|
+| Secuencia correcta | Iniciar el UE reinicia el gNB si no es «nuevo» (con ZMQ el UE necesita un gNB recién arrancado); iniciar el gNB exige el core; parar el gNB para antes el UE |
+| Espera a que esté listo | Espera «gNB started» y la asociación N2 con el AMF (`ss -Sn`, puerto 38412), hasta 90 s; después, la IP del UE |
+| Parada ordenada | `SIGINT` (como Ctrl+C) y, si en 10 s no termina, `SIGKILL`; nunca Ctrl+Z |
+| Una acción cada vez | Cerrojo: otra petición recibe 409 «hay otra acción en curso» |
+| Lista cerrada de acciones | Un `Enum` (`AccionLab`); la API no acepta nada más |
+| Triple puerta | Solo con datos reales, `NEMOTEL_SEGURIDAD_CONTROL=1` y el backend como root; si no, 403 con el motivo (hoy lo devuelve `GET /control`: «desactivado») |
+| Origen y cabecera | `proteger()`: solo desde este equipo y con `X-Nemotel: 1` (frena el CSRF y el «DNS rebinding») |
+| Auditoría | Cada acción queda en el historial SQLite, con su resultado |
+| Interfaz | Botones con `aria-disabled` y su motivo; los que paran piden confirmar pulsando dos veces |
+
+El panel muestra el estado (`core`, `gnb`, `n2`, `ue`, IP del UE) y el progreso (`mensaje`).
+
+#### Qué falta o es arriesgado
+
+1. **Está en otra pestaña.** El administrador ve «gNB detenido» en Salud y tiene que ir a Seguridad UE para arrancarlo.
+2. **Exige ejecutar toda la API como root** (`sudo`). Cualquier fallo en cualquier módulo (la interfaz, el Asistente con su modelo, las dependencias) se ejecutaría con privilegios de root. Además los ficheros que crea root (bases de datos) dan problemas al volver a arrancar sin `sudo`.
+3. **Sin autenticación ni roles.** `proteger()` solo comprueba el origen local y una cabecera: cualquier usuario o proceso local del equipo puede parar el gNB.
+4. **Comandos con `shell=True` y cadenas con valores de configuración** (`f"cd {ruta} && docker compose up -d 5gc"`). Hoy esos valores vienen de variables de entorno de confianza, pero si algún día los pudiera tocar una pantalla de ajustes o el Asistente, sería una inyección de comandos.
+5. **Parar no avisa de las consecuencias.** Parar el core desconecta el gNB y los UEs; la confirmación es solo «pulsa otra vez».
+6. **Una parada voluntaria se ve como un fallo.** Salud pondría «Proceso gnb: Detenido» en crítico tras una parada del administrador (alerta falsa).
+7. **El Asistente puede proponer estas acciones** (control del laboratorio). Siguen exigiendo la aprobación del operador y las mismas puertas, pero conviene que cualquier mejora de seguridad las cubra también.
+
+#### Por qué hace falta root (hoy)
+
+Los scripts `arm-*` usan `sudo` para `gnb`, `srsue`, `ip netns exec`, `tc` y `docker`. Qué se puede evitar:
+
+- **Core (Docker):** el usuario ya está en el grupo `docker`, así que `docker compose` no necesita root (se comprobó el 2026-12-03 al reiniciar el core).
+- **gNB:** no está claro qué exige root (¿prioridad de tiempo real, red, SCTP?). Habría que probar con capacidades (`setcap`) en lugar de root. Pendiente de investigar.
+- **UE:** el espacio de red `ue1` (`ip netns exec`) y la interfaz `tun_srsue` sí necesitan privilegios de red.
+
+#### Opciones para dar privilegios con seguridad
+
+| Opción | Cómo | A favor | En contra | Esfuerzo |
+|---|---|---|---|---|
+| **A. Todo como root** (hoy) | `sudo uvicorn …` | Ya funciona | Máxima superficie de ataque; ficheros de root; solo para desarrollo | Ninguno |
+| **B. `sudoers` con órdenes exactas** | `NOPASSWD` solo para scripts fijos (p. ej. `arm-gnb-start`) | Sencillo, sin demonio | Frágil con argumentos; difícil de mantener | Bajo |
+| **C. Unidades de systemd + polkit** | `nemotel-core`, `nemotel-gnb` y `nemotel-ue` como servicios; una regla polkit permite al grupo `nemotel` arrancarlos y pararlos; el backend usa `systemctl start/stop` sin root | Mínimo privilegio; el orden y las dependencias los gestiona systemd (`Requires=`, `After=`); registros en `journalctl`; reinicio ordenado; estándar de Linux | Más piezas que instalar; requiere systemd (el equipo tiene la 255); la espera «gNB listo» va en `ExecStartPost` | Medio |
+| **D. Ayudante privilegiado** | Un pequeño servicio de root escucha en un socket Unix (`0660 root:nemotel`) y solo acepta nombres de acción de una lista cerrada | Muy controlable; sirve sin systemd | Código nuevo que mantener y auditar | Medio-alto |
+| **E. gNB en un contenedor** | `docker` (grupo `docker`) con capacidades concretas | Aísla | El UE y `netns` siguen necesitando privilegios; mucha reconfiguración | Alto |
+
+**Recomendación: C** (systemd + polkit) para el despliegue estable, y **mantener lo actual (A) solo en desarrollo**. Si no se quiere depender de systemd, **D** como alternativa.
+
+#### Diseño propuesto
+
+```mermaid
+flowchart LR
+    A[Administrador<br/>en el navegador] -- clic y confirmación --> B[Salud:<br/>tarjetas del gNB y del core]
+    B -- POST /api/laboratorio/acciones<br/>X-Nemotel y credencial --> C[API FastAPI<br/>sin privilegios]
+    C -- lista cerrada de acciones --> D[Servicio de control<br/>compartido en core/]
+    D -- systemctl start / stop --> E[systemd + polkit]
+    E --> F[nemotel-core]
+    E --> G[nemotel-gnb]
+    E --> H[nemotel-ue]
+    D --> I[(Historial SQLite:<br/>quién, qué, cuándo, resultado)]
+    C -- estado y progreso cada 1 s --> B
+```
+
+**Pasos, de menor a mayor esfuerzo:**
+
+1. **Compartir el control (rápido).** Mover la lógica de `laboratorio.py` a un servicio común en `app/core/`, o a un módulo nuevo `/api/laboratorio` (la guía `docs/MODULOS.md`, sección 10, ya proponía un servicio de acciones compartido y prohíbe que un módulo importe de otro). Salud, Seguridad UE y el Asistente lo usarían. Sin cambiar permisos todavía.
+2. **Botones en Salud.** En la tarjeta del gNB y del core: *Iniciar*, *Parar* y *Reiniciar*, más «Arrancar laboratorio» (core → gNB → UE) y «Parar todo» (UE → gNB → core). Habilitados según el estado (iniciar el gNB solo si el core está en marcha) y con el motivo cuando no se puedan usar.
+3. **Mantenimiento.** Que el backend recuerde «parado por el operador» y Salud lo muestre como estado propio (no crítico) hasta que se vuelva a arrancar. Así se evita la alerta falsa y se resuelve el punto abierto de que «Reinicios» incluya paradas manuales.
+4. **Quitar root de la API** (opción C o D) y sustituir `shell=True` por listas de argumentos.
+5. **Autenticación.** Primero una credencial para operar (un token en el entorno o un PIN), después roles: *lectura* (ver), *operador* (arrancar y reiniciar) y *administrador* (parar el core).
+
+**Criterios de seguridad que debe cumplir el botón:**
+
+- Solo acciones de una lista cerrada, sin texto libre; nunca construir órdenes con cadenas.
+- Solo desde este equipo, con `X-Nemotel` (ya existe) y, en el paso 5, con credencial y rol.
+- Una acción cada vez, con tiempo máximo, y siempre reversible (parar ↔ iniciar).
+- Confirmación con **consecuencias**: «se desconectarán N UEs» (Salud ya conoce el recuento) y, para el core, confirmación escrita o mantener pulsado.
+- Toda acción auditada: acción, usuario, hora, resultado.
+- Que el Asistente solo pueda proponerlas y las apruebe una persona (ya ocurre).
+
+**Accesibilidad (para el administrador):** controles con etiqueta y motivo cuando estén deshabilitados (patrón `aria-disabled` que ya usa la app); el progreso de la secuencia en una región `aria-live`; confirmación con teclado y foco controlado; el estado nunca solo por color.
+
+**Pruebas:** la lógica ya admite simular `sh` y `lanzar_proceso`, así que se puede probar sin laboratorio. Faltaría una prueba de extremo a extremo en el laboratorio (arrancar y parar de verdad) y probar el rechazo sin credencial.
+
+#### Preguntas abiertas para el administrador
+
+- ¿`gnb` necesita root de verdad? (probar con `setcap` o con una unidad de systemd)
+- ¿Quién opera la red: una sola persona o varias? Decide si hacen falta roles ya.
+- ¿El backend y el laboratorio estarán siempre en el mismo equipo? (todo lo anterior lo supone)
+- ¿Se admite instalar unidades de systemd y una regla polkit en el equipo del laboratorio?
+
 ## 5. Cómo viaja una petición
 
 ```mermaid
@@ -1428,6 +1549,12 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] Sacar a `core/` lo que comparten los módulos: los esquemas que importa el Asistente de Seguridad UE y el cliente del WebSocket del gNB.
 - [x] Reducir la complejidad de las funciones más señaladas por el análisis (sección 4.35): de 12 hallazgos a 4 informativos.
 - [ ] Reducir los 4 hallazgos que quedan (`_recomendacion`, `explicar_error`, `revisar_accion_ue`, `intentos`), si compensa.
+- [x] Verificación de Salud tras el refactor (sección 4.36); corregidos el reloj de Prometheus (ventana de 2 h) y el uptime del gNB.
+- [ ] Verificar la tabla de UEs con el UE registrado y con tráfico: hay que reiniciar el UE con `sudo` (arrancó antes que el gNB).
+- [ ] Corregir la hora al arrancar: probable reloj de hardware en hora local por el arranque dual con Windows (`timedatectl set-local-rtc 1` o `RealTimeIsUniversal` en Windows).
+- [ ] Botón de arrancar y parar el gNB y el core desde Salud: elegir la opción de privilegios (la recomendada es systemd y polkit), compartir el servicio de control, añadir el estado «parado por el operador» y la autenticación (sección 4.37).
+- [ ] Averiguar si `gnb` necesita root de verdad o bastan capacidades (`setcap`).
+- [ ] Cambiar los tiempos fijos de `arm-lab` (12 s y 20 s) por una espera real al `NG Setup`, o usar el control de la app.
 - [ ] Subir las ramas `main`, `feat/asistente` y `salud` con sus commits nuevos (están solo en local) y decidir cómo se integran.
 - [ ] Regenerar los diagramas de `architecture/` si se quiere que las líneas citadas sigan el código actual (apuntan al commit anterior al refactor).
 - [ ] Revisar el repositorio de herramientas de desarrollo que ha pasado el usuario (`github.com/affaan-m/ECC`, análisis de código y pruebas) antes de usarlo.
@@ -1751,3 +1878,11 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Resultado:** de 12 hallazgos de complejidad a 4 informativos; la complejidad máxima baja de 31 a 16.
 - **Pruebas:** 462 correctas (las 33 del agente ahora se ejecutan, tras instalar las dependencias del Asistente).
 - **Pendiente:** subir las tres ramas y revisar ECC. Detalle en la sección 4.35.
+
+### 2026-12-09 · Verificación de Salud y botón de arranque y parada
+
+- **Verificación de Salud** (sección 4.36): 467 pruebas correctas, 15 rutas correctas con datos de ejemplo y reales, pantalla recorrida sin errores y cifras iguales a las del sistema.
+- **Arreglos:** Prometheus tolera ahora un salto de reloj de 2 h (el equipo arrancó una hora adelantado) y el uptime del gNB se calcula con `/proc` (salía negativo).
+- **Hallazgo del laboratorio:** el UE no se registró porque `arm-lab` lo arranca con una espera fija, antes de que el gNB esté listo.
+- **Investigación del botón** (sección 4.37): ya existe un panel de control en Seguridad UE con la secuencia correcta y varias protecciones; los riesgos son que exige ejecutar toda la API como root y que no hay autenticación. Se propone systemd y polkit, botones en Salud y un estado «parado por el operador». No se implementó nada nuevo.
+- **Informe propio de Salud:** la simulación de fusión con `main` y `feat/asistente` dio 0 conflictos, así que sigue un único `informe.md`.
