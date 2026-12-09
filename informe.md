@@ -9,7 +9,7 @@ actualizado: 2026-12-09
 # NEMOTEL · Informe de Salud: backend y frontend
 
 > [!abstract] Resumen
-> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (467 pruebas pasan con los tres módulos).
+> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (528 pruebas pasan con los tres módulos).
 
 > [!info] Estado a 2026-12-02
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
@@ -1144,7 +1144,10 @@ Luego se fusionaron `main` y `feat/asistente` en `salud` (`75c405e` y `a8e9d5f`)
 
 ### 4.37 Arrancar y parar el laboratorio desde la app (investigación, 2026-12-09)
 
-**Petición.** Un botón dentro de la app para arrancar o parar el gNB o el core, accesible y seguro para el administrador de la red. **Esta sección es solo investigación y diseño: no se ha implementado nada nuevo.**
+**Petición.** Un botón dentro de la app para arrancar o parar el gNB o el core, accesible y seguro para el administrador de la red.
+
+> [!info] Actualización
+> Esta sección es la investigación. El administrador propuso una variante que no estaba entre las opciones (la **F**): que cada acción abra una terminal en el equipo y pida la contraseña de `sudo`. **Se implementó esa variante: ver la sección 4.38.**
 
 #### Qué existe ya
 
@@ -1190,6 +1193,7 @@ Los scripts `arm-*` usan `sudo` para `gnb`, `srsue`, `ip netns exec`, `tc` y `do
 | **B. `sudoers` con órdenes exactas** | `NOPASSWD` solo para scripts fijos (p. ej. `arm-gnb-start`) | Sencillo, sin demonio | Frágil con argumentos; difícil de mantener | Bajo |
 | **C. Unidades de systemd + polkit** | `nemotel-core`, `nemotel-gnb` y `nemotel-ue` como servicios; una regla polkit permite al grupo `nemotel` arrancarlos y pararlos; el backend usa `systemctl start/stop` sin root | Mínimo privilegio; el orden y las dependencias los gestiona systemd (`Requires=`, `After=`); registros en `journalctl`; reinicio ordenado; estándar de Linux | Más piezas que instalar; requiere systemd (el equipo tiene la 255); la espera «gNB listo» va en `ExecStartPost` | Medio |
 | **D. Ayudante privilegiado** | Un pequeño servicio de root escucha en un socket Unix (`0660 root:nemotel`) y solo acepta nombres de acción de una lista cerrada | Muy controlable; sirve sin systemd | Código nuevo que mantener y auditar | Medio-alto |
+| **F. Terminal con contraseña de sudo** (elegida por el administrador) | La API no tiene privilegios; cada botón abre una terminal que ejecuta `scripts/lab.sh` y pide la contraseña de `sudo` siempre | Sin root en la API; la contraseña no pasa por la web; quien solo tiene la página no puede actuar; sin instalar nada en el sistema | Exige una sesión gráfica en el equipo del laboratorio; una persona debe estar delante para escribir la contraseña | Medio (hecho) |
 | **E. gNB en un contenedor** | `docker` (grupo `docker`) con capacidades concretas | Aísla | El UE y `netns` siguen necesitando privilegios; mucha reconfiguración | Alto |
 
 **Recomendación: C** (systemd + polkit) para el despliegue estable, y **mantener lo actual (A) solo en desarrollo**. Si no se quiere depender de systemd, **D** como alternativa.
@@ -1236,6 +1240,101 @@ flowchart LR
 - ¿Quién opera la red: una sola persona o varias? Decide si hacen falta roles ya.
 - ¿El backend y el laboratorio estarán siempre en el mismo equipo? (todo lo anterior lo supone)
 - ¿Se admite instalar unidades de systemd y una regla polkit en el equipo del laboratorio?
+
+### 4.38 Arrancar, parar y reiniciar desde Salud con contraseña de sudo (implementado, 2026-12-09)
+
+**Qué se pidió.** Que arrancar y parar el core, el gNB y el UE desde la app exija la contraseña de `sudo`, abriendo una terminal para que solo el administrador pueda hacerlo, y poder **reiniciar** una pieza o **toda la arquitectura** de forma rápida.
+
+**Cómo funciona.**
+
+```mermaid
+sequenceDiagram
+    actor A as Administrador
+    participant W as Pantalla de Salud
+    participant API as API (sin privilegios)
+    participant T as Terminal del equipo
+    participant S as scripts/lab.sh
+    A->>W: pulsa «Reiniciar todo»
+    W->>A: diálogo con las consecuencias
+    A->>W: confirma
+    W->>API: POST /api/laboratorio/acciones/reiniciar_todo
+    API->>T: abre la terminal con lab.sh (lista de argumentos, sin shell)
+    T->>S: ejecuta la acción
+    S->>A: pide la contraseña de sudo (siempre)
+    A->>S: la escribe (no pasa por la API)
+    S->>S: core → gNB → UE con esperas reales
+    S-->>API: estado.json: esperando_clave, en_curso, ok o error
+    API-->>W: GET /estado cada 1 s mientras hay una acción
+    W-->>A: progreso y resultado
+```
+
+**Las piezas:**
+
+| Pieza | Qué hace |
+|---|---|
+| `scripts/lab.sh` | Ejecuta las 12 acciones. Pide la contraseña **siempre** (`sudo -k` antes y después, para que una contraseña recién usada no sirva para la siguiente acción). Escribe el progreso en `estado.json` y cada acción en `Logs/nemotel_control.log` con el usuario |
+| `backend/app/modules/laboratorio/` | Módulo nuevo e independiente (no toca el de Seguridad UE). `lectura.py` lee el estado sin privilegios (`docker inspect`, `pgrep`, `ss`); `terminal.py` abre la terminal; `progreso.py` lee `estado.json`; `router.py` expone `GET /estado` y `POST /acciones/{accion}` |
+| `frontend/js/modules/salud/control.js` | Panel «Control del laboratorio» en Salud, con diálogo de confirmación y seguimiento del progreso |
+| `core/api.js` | `postAccion()` compartido: lleva la cabecera `X-Nemotel` y expone el motivo del error (`ApiError.detail`) |
+
+**Las 12 acciones** (lista cerrada): `iniciar`, `parar` y `reiniciar`, cada una para `core`, `gnb`, `ue` y `todo`. La API, la interfaz y el script comparten esa lista, y hay pruebas que fallan si dejan de coincidir.
+
+**Orden y reglas** (heredadas del control de Seguridad UE y de los scripts `arm-*`):
+- **Iniciar todo:** core, gNB y UE. **Parar todo:** UE, gNB y core.
+- El gNB espera «gNB started» y la asociación N2 con el AMF (hasta 90 s); el UE espera su dirección IP y crea su ruta.
+- Con la radio ZeroMQ el UE solo se registra contra un gNB **recién arrancado**: iniciar el UE reinicia el gNB si ya había tenido un UE (o si no se sabe, p. ej. si lo lanzó `arm-lab`). Esto evita justo la carrera que se vio el 2026-12-09 (sección 4.36).
+- **Reiniciar el core** para antes el UE y el gNB y vuelve a lanzar los que estaban en marcha; **reiniciar el gNB** vuelve a lanzar el UE si estaba en marcha.
+- Parar es como Ctrl+C (`SIGINT`) y, si en 10 s no termina, `SIGKILL`; nunca Ctrl+Z.
+- `gnb` y `srsue` corren en sesiones de `tmux` de root (`nemotel-gnb` y `nemotel-ue`): tienen su terminal y siguen vivos al cerrar la ventana. Para verlos: `sudo tmux attach -t nemotel-gnb`.
+
+**Seguridad:**
+
+| Medida | Cómo |
+|---|---|
+| Sin root en la API | Solo lee el estado y abre la terminal; no ejecuta nada con privilegios |
+| Contraseña siempre | `sudo -k` y `sudo -v` al empezar; `sudo -k` al terminar. La contraseña la escribe una persona en la terminal y no pasa por la web ni la API |
+| Sin la contraseña no pasa nada | Si se cierra la terminal o falla, el script sale sin hacer nada y la pantalla lo dice |
+| Origen y cabecera | `proteger()`: solo desde este equipo, con `X-Nemotel: 1` y comprobando la cabecera `Host` (frena CSRF y «DNS rebinding») |
+| Lista cerrada | La API acepta solo valores de `Accion`; el script vuelve a comprobarlos |
+| Sin inyección de comandos | La terminal se lanza con una **lista de argumentos** (sin shell) y el script es el del repositorio, no viene de la petición |
+| Una acción cada vez | `flock` en el script y comprobación en la API (409) |
+| Solo con datos reales | Con datos de ejemplo responde 403 con el motivo |
+| Estado privado | Carpeta `…/nemotel-control-<uid>` con permisos 0700 |
+| Auditoría | Fecha, usuario, acción y resultado en `Logs/nemotel_control.log` |
+| Terminal cerrada a medias | La API lo detecta (el proceso del script ya no existe) y lo marca como error |
+
+**Interfaz** (pantalla de Salud, entre las tarjetas y la inspección del proceso):
+- Una fila **«Toda la arquitectura»** (Iniciar todo, Parar todo, Reiniciar todo) y una por pieza: **Core**, **gNB** y **UE** (Iniciar, Parar, Reiniciar).
+- Cada fila muestra el estado (siempre con texto, no solo color), «AMF: Conectado» en el gNB y «Parado desde la app» si la última acción lo paró (distingue una parada voluntaria de una caída).
+- Los botones que no proceden quedan deshabilitados y **dicen por qué** («Necesita el core en marcha», «Ya está parado»).
+- Las acciones que paran algo piden confirmación en un diálogo que **explica las consecuencias**, incluidos cuántos UEs se desconectarán, y avisa de que se abrirá una terminal con contraseña. El foco empieza en «Cancelar» y Esc cancela.
+- Mientras se espera la contraseña o se ejecuta, todos los botones quedan bloqueados y una región `aria-live` anuncia el progreso («Esperando la contraseña de sudo…», cada paso y el resultado, con el usuario). Al terminar sale un aviso.
+- El panel lee el estado cada 5 s en reposo y cada 1 s mientras hay una acción.
+
+**Cómo se probó:**
+
+| Prueba | Resultado |
+|---|---|
+| `scripts/lab.sh` con ejecutables falsos (`sudo`, `docker`, `tmux`, `pgrep`, `ip`…): orden de las operaciones, contraseña, cerrojo, estado | **25 pruebas** correctas |
+| API: estado, apertura de la terminal, progreso, 403 (origen remoto, sin cabecera, «DNS rebinding», datos de ejemplo), 409, 422 | **32 pruebas** correctas |
+| Interfaz (estáticas): API y cabecera, acciones idénticas a las de la API, diálogo accesible, motivos | 4 pruebas correctas |
+| Suite completa | **528 pruebas** correctas |
+| Pantalla en el navegador con un laboratorio **simulado** que ejecuta el `lab.sh` real con ejecutables falsos: «Reiniciar todo», «Parar UE» con la terminal cerrada a los 2 s | Correcto: espera de la contraseña, pasos, resultado, botones bloqueados, y «Se cerró la terminal sin introducir la contraseña: no se ha hecho nada» con el UE intacto |
+| Laboratorio **real**, solo lectura: la API (sin privilegios) frente a `docker`, `pgrep` y `ss` | Coincide: core, gNB, UE y N2 en marcha. Una acción inválida en el script real sale con error sin tocar nada |
+
+**Lo que NO se ha probado** (hay que hacerlo en el laboratorio, con tu contraseña):
+- Arrancar, parar y reiniciar de verdad: no se ejecutó ninguna acción real, porque exige `sudo` y no se debe parar el laboratorio en marcha para una prueba.
+- Que `gnome-terminal` se abra y acepte la contraseña desde el navegador (la apertura se probó con simulaciones del lanzador).
+- Que `gnb` y `srsue` funcionen dentro de una sesión de `tmux` de root igual que bajo `arm-lab`.
+
+**Limitaciones:**
+- Hace falta una **sesión gráfica** en el equipo donde corre el backend y una terminal (`gnome-terminal`, `konsole`, `xfce4-terminal` o `xterm`). Si no hay, la API responde 503 con el comando para ejecutar a mano.
+- Alguien debe estar delante del equipo para escribir la contraseña: es lo que se buscaba.
+- El panel de control de Seguridad UE sigue existiendo, aparte y ejecutando la API como root (`NEMOTEL_SEGURIDAD_CONTROL=1`). Hay dos paneles con lógica parecida; convendría unificarlos.
+- El Asistente propone acciones sobre el control de Seguridad UE, no sobre este módulo.
+- La evaluación global de Salud sigue marcando «Proceso gnb: Detenido» como crítico tras una parada voluntaria (la pantalla de control sí dice «Parado desde la app»).
+
+**Cómo se usa:** abrir Salud, bajar al panel «Control del laboratorio», pulsar la acción, confirmar en el diálogo y escribir la contraseña de `sudo` en la terminal que se abre. Con datos de ejemplo (`scripts/arrancar.sh --mock`) el panel sale deshabilitado con su motivo; con datos reales (`scripts/arrancar.sh`) funciona sin ejecutar la API como root.
 
 ## 5. Cómo viaja una petición
 
@@ -1552,7 +1651,12 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [x] Verificación de Salud tras el refactor (sección 4.36); corregidos el reloj de Prometheus (ventana de 2 h) y el uptime del gNB.
 - [ ] Verificar la tabla de UEs con el UE registrado y con tráfico: hay que reiniciar el UE con `sudo` (arrancó antes que el gNB).
 - [ ] Corregir la hora al arrancar: probable reloj de hardware en hora local por el arranque dual con Windows (`timedatectl set-local-rtc 1` o `RealTimeIsUniversal` en Windows).
-- [ ] Botón de arrancar y parar el gNB y el core desde Salud: elegir la opción de privilegios (la recomendada es systemd y polkit), compartir el servicio de control, añadir el estado «parado por el operador» y la autenticación (sección 4.37).
+- [x] Botón de arrancar, parar y reiniciar el core, el gNB, el UE o todo, con contraseña de `sudo` en una terminal (sección 4.38).
+- [ ] **Probar el control en el laboratorio real**: pulsar cada acción con tu contraseña y comprobar que `gnb` y `srsue` funcionan dentro de `tmux` de root (sección 4.38, «Lo que NO se ha probado»).
+- [ ] Unificar el panel de control de Seguridad UE (API como root) con el nuevo módulo `laboratorio`, y que el Asistente use el nuevo.
+- [ ] Que la evaluación global de Salud distinga una parada voluntaria («parado por el operador») de una caída.
+- [ ] Roles de operación (lectura, operador, administrador) si hay varios usuarios; hoy la puerta es la contraseña de `sudo`.
+- [ ] Regenerar los diagramas de `architecture/` para incluir el módulo `laboratorio`.
 - [ ] Averiguar si `gnb` necesita root de verdad o bastan capacidades (`setcap`).
 - [ ] Cambiar los tiempos fijos de `arm-lab` (12 s y 20 s) por una espera real al `NG Setup`, o usar el control de la app.
 - [ ] Subir las ramas `main`, `feat/asistente` y `salud` con sus commits nuevos (están solo en local) y decidir cómo se integran.
@@ -1886,3 +1990,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Hallazgo del laboratorio:** el UE no se registró porque `arm-lab` lo arranca con una espera fija, antes de que el gNB esté listo.
 - **Investigación del botón** (sección 4.37): ya existe un panel de control en Seguridad UE con la secuencia correcta y varias protecciones; los riesgos son que exige ejecutar toda la API como root y que no hay autenticación. Se propone systemd y polkit, botones en Salud y un estado «parado por el operador». No se implementó nada nuevo.
 - **Informe propio de Salud:** la simulación de fusión con `main` y `feat/asistente` dio 0 conflictos, así que sigue un único `informe.md`.
+
+### 2026-12-09 · Botón de arranque, parada y reinicio con contraseña
+
+- **Decisión del administrador:** en vez de ejecutar toda la API como root, cada acción abre una terminal que pide la contraseña de `sudo`.
+- **Hecho:** `scripts/lab.sh` (12 acciones), módulo `laboratorio` y panel de control en Salud con reinicio de cada pieza y de toda la arquitectura (sección 4.38).
+- **Pruebas:** 528 correctas. Verificado en el navegador con un laboratorio simulado, y el estado frente al laboratorio real, en solo lectura.
+- **Pendiente:** probarlo en el laboratorio real con tu contraseña. No se ejecutó ninguna acción real.

@@ -255,3 +255,133 @@
   .cards { grid-template-columns: minmax(0, 1fr); }
   .process__tiles { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* --- Control del laboratorio (arrancar y parar el core, el gNB y el UE) ------------------------------ */
+
+.ctl__filas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ctl__fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px;
+  border-radius: var(--r-ctl);
+  background: var(--tile);
+}
+
+.ctl__nombre {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.ctl__fila--todo {
+  border: 1px solid var(--border);
+}
+
+.ctl__clave {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--r-ctl);
+  background: var(--tile);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ctl__titulo {
+  font: 600 14px/20px var(--font-sans);
+  margin: 0;
+}
+
+.ctl__detalle,
+.ctl__nota {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.ctl__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ctl__motivos {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.ctl__motivos:empty {
+  display: none;
+}
+
+.ctl__nota-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.ctl__progreso {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Botón de una acción que para algo: el borde avisa, y el texto sigue diciéndolo (no solo el color) */
+.btn--peligro-suave {
+  border-color: var(--st-critical);
+}
+
+.btn--peligro {
+  border-color: var(--st-critical);
+  background: var(--st-critical);
+  color: #fff;
+}
+
+.btn--peligro:hover {
+  background: var(--st-critical);
+  filter: brightness(1.1);
+}
+
+.btn--peligro:disabled {
+  background: transparent;
+  color: var(--text-2);
+}
+
+.ctl__dialogo p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+
+.ctl__dialogo-botones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .ctl__fila {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

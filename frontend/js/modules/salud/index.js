@@ -19,6 +19,7 @@ import { renderCards } from "./cards.js";
 import { renderChecks } from "./checks.js";
 import { createFooter } from "./footer.js";
 import { renderProcess } from "./process.js";
+import { createControl } from "./control.js";
 import { renderUes } from "./ues.js";
 
 const settled = (result) => (result.status === "fulfilled" ? result.value : null);
@@ -87,6 +88,9 @@ export default {
     });
     cleanups.push(footer.destroy);
 
+    // Control del laboratorio: arrancar y parar el core, el gNB y el UE (se oculta si no hay API de control)
+    const control = createControl({ toast, getUes: () => local.data?.ues?.ues?.length ?? 0 });
+
     const root = h(
       "div",
       { class: "salud" },
@@ -106,6 +110,7 @@ export default {
         h("div", { class: "crumbs__tools" }, telemetry, crumbPause.el),
       ),
       h("section", { class: "panel", "aria-label": "Estado de la arquitectura" }, bannerEl, cardsEl),
+      control.el,
       processEl,
       h("div", { class: "bottom" }, checksEl, uesEl),
       footer.el,
@@ -188,10 +193,12 @@ export default {
     );
     stream.setPaused(store.get().paused);
     stream.start();
+    control.start();
 
     return {
       unmount() {
         stream.stop();
+        control.stop();
         cleanups.forEach((fn) => fn());
       },
     };

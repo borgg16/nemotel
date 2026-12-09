@@ -1,0 +1,284 @@
+"""Módulo Laboratorio: estado sin privilegios, apertura de la terminal con contraseña y progreso."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.modules.laboratorio import lectura, progreso, router as ruta, terminal
+from app.modules.laboratorio.schemas import Accion, Progreso
+
+
+@pytest.fixture()
+def local():
+    """Cliente como lo hace la pantalla: desde este equipo y con la cabecera X-Nemotel."""
+    return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers={"X-Nemotel": "1"})
+
+
+@pytest.fixture()
+def script(tmp_path):
+    s = tmp_path / "lab.sh"
+    s.write_text("#!/bin/sh\n", encoding="utf-8")
+    s.chmod(0o755)
+    return s
+
+
+# --- lectura sin privilegios ---------------------------------------------------------------------------
+
+def sh_de(**respuestas):
+    def sh(orden):
+        return respuestas[orden[0]]
+    return sh
+
+
+def test_el_core_se_lee_con_docker_inspect():
+    assert lectura.core_en_marcha("c", sh_de(docker=(0, "true"))) is True
+    assert lectura.core_en_marcha("c", sh_de(docker=(0, "false"))) is False
+    assert lectura.core_en_marcha("c", sh_de(docker=(1, "Error: No such object: c"))) is False
+
+
+def test_si_docker_no_responde_el_core_es_desconocido_no_parado():
+    assert lectura.core_en_marcha("c", sh_de(docker=(1, "permission denied"))) is None
+    assert lectura.core_en_marcha("c", sh_de(docker=(127, ""))) is None
+
+
+def test_los_procesos_se_buscan_por_nombre_exacto_cortado_a_15_caracteres():
+    visto = []
+    lectura.proceso_vivo("un_nombre_muy_largo_de_proceso", lambda orden: visto.append(orden) or (0, "1"))
+    assert visto == [["pgrep", "-x", "un_nombre_muy_l"]]
+    assert lectura.proceso_vivo("gnb", sh_de(pgrep=(1, ""))) is False
+    assert lectura.proceso_vivo("gnb", sh_de(pgrep=(127, ""))) is None
+
+
+def test_la_asociacion_n2_se_ve_en_el_puerto_38412():
+    assert lectura.n2_conectado(sh_de(ss=(0, "ESTAB 10.53.1.1:38412 10.53.1.2:38412"))) is True
+    assert lectura.n2_conectado(sh_de(ss=(0, "State Recv-Q"))) is False
+
+
+def test_las_ordenes_se_ejecutan_sin_shell():
+    codigo, salida = lectura.sh_real(["echo", "$HOME; rm -rf /"])
+    assert codigo == 0 and salida == "$HOME; rm -rf /"  # el texto no se interpreta
+    assert lectura.sh_real(["orden-que-no-existe-xyz"])[0] == 127
+
+
+# --- abrir la terminal ---------------------------------------------------------------------------------
+
+class Proceso:
+    def __init__(self, codigo=None):
+        self.codigo = codigo
+
+    def poll(self):
+        return self.codigo
+
+
+def buscar_solo(*nombres):
+    return lambda n: f"/usr/bin/{n}" if n in nombres else None
+
+
+def test_la_terminal_se_lanza_con_una_lista_de_argumentos_sin_shell(script):
+    llamadas = []
+    r = terminal.abrir_terminal(
+        Accion.parar_gnb, script, buscar=buscar_solo("gnome-terminal"),
+        lanzar=lambda cmd, **kw: llamadas.append((cmd, kw)) or Proceso(),
+        env={"DISPLAY": ":0"}, espera_fallo_s=0,
+    )
+    assert r.ok and "contraseña de sudo" in r.mensaje
+    cmd, kw = llamadas[0]
+    assert cmd[0] == "/usr/bin/gnome-terminal" and cmd[-2:] == [str(script), "parar_gnb"]
+    assert isinstance(cmd, list) and "shell" not in kw  # nada que interprete una cadena
+    assert kw["start_new_session"] is True
+
+
+@pytest.mark.parametrize("nombre, esperado", [("konsole", ["-e"]), ("xterm", ["-e"]), ("xfce4-terminal", ["-x"])])
+def test_cada_emulador_recibe_el_comando_a_su_manera(script, nombre, esperado):
+    llamadas = []
+    terminal.abrir_terminal(Accion.iniciar_core, script, buscar=buscar_solo(nombre),
+                            lanzar=lambda cmd, **kw: llamadas.append(cmd) or Proceso(),
+                            env={"DISPLAY": ":0"}, espera_fallo_s=0)
+    assert esperado[0] in llamadas[0] and llamadas[0][-2:] == [str(script), "iniciar_core"]
+
+
+def test_si_un_emulador_falla_nada_mas_arrancar_se_prueba_el_siguiente(script):
+    llamadas = []
+
+    def lanzar(cmd, **kw):
+        llamadas.append(cmd[0])
+        return Proceso(codigo=1 if "gnome" in cmd[0] else None)
+
+    r = terminal.abrir_terminal(Accion.iniciar_core, script, buscar=buscar_solo("gnome-terminal", "xterm"),
+                                lanzar=lanzar, env={"DISPLAY": ":0"}, espera_fallo_s=0.2,
+                                reloj=iter([0, 0.01, 0.01, 0.3, 0, 0.01, 0.3, 0.3]).__next__, dormir=lambda s: None)
+    assert r.ok and llamadas == ["/usr/bin/gnome-terminal", "/usr/bin/xterm"]
+
+
+def test_sin_sesion_grafica_se_explica_y_se_da_el_comando_a_mano(script):
+    r = terminal.abrir_terminal(Accion.parar_core, script, buscar=buscar_solo("gnome-terminal"), env={})
+    assert not r.ok and "sesión gráfica" in r.mensaje and f"{script} parar_core" in r.mensaje
+
+
+def test_sin_ninguna_terminal_instalada_se_explica(script):
+    motivo = terminal.motivo_no_disponible(script, buscar=lambda n: None, env={"DISPLAY": ":0"})
+    assert "ninguna terminal gráfica" in motivo
+
+
+def test_si_falta_el_script_no_se_puede(tmp_path):
+    assert "Falta scripts/lab.sh" in terminal.motivo_no_disponible(tmp_path / "no_existe.sh", env={"DISPLAY": ":0"})
+
+
+def test_el_script_real_existe_y_es_ejecutable():
+    assert terminal.script_lab().is_file() and os.access(terminal.script_lab(), os.X_OK)
+
+
+# --- progreso -------------------------------------------------------------------------------------------
+
+def escribir_estado(carpeta: Path, **campos):
+    datos = {"accion": "parar_gnb", "estado": "ok", "mensaje": "gNB detenido", "pid": 4242, "usuario": "ana",
+             "inicio": "2026-12-09T10:00:00Z", "fin": "2026-12-09T10:00:09Z", **campos}
+    (carpeta / "estado.json").write_text(json.dumps(datos), encoding="utf-8")
+
+
+def test_el_progreso_se_lee_del_fichero_que_escribe_el_script(tmp_path):
+    escribir_estado(tmp_path)
+    datos = progreso.leer(tmp_path)
+    assert datos["accion"] == "parar_gnb" and datos["estado"] == "ok" and datos["usuario"] == "ana"
+
+
+def test_sin_fichero_o_con_basura_no_hay_progreso(tmp_path):
+    assert progreso.leer(tmp_path) is None
+    (tmp_path / "estado.json").write_text("{no es json", encoding="utf-8")
+    assert progreso.leer(tmp_path) is None
+    (tmp_path / "estado.json").write_text('{"estado": "rarísimo"}', encoding="utf-8")
+    assert progreso.leer(tmp_path) is None
+
+
+def test_una_accion_a_medias_sin_proceso_se_marca_como_interrumpida(tmp_path):
+    escribir_estado(tmp_path, estado="en_curso", fin="")
+    datos = progreso.leer(tmp_path, vivo=lambda pid: False)
+    assert datos["estado"] == "error" and "Se cerró la terminal antes de terminar" in datos["mensaje"]
+
+
+def test_si_se_cierra_la_terminal_sin_contrasena_se_dice_que_no_se_hizo_nada(tmp_path):
+    escribir_estado(tmp_path, estado="esperando_clave", fin="")
+    datos = progreso.leer(tmp_path, vivo=lambda pid: False)
+    assert datos["estado"] == "error" and "sin introducir la contraseña" in datos["mensaje"]
+
+
+def test_una_accion_en_curso_con_su_proceso_vivo_sigue_en_curso(tmp_path):
+    escribir_estado(tmp_path, estado="en_curso", fin="")
+    assert progreso.leer(tmp_path, vivo=lambda pid: True)["estado"] == "en_curso"
+
+
+def test_el_proceso_del_script_se_reconoce_por_su_linea_de_ordenes(tmp_path):
+    (tmp_path / "77").mkdir()
+    (tmp_path / "77" / "cmdline").write_bytes(b"/bin/bash\0/repo/scripts/lab.sh\0parar_gnb\0")
+    (tmp_path / "78").mkdir()
+    (tmp_path / "78" / "cmdline").write_bytes(b"/usr/bin/otra-cosa\0")  # PID reutilizado por otro proceso
+    assert progreso.script_vivo(77, tmp_path) and not progreso.script_vivo(78, tmp_path)
+    assert not progreso.script_vivo(79, tmp_path)
+
+
+def test_la_carpeta_de_control_coincide_con_la_del_script():
+    assert progreso.carpeta_control({"NEMOTEL_CONTROL_DIR": "/x/y"}) == Path("/x/y")
+    assert progreso.carpeta_control({"XDG_RUNTIME_DIR": "/run/user/1000"}) == Path(f"/run/user/1000/nemotel-control-{os.getuid()}")
+
+
+# --- rutas -----------------------------------------------------------------------------------------------
+
+@pytest.fixture()
+def real(monkeypatch, tmp_path, script):
+    """Datos reales, laboratorio simulado y terminal simulada."""
+    monkeypatch.setenv("NEMOTEL_SOURCE", "real")
+    monkeypatch.setenv("NEMOTEL_CONTROL_DIR", str(tmp_path))
+    ruta._peticion.update(accion=None, t=0.0, iso="")
+    estado = SimpleNamespace(core=True, gnb=True, ue=False, abiertas=[])
+    monkeypatch.setattr(ruta, "SH", lambda o: {"docker": (0, "true" if estado.core else "false"),
+                                                 "pgrep": (0 if (estado.gnb if o[-1] == "gnb" else estado.ue) else 1, ""),
+                                                 "ss": (0, "ESTAB 38412")}[o[0]])
+    monkeypatch.setattr(terminal, "script_lab", lambda: script)
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.setattr(terminal.shutil, "which", lambda n: f"/usr/bin/{n}" if n == "gnome-terminal" else None)
+    monkeypatch.setattr(terminal, "abrir_terminal", lambda accion, *a, **k: (estado.abiertas.append(accion) or terminal.Lanzamiento(True, "Se ha abierto una terminal en el equipo: introduce tu contraseña de sudo para continuar.")))
+    estado.carpeta = tmp_path
+    return estado
+
+
+def test_con_datos_de_ejemplo_el_control_esta_desactivado_con_su_motivo(local, monkeypatch):
+    monkeypatch.setenv("NEMOTEL_SOURCE", "mock")
+    d = local.get("/api/laboratorio/estado").json()
+    assert d["habilitado"] is False and "NEMOTEL_SOURCE=real" in d["motivo"]
+    r = local.post("/api/laboratorio/acciones/parar_gnb")
+    assert r.status_code == 403 and "NEMOTEL_SOURCE=real" in r.json()["detail"]
+
+
+def test_el_estado_muestra_cada_pieza_sin_privilegios(local, real):
+    d = local.get("/api/laboratorio/estado").json()
+    assert d["habilitado"] is True and d["motivo"] is None
+    assert (d["core"], d["gnb"], d["n2"], d["ue"]) == (True, True, True, False)
+    assert d["ocupado"] is False and d["progreso"] is None
+
+
+def test_pedir_una_accion_solo_abre_la_terminal(local, real):
+    r = local.post("/api/laboratorio/acciones/reiniciar_todo")
+    assert r.status_code == 200 and "contraseña de sudo" in r.json()["mensaje"]
+    assert [a.value for a in real.abiertas] == ["reiniciar_todo"]
+
+
+def test_justo_despues_de_pedirla_el_estado_ya_dice_que_se_espera_la_contrasena(local, real):
+    local.post("/api/laboratorio/acciones/parar_gnb")
+    d = local.get("/api/laboratorio/estado").json()
+    assert d["ocupado"] is True and d["progreso"] == "esperando_clave" and d["accion"] == "parar_gnb"
+
+
+def test_mientras_hay_una_accion_pendiente_no_se_acepta_otra(local, real):
+    local.post("/api/laboratorio/acciones/parar_gnb")
+    r = local.post("/api/laboratorio/acciones/parar_core")
+    assert r.status_code == 409 and "otra acción en curso" in r.json()["detail"]
+    assert len(real.abiertas) == 1
+
+
+def test_el_progreso_del_script_sustituye_a_la_espera(local, real):
+    local.post("/api/laboratorio/acciones/parar_gnb")
+    escribir_estado(real.carpeta, estado="en_curso", fin="", inicio="2999-01-01T00:00:00Z", pid=os.getpid(), mensaje="Parando el gNB…")
+    # el proceso «vivo» es este, pero su línea de órdenes no es lab.sh: se considera interrumpida
+    d = local.get("/api/laboratorio/estado").json()
+    assert d["progreso"] in ("en_curso", "error") and d["usuario"] == "ana"
+
+
+def test_terminada_la_accion_se_puede_pedir_otra(local, real):
+    escribir_estado(real.carpeta, estado="ok", accion="parar_gnb", inicio="2026-12-09T10:00:00Z")
+    d = local.get("/api/laboratorio/estado").json()
+    assert d["ocupado"] is False and d["progreso"] == "ok" and d["mensaje"] == "gNB detenido"
+    assert local.post("/api/laboratorio/acciones/iniciar_gnb").status_code == 200
+
+
+def test_si_no_se_puede_abrir_la_terminal_se_responde_503_con_el_comando_a_mano(local, real, monkeypatch):
+    monkeypatch.setattr(terminal, "abrir_terminal", lambda accion, *a, **k: terminal.Lanzamiento(False, "No se pudo abrir ninguna terminal. Para hacerlo a mano: scripts/lab.sh parar_gnb"))
+    r = local.post("/api/laboratorio/acciones/parar_gnb")
+    assert r.status_code == 503 and "scripts/lab.sh parar_gnb" in r.json()["detail"]
+
+
+def test_solo_se_aceptan_acciones_de_la_lista(local, real):
+    assert local.post("/api/laboratorio/acciones/borrar_todo").status_code == 422
+    assert local.post("/api/laboratorio/acciones/parar_gnb; rm -rf /").status_code in (404, 422)
+    assert real.abiertas == []
+
+
+def test_las_acciones_exigen_origen_local_y_cabecera(real):
+    remoto = TestClient(app, base_url="http://127.0.0.1:8000", client=("203.0.113.9", 50000), headers={"X-Nemotel": "1"})
+    assert remoto.post("/api/laboratorio/acciones/parar_gnb").status_code == 403
+    sin_cabecera = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+    r = sin_cabecera.post("/api/laboratorio/acciones/parar_gnb")
+    assert r.status_code == 403 and "X-Nemotel" in r.json()["detail"]
+    rebinding = TestClient(app, base_url="http://malo.example:8000", client=("127.0.0.1", 50000), headers={"X-Nemotel": "1"})
+    assert rebinding.post("/api/laboratorio/acciones/parar_gnb").status_code == 403
+    assert real.abiertas == []
+
+
+def test_el_modulo_aparece_en_la_documentacion_de_la_api(local):
+    rutas = local.get("/openapi.json").json()["paths"]
+    assert "/api/laboratorio/estado" in rutas and "/api/laboratorio/acciones/{accion}" in rutas

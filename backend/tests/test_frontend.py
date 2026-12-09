@@ -167,3 +167,32 @@ def test_el_atributo_hidden_oculta_aunque_la_clase_tenga_display():
     # El chip «Datos de ejemplo» (.chip, inline-flex) se veía con datos reales pese a llevar hidden
     base = (FRONTEND_DIR / "css" / "base.css").read_text(encoding="utf-8")
     assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important;", base)
+
+
+# --- Control del laboratorio desde Salud ---
+
+def test_el_panel_de_control_usa_la_api_de_laboratorio_y_la_cabecera_de_seguridad():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    api = codigo(JS_DIR / "core" / "api.js")
+    assert 'const API = "/api/laboratorio"' in control and "postAccion(" in control
+    assert '"X-Nemotel": "1"' in api  # sin esa cabecera el backend rechaza las acciones
+
+
+def test_las_acciones_de_la_interfaz_son_exactamente_las_de_la_api():
+    from app.modules.laboratorio.schemas import Accion
+
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    de_la_interfaz = set(re.findall(r'id: "((?:iniciar|parar|reiniciar)_[a-z]+)"', control))
+    assert de_la_interfaz == {a.value for a in Accion}
+
+
+def test_el_dialogo_de_confirmacion_es_accesible_y_el_foco_empieza_en_cancelar():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    assert '"aria-labelledby": "ctl-dialogo-titulo"' in control and '"aria-describedby": "ctl-dialogo-texto"' in control
+    assert "showModal()" in control and "dCancelar.focus()" in control
+    assert 'role: "status", "aria-live": "polite"' in control  # el progreso se anuncia a los lectores de pantalla
+
+
+def test_cada_boton_deshabilitado_dice_por_que():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    assert "aria-disabled" in control and "motivos" in control and "boton.title" in control
