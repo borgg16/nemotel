@@ -6266,12 +6266,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
 
-    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/borgg16/nemotel","revision":"d3f01ee144252b98b956049205b1a0be239fb2ad","shortRevision":"d3f01ee","label":"borgg16/nemotel","linkMode":"local-only"},"referenceCount":34,"nodes":{"web":[{"path":"frontend/js/main.js","line":53,"endLine":56,"label":"monta cabecera, barra y rutas"},{"path":"frontend/js/modules/registry.js","line":11,"endLine":16,"label":"una pestaña por módulo"},{"path":"frontend/js/core/stream.js","line":10,"endLine":20,"label":"sondeo con pausa y reintentos"}],"app":[{"path":"backend/app/main.py","line":29,"endLine":41,"label":"autodescubre modules/*/router.py"},{"path":"backend/app/main.py","line":74,"endLine":75,"label":"sirve frontend/ en /"},{"path":"scripts/arrancar.sh","line":26,"endLine":31,"label":"arranque en el puerto 8000"}],"nucleo":[{"path":"backend/app/core/config.py","line":14,"endLine":36,"label":"ajustes NEMOTEL_*"},{"path":"backend/app/core/estado.py","line":1,"endLine":17,"label":"los seis estados"},{"path":"backend/app/core/seguridad.py","line":25,"endLine":33,"label":"proteger(request)"}],"salud":[{"path":"backend/app/modules/salud/evaluador.py","line":25,"endLine":61,"label":"evaluar, peor, recuento"},{"path":"backend/app/modules/salud/collectors/real.py","line":670,"endLine":676,"label":"una lectura para todos los bloques"},{"path":"backend/app/modules/salud/collectors/gnb_ws.py","line":102,"endLine":109,"label":"hilo con metrics_subscribe"}],"seg":[{"path":"backend/app/modules/seguridad_ue/router.py","line":90,"endLine":100,"label":"crea recolector, fuente e historial"},{"path":"backend/app/modules/seguridad_ue/reglas.py","line":159,"endLine":206,"label":"reglas de detección"},{"path":"backend/app/modules/seguridad_ue/router.py","line":274,"endLine":290,"label":"acción sobre un UE"}],"lab":[{"path":"backend/app/modules/seguridad_ue/laboratorio.py","line":76,"endLine":92,"label":"exige root"},{"path":"backend/app/modules/seguridad_ue/laboratorio.py","line":229,"endLine":244,"label":"arranca el gNB"},{"path":"backend/app/modules/seguridad_ue/laboratorio.py","line":357,"endLine":372,"label":"limita el UE (tc)"}],"historial":[{"path":"backend/app/modules/seguridad_ue/historial.py","line":25,"endLine":48,"label":"tablas"},{"path":"backend/app/modules/seguridad_ue/historial.py","line":58,"endLine":62,"label":"Historial"}],"asistente":[{"path":"backend/app/modules/asistente/agente.py","line":155,"endLine":166,"label":"grafo: filtro, modelo, herramientas"},{"path":"backend/app/modules/asistente/herramientas.py","line":353,"endLine":360,"label":"lee la API propia en proceso"},{"path":"backend/app/modules/asistente/router.py","line":190,"endLine":216,"label":"aprobar ejecuta la acción"}],"auditoria":[{"path":"backend/app/modules/asistente/auditoria.py","line":17,"endLine":34,"label":"tabla propuestas"},{"path":"backend/app/modules/asistente/auditoria.py","line":35,"endLine":40,"label":"Auditoria"}],"ollama":[{"path":"backend/app/modules/asistente/ajustes.py","line":44,"endLine":47,"label":"NEMOTEL_OLLAMA_URL"},{"path":"backend/app/modules/asistente/agente.py","line":112,"endLine":118,"label":"ChatOllama"}],"prom":[{"path":"deploy/compose.monitoring.yml","line":15,"endLine":40,"label":"Prometheus y node-exporter"},{"path":"deploy/prometheus/prometheus.yml","line":1,"endLine":29,"label":"qué raspa y cada cuánto"}],"gnb":[{"path":"backend/app/core/config.py","line":30,"endLine":30,"label":"NEMOTEL_GNB_WS_URL"},{"path":"backend/app/modules/seguridad_ue/collectors/gnb_ues.py","line":150,"endLine":160,"label":"se conecta y se suscribe"}],"open5gs":[{"path":"backend/app/modules/salud/collectors/core_metricas.py","line":48,"endLine":70,"label":"docker exec al SMF"}],"ue":[{"path":"backend/app/modules/seguridad_ue/collectors/registros_ue.py","line":60,"endLine":70,"label":"lee su log"},{"path":"backend/app/modules/seguridad_ue/laboratorio.py","line":134,"endLine":142,"label":"ip netns exec ue1"}]}}</script>
+    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/borgg16/nemotel","revision":"e8e417d4ff4b576c136a0b0462da3f74f6024f6e","shortRevision":"e8e417d","label":"borgg16/nemotel","linkMode":"local-only"},"referenceCount":44,"nodes":{"web":[{"path":"frontend/js/main.js","line":53,"endLine":56,"label":"monta cabecera, barra y rutas"},{"path":"frontend/js/modules/registry.js","line":11,"endLine":16,"label":"una pestaña por módulo, Logs incluido"},{"path":"frontend/js/core/stream.js","line":10,"endLine":20,"label":"sondeo con pausa y reintentos"}],"app":[{"path":"backend/app/main.py","line":29,"endLine":41,"label":"autodescubre modules/*/router.py"},{"path":"backend/app/main.py","line":74,"endLine":75,"label":"sirve frontend/ en /"},{"path":"scripts/arrancar.sh","line":26,"endLine":31,"label":"arranque en el puerto 8000"}],"nucleo":[{"path":"backend/app/core/config.py","line":14,"endLine":36,"label":"ajustes NEMOTEL_*"},{"path":"backend/app/core/estado.py","line":1,"endLine":17,"label":"los seis estados"},{"path":"backend/app/core/seguridad.py","line":25,"endLine":33,"label":"proteger(request)"}],"salud":[{"path":"backend/app/modules/salud/evaluador.py","line":25,"endLine":61,"label":"evaluar, peor, recuento"},{"path":"backend/app/modules/salud/collectors/real.py","line":690,"endLine":700,"label":"construir_todo lee una vez"},{"path":"backend/app/modules/salud/collectors/gnb_ws.py","line":102,"endLine":109,"label":"hilo con metrics_subscribe"}],"seg":[{"path":"backend/app/modules/seguridad_ue/router.py","line":86,"endLine":100,"label":"crea recolector, fuente e historial"},{"path":"backend/app/modules/seguridad_ue/reglas.py","line":159,"endLine":206,"label":"reglas de detección"},{"path":"backend/app/modules/seguridad_ue/router.py","line":274,"endLine":297,"label":"acción sobre un UE"}],"lab":[{"path":"backend/app/modules/seguridad_ue/laboratorio.py","line":108,"endLine":115,"label":"exige datos reales, control y root"},{"path":"backend/app/modules/seguridad_ue/laboratorio.py","line":229,"endLine":244,"label":"arranca el gNB"},{"path":"backend/app/modules/seguridad_ue/laboratorio.py","line":357,"endLine":372,"label":"limita el UE (tc)"}],"historial":[{"path":"backend/app/modules/seguridad_ue/historial.py","line":25,"endLine":48,"label":"tablas"},{"path":"backend/app/modules/seguridad_ue/historial.py","line":58,"endLine":62,"label":"Historial"}],"asistente":[{"path":"backend/app/modules/asistente/agente.py","line":155,"endLine":166,"label":"grafo: filtro, modelo, herramientas"},{"path":"backend/app/modules/asistente/herramientas.py","line":363,"endLine":369,"label":"lee la API propia en proceso"},{"path":"backend/app/modules/asistente/router.py","line":190,"endLine":216,"label":"aprobar ejecuta la acción"}],"auditoria":[{"path":"backend/app/modules/asistente/auditoria.py","line":17,"endLine":34,"label":"tabla propuestas"},{"path":"backend/app/modules/asistente/auditoria.py","line":35,"endLine":40,"label":"Auditoria"}],"ollama":[{"path":"backend/app/modules/asistente/ajustes.py","line":44,"endLine":47,"label":"NEMOTEL_OLLAMA_URL"},{"path":"backend/app/modules/asistente/agente.py","line":112,"endLine":118,"label":"ChatOllama"}],"prom":[{"path":"deploy/compose.monitoring.yml","line":15,"endLine":40,"label":"Prometheus y node-exporter"},{"path":"deploy/prometheus/prometheus.yml","line":1,"endLine":29,"label":"qué raspa y cada cuánto"}],"gnb":[{"path":"backend/app/core/config.py","line":30,"endLine":30,"label":"NEMOTEL_GNB_WS_URL"},{"path":"backend/app/modules/seguridad_ue/collectors/gnb_ues.py","line":150,"endLine":160,"label":"se conecta y se suscribe"}],"open5gs":[{"path":"backend/app/modules/salud/collectors/core_metricas.py","line":48,"endLine":70,"label":"docker exec al SMF"}],"ue":[{"path":"backend/app/modules/seguridad_ue/collectors/registros_ue.py","line":60,"endLine":70,"label":"lee su log"},{"path":"backend/app/modules/seguridad_ue/laboratorio.py","line":134,"endLine":142,"label":"ip netns exec ue1"}],"labmod":[{"path":"backend/app/modules/laboratorio/router.py","line":114,"endLine":136,"label":"acción: abre la terminal"},{"path":"backend/app/modules/laboratorio/terminal.py","line":67,"endLine":109,"label":"lanza scripts/lab.sh en una terminal"}],"labsh":[{"path":"scripts/lab.sh","line":313,"endLine":313,"label":"sudo -v"},{"path":"scripts/lab.sh","line":178,"endLine":190,"label":"tmux para gNB y UE; docker compose para el core"},{"path":"scripts/lab.sh","line":88,"endLine":88,"label":"registra cada acción"}],"logs":[{"path":"backend/app/modules/logs/router.py","line":27,"endLine":35,"label":"solo con Host local"},{"path":"backend/app/modules/logs/collectors/real.py","line":53,"endLine":78,"label":"docker logs o lectura incremental"},{"path":"backend/app/modules/logs/capturas.py","line":120,"endLine":148,"label":"tshark acotado en streaming"}],"ficheros":[{"path":"backend/app/modules/logs/fuentes.py","line":187,"endLine":243,"label":"descubre registros y capturas"},{"path":"scripts/lab.sh","line":71,"endLine":71,"label":"nemotel_control.log"}]}}</script>
     <script id="archify-i18n-data" type="application/json">{"locale":"es","messages":{"viewer.kind.frontend":"Frontend","viewer.kind.backend":"Backend","viewer.kind.database":"Base de datos","viewer.kind.cloud":"Nube","viewer.kind.security":"Seguridad","viewer.kind.messagebus":"Bus de mensajes","viewer.kind.external":"Externo","viewer.kind.neutral":"Neutral","viewer.kind.node":"Nodo","viewer.kind.start":"Inicio","viewer.kind.active":"Activo","viewer.kind.waiting":"En espera","viewer.kind.decision":"Decisión","viewer.kind.success":"Éxito","viewer.kind.failure":"Fallo","viewer.toolbar.actions":"Acciones del diagrama","viewer.diagnosis.button":"Análisis de código","viewer.diagnosis.title":"Diagnóstico de arquitectura","viewer.diagnosis.local":"Integrado en Archify, se ejecuta en tu equipo","viewer.diagnosis.starMapTitle":"Mapa estelar radial","viewer.diagnosis.starMap":"Explora las dependencias entre archivos y funciones en un mapa estelar radial.","viewer.diagnosis.modelTitle":"Modelo 3D giratorio","viewer.diagnosis.model":"Gira un modelo 3D para ver cómo se conectan los módulos.","viewer.diagnosis.countsTitle":"Problemas por componente","viewer.diagnosis.counts":"Consulta cuántos problemas hay en cada componente del diagrama, las zonas con más dependencias, los ciclos y las dependencias que el diagrama no muestra.","viewer.diagnosis.findingsTitle":"Código fuente y correcciones con IA","viewer.diagnosis.findings":"Abre el código fuente de cada hallazgo y encárgale a una IA que lo corrija.","viewer.diagnosis.ask":"Pídele a tu asistente de IA:","viewer.diagnosis.prompt":"Usa Archify para crear un diagrama de arquitectura de este proyecto e iniciar el diagnóstico de arquitectura.","viewer.diagnosis.copy":"Copiar instrucción","viewer.theme.toggle.title":"Cambiar tema (T)","viewer.theme.toggle":"Cambiar tema de color","viewer.theme.dark":"Oscuro","viewer.theme.light":"Claro","viewer.preset.choose.title":"Elegir estilo visual (S alterna)","viewer.preset.choose":"Elegir estilo visual","viewer.preset.style":"Estilo","viewer.preset.menu":"Estilo visual","viewer.preset.identity":"Identidad visual","viewer.preset.cycles":"alterna","viewer.preset.classic":"Clásico","viewer.preset.classic.short":"Clásico","viewer.preset.classic.hint":"Predeterminado técnico estable","viewer.preset.flow":"Flujo de señal","viewer.preset.flow.short":"Flujo","viewer.preset.flow.hint":"Presentación con énfasis en el movimiento","viewer.preset.blueprint":"Plano","viewer.preset.blueprint.hint":"Revisión de ingeniería","viewer.preset.editorial":"Editorial","viewer.preset.editorial.hint":"Notas de publicación y lanzamiento","viewer.preset.badge.signalFlow":"FLUJO DE SEÑAL","viewer.preset.badge.blueprint":"PLANO / REV 01","viewer.preset.badge.editorial":"EDITORIAL / NOTA DE CAMPO","viewer.preset.badge.editorialPlate":"ARCHIFY / LÁMINA 04","viewer.preset.current":"Estilo visual: {style}. Elegir estilo visual","viewer.motion.live":"Activa","viewer.motion.still":"Fija","viewer.motion.pause":"Pausar animación","viewer.motion.resume":"Reanudar animación","viewer.motion.reduced":"Animación pausada por la preferencia de movimiento reducido","viewer.motion.hidden":"Animación pausada mientras esta página está oculta","viewer.motion.yielding":"Pausar animación; cediendo a {owner}","viewer.motion.yielding.title":"Vista previa en vivo activada · cediendo a {owner}","viewer.owner.route":"Sonda de ruta","viewer.owner.lens":"Lente semántico","viewer.owner.relationship":"Vista previa de relación","viewer.owner.intent":"Traza de intención","viewer.owner.focus":"enfoque semántico","viewer.owner.legend":"vista previa de la leyenda","viewer.owner.reader":"interacción del lector","viewer.present.enter":"Entrar al modo presentación","viewer.present.enter.title":"Modo presentación (F)","viewer.present.exit":"Salir del modo presentación","viewer.present.exit.title":"Salir del modo presentación (F o Escape)","viewer.present.present":"Presentar","viewer.present.exit.label":"Salir","viewer.export.button":"Exportar","viewer.export.button.title":"Exportar diagrama (E)","viewer.export.diagram":"Exportar diagrama","viewer.export.menu":"Exportar","viewer.export.subtitle":"Salidas portables y limpias","viewer.export.share":"Compartir","viewer.export.shareCard":"Tarjeta para compartir","viewer.export.routeShareCard":"Tarjeta de ruta para compartir","viewer.export.reachShareCard":"Tarjeta de alcance para compartir","viewer.export.copyDiagram":"Copiar diagrama","viewer.export.clipboardPng":"PNG al portapapeles","viewer.export.raster":"Imágenes rasterizadas","viewer.export.image":"Imagen","viewer.export.lossless":"Imagen sin pérdida","viewer.export.compact":"Imagen compacta","viewer.export.modern":"Imagen moderna","viewer.export.vectorMotion":"Vector y movimiento","viewer.export.vectorMotion.heading":"Vector y movimiento","viewer.export.editable":"Vector editable","viewer.export.svg.auto":"SVG · Auto","viewer.export.svg.auto.hint":"Coincide con el tema del host","viewer.export.svg.light":"SVG · Claro","viewer.export.svg.light.hint":"Siempre claro","viewer.export.svg.dark":"SVG · Oscuro","viewer.export.svg.dark.hint":"Siempre oscuro","viewer.export.motion6s":"Movimiento de 6 s","viewer.export.unsupported":"No compatible con este navegador","viewer.export.clipboardUnsupported":"Este navegador no admite escribir imágenes en el portapapeles","viewer.export.clipboardUnsupported.short":"Escritura de imágenes en el portapapeles no admitida en este navegador.","viewer.export.motionUnavailable":"Captura de movimiento no disponible en este navegador","viewer.export.webmUnavailable":"WebM no disponible en este navegador","viewer.export.failed":"Falló la exportación: {message}","viewer.export.unknownVariant":"Variante de tarjeta para compartir desconocida: {variant}","viewer.export.routeRequired":"Traza una ruta antes de exportar una tarjeta de ruta para compartir","viewer.export.reachRequired":"Traza el alcance definido antes de exportar una tarjeta de alcance para compartir","viewer.export.unknown":"desconocido","viewer.export.routeFailed":"Falló la exportación de la tarjeta de ruta para compartir: {message}","viewer.export.reachFailed":"Falló la exportación de la tarjeta de alcance para compartir: {message}","viewer.export.copyFailed":"Error al copiar: {message}","viewer.export.copiedPng":"PNG copiado al portapapeles","viewer.export.downloadedRoute":"Tarjeta de ruta para compartir descargada","viewer.export.downloadedReach":"Tarjeta de alcance para compartir descargada","viewer.export.downloadedWebm":"WebM descargado","viewer.export.recording":"Grabando 6 segundos de movimiento…","viewer.export.card.routeSummary.one":"Ruta: {source} → {target} · {count} paso","viewer.export.card.routeSummary.other":"Ruta: {source} → {target} · {count} pasos","viewer.export.card.reachSummary":"Alcance definido {direction} desde {origin} · {nodes} · {links} · máx {hops}","viewer.export.card.node.one":"{count} nodo","viewer.export.card.node.other":"{count} nodos","viewer.export.card.link.one":"{count} enlace","viewer.export.card.link.other":"{count} enlaces","viewer.export.card.hop.one":"{count} salto","viewer.export.card.hop.other":"{count} saltos","viewer.export.card.routeBadge":"ARCHIFY · RUTA · {hops}","viewer.export.card.reachBadge":"ARCHIFY · ALCANCE {direction}","viewer.export.direction.upstream":"Ascendente","viewer.export.direction.downstream":"Descendente","viewer.export.error.canvasUnavailable":"Lienzo no disponible para {label}","viewer.export.error.contextUnavailable":"Contexto de lienzo 2D no disponible para {label}","viewer.export.error.toBlobUnavailable":"canvas.toBlob no disponible para {label}","viewer.export.error.toBlobNull":"canvas.toBlob no devolvió datos para {label}","viewer.export.error.variantsCombined":"Las variantes de tarjeta para compartir no se pueden combinar","viewer.export.error.viewerState":"La exportación de la tarjeta para compartir no pudo quitar el estado temporal del visor","viewer.export.error.routeState":"La exportación de la tarjeta de ruta no pudo preservar la ruta resuelta de forma segura","viewer.export.error.reachState":"La exportación de la tarjeta de alcance no pudo preservar el alcance definido de forma segura","viewer.export.error.webmRequirements":"La exportación de movimiento WebM requiere una animación de traza y compatibilidad del navegador con MediaRecorder","viewer.export.error.mediaRecorder":"MediaRecorder falló","viewer.export.error.emptyWebm":"MediaRecorder produjo un WebM vacío","viewer.export.error.webmBackground":"No se pudo cargar el fondo SVG para la exportación WebM","viewer.guide.title":"Explorar este sistema","viewer.focus.selectedNodes":"{count} nodos seleccionados","viewer.guide.eyebrow":"Guía del diagrama","viewer.guide.close":"Cerrar la guía del diagrama","viewer.guide.inspecting":"Inspeccionando la semántica compilada","viewer.guide.actions":"Acciones de exploración del diagrama","viewer.guide.find":"Buscar cualquier nodo","viewer.guide.find.hint":"Busca por etiquetas, responsabilidades, tipos e IDs estables.","viewer.guide.route":"Trazar una ruta","viewer.guide.route.aria":"Trazar una ruta dirigida","viewer.guide.route.hint":"Pregunta cómo se conectan dos nodos semánticos en el sentido definido.","viewer.guide.map":"Ver todo el sistema","viewer.guide.map.hint":"Abre el Radar semántico con un viewport en vivo y nodos estables.","viewer.guide.lens":"Comparar tipos semánticos","viewer.guide.lens.hint":"Cuenta roles, revela su tráfico y compara enlaces directos definidos.","viewer.guide.present":"Entrar al modo presentación","viewer.guide.present.hint":"Dale al diagrama en vivo todo el viewport sin cambiar la exportación.","viewer.guide.shortcuts":"Atajos de teclado adicionales","viewer.guide.shortcut.export":"Exportar","viewer.guide.shortcut.theme":"Tema","viewer.guide.shortcut.style":"Estilo","viewer.guide.shortcut.reset":"Restablecer","viewer.guide.shortcut.zoomIn":"Acercar","viewer.guide.shortcut.zoomOut":"Alejar","viewer.guide.shortcut.close":"Cerrar","viewer.guide.credit":"¿Te resulta útil Archify? Una estrella en GitHub ayuda","viewer.guide.star":"Star","viewer.feedback.label":"Comentarios y apoyo","viewer.feedback.tagline":"Convierte cualquier idea que quieras entender, planificar o compartir en una visualización interactiva.","viewer.feedback.trigger":"Comentarios","viewer.feedback.issue":"Abrir un issue","viewer.feedback.issueHint":"Reportar un error o sugerencia","viewer.feedback.email":"Enviar correo","viewer.feedback.copyEmail":"Copiar correo","viewer.feedback.starPrompt":"Si Archify te ayudó","viewer.feedback.star":"Dar Star","viewer.feedback.starLabel":"Dar estrella a Archify en GitHub","viewer.feedback.starTitle":"Apoya a Archify en GitHub","viewer.feedback.starBody":"Cada estrella nos ayuda a seguir mejorándolo en abierto.","viewer.guide.facts":"{nodes} · {relationships}","viewer.guide.fact.node.one":"{count} nodo semántico","viewer.guide.fact.node.other":"{count} nodos semánticos","viewer.guide.fact.relationship.one":"{count} relación","viewer.guide.fact.relationship.other":"{count} relaciones","viewer.guide.open":"Abrir la guía del diagrama","viewer.finder.title":"Buscar un nodo","viewer.finder.close":"Cerrar el buscador de nodos","viewer.finder.placeholder":"Buscar etiquetas o IDs","viewer.finder.search":"Buscar nodos del diagrama","viewer.finder.results":"Nodos del diagrama","viewer.finder.empty":"No hay nodos coincidentes","viewer.finder.result.focus":"Enfocar {label}","viewer.finder.result.routeStart":"Elegir {label} como inicio de la ruta","viewer.finder.result.routeTarget":"Elegir {label} como destino de la ruta, {links}","viewer.finder.status.empty":"No hay nodos coincidentes","viewer.finder.status.count.one":"{count} nodo coincidente","viewer.finder.status.count.other":"{count} nodos coincidentes","viewer.finder.noun.nodes":"nodos","viewer.finder.link.one":"{count} enlace","viewer.finder.link.other":"{count} enlaces","viewer.finder.result.focus.one":"Enfocar {label}, {count} conexión relacionada","viewer.finder.result.focus.other":"Enfocar {label}, {count} conexiones relacionadas","viewer.finder.status.filtered":"{visible} de {available} {noun}","viewer.finder.status.all":"{available} {noun}","viewer.passport.eyebrow":"Pasaporte semántico","viewer.passport.metadata":"Metadatos del nodo","viewer.passport.evidence":"Evidencia de fuente verificada","viewer.passport.verified":"Fuente verificada","viewer.passport.verificationScope":"Verificado contra el Git local en la revisión fijada. No se ha comprobado el acceso remoto.","viewer.passport.payload":"Carga","viewer.passport.payload.role.request":"Solicitud","viewer.passport.payload.role.response":"Respuesta","viewer.passport.payload.role.flow":"Flujo","viewer.passport.payload.diff":"{added} añadidos · {removed} eliminados · {modified} cambiados · {unchanged} sin cambios","viewer.passport.payload.unchanged":"{count} campos sin cambios","viewer.passport.payload.sample":"Carga de ejemplo (solo lectura)","viewer.passport.payload.after":"Carga tras este cambio (solo lectura)","viewer.passport.payload.before":"Carga antes de este cambio (solo lectura)","viewer.passport.payload.field.added":"Añadido {path}: {after}","viewer.passport.payload.field.removed":"Eliminado {path}: {before}","viewer.passport.payload.field.modified":"Cambiado {path}: {before} → {after}","viewer.passport.payload.field.unchanged":"{path}: {after}","viewer.passport.reach":"Alcance definido","viewer.passport.reach.trace":"Trazar la alcanzabilidad definida","viewer.passport.upstream":"Ascendente","viewer.passport.downstream":"Descendente","viewer.passport.upstream.trace":"Trazar la alcanzabilidad definida ascendente","viewer.passport.downstream.trace":"Trazar la alcanzabilidad definida descendente","viewer.passport.close":"Cerrar el pasaporte semántico","viewer.passport.move":"Mover el pasaporte semántico. Arrastra, usa las flechas o pulsa Inicio para restablecer.","viewer.passport.copy":"Copiar enlace","viewer.passport.copy.focus":"Copiar enlace al nodo enfocado","viewer.passport.relations":"Relaciones","viewer.passport.relations.show":"Mostrar relaciones conectadas","viewer.passport.relations.hide":"Ocultar relaciones conectadas","viewer.passport.relations.list":"Relaciones conectadas","viewer.passport.copyRelation":"Copiar relación","viewer.passport.copyNode":"Copiar nodo","viewer.passport.copyPinned":"Copiar enlace a la relación fijada","viewer.passport.copySource":"Copiar enlace al nodo de origen","viewer.passport.copy.focused.success":"Enlace del nodo enfocado copiado","viewer.passport.copy.pinned.success":"Enlace de la relación fijada copiado","viewer.passport.copy.focused.failed":"No se pudo copiar el enlace del nodo enfocado","viewer.passport.copy.pinned.failed":"No se pudo copiar el enlace de la relación fijada","viewer.passport.relationship.none":"No hay relaciones conectadas","viewer.passport.relationship.count.one":"{count} relación","viewer.passport.relationship.count.other":"{count} relaciones","viewer.passport.relationship.show.one":"Mostrar {count} relación conectada","viewer.passport.relationship.show.other":"Mostrar {count} relaciones conectadas","viewer.passport.relationship.summary":"{out} salientes · {in} entrantes{loops}","viewer.passport.relationship.loops":" · {count} bucle","viewer.passport.relationship.explorer":"Explorador de relaciones directas","viewer.passport.relationship.help":"Usa las flechas para explorar las relaciones. Pulsa Enter o Espacio para fijar detalles; Escape las borra.","viewer.passport.relationship.loopsBack":"vuelve sobre sí mismo","viewer.passport.relationship.connectsTo":"conecta a","viewer.passport.relationship.connectsFrom":"conecta desde","viewer.passport.relationship.pinned":"Relación fijada · {from} → {to} · {label}","viewer.passport.relationship.inspect":"Inspeccionar relación {index} de {total}: {from} a {to}, {label}. Pulsa Enter para ver detalles.","viewer.passport.relationship.group.out":"Salientes","viewer.passport.relationship.group.in":"Entrantes","viewer.passport.relationship.group.loop":"Bucles propios","viewer.passport.relationship.row":"{group}: {relationship}, {neighbor}","viewer.passport.relationship.direction.out":"SAL →","viewer.passport.relationship.direction.in":"← ENT","viewer.passport.relationship.direction.loop":"BUCLE","viewer.passport.sourceCount.one":"{count} referencia de fuente verificada","viewer.passport.sourceCount.other":"{count} referencias de fuente verificadas","viewer.passport.repository.open":"Abrir la revisión verificada del repositorio {revision}","viewer.passport.source.open":"Abrir la fuente verificada {path} en la revisión {revision}","viewer.passport.source.openLink":"Abrir ↗","viewer.passport.reach.upstream.one":"Trazar {count} nodo definido ascendente","viewer.passport.reach.upstream.other":"Trazar {count} nodos definidos ascendentes","viewer.passport.reach.downstream.one":"Trazar {count} nodo definido descendente","viewer.passport.reach.downstream.other":"Trazar {count} nodos definidos descendentes","viewer.passport.reach.noUpstream":"No hay nodos definidos ascendentes","viewer.passport.reach.noDownstream":"No hay nodos definidos descendentes","viewer.passport.reach.status":"{direction} · {nodes} nodos · {links} enlaces · máx {hops} saltos","viewer.route.eyebrow":"Ruta","viewer.route.start":"Haz clic donde empieza la ruta","viewer.route.start.find":"Buscar inicio","viewer.route.start.find.aria":"Buscar un inicio de ruta","viewer.route.copy":"Copiar enlace","viewer.route.copy.aria":"Copiar enlace a la ruta trazada","viewer.route.clear":"Borrar","viewer.route.clear.aria":"Borrar la sonda de ruta","viewer.route.traced":"Ruta","viewer.route.pickTwo":"Haz clic en dos nodos del diagrama","viewer.route.pickOne":"Haz clic en un nodo del diagrama","viewer.route.controls":"Controles del recorrido de la ruta","viewer.route.previous":"Posición anterior de la ruta","viewer.route.play":"Reproducir el recorrido de la ruta","viewer.route.pause":"Pausar el recorrido de la ruta","viewer.route.replay":"Repetir el recorrido de la ruta","viewer.route.next":"Posición siguiente de la ruta","viewer.route.journey":"Recorrido","viewer.route.pause.label":"Pausar","viewer.route.replay.label":"Repetir","viewer.route.overview":"Vista general","viewer.route.overview.aria":"Mostrar la vista general completa de la ruta","viewer.route.instructions":"Haz clic en un inicio y luego en un final. La ruta sigue las flechas.","viewer.route.destination":"¿Dónde termina la ruta desde {label}?","viewer.route.destination.find":"Buscar destino","viewer.route.destination.find.aria":"Buscar un destino de ruta alcanzable","viewer.route.differentDestination":"Elige un destino diferente","viewer.route.distinct":"Elige dos nodos distintos.","viewer.route.unreachable":"No se llega a {label} desde aquí","viewer.route.unreachable.detail":"No se llega a {target} desde {source} siguiendo las flechas. Elige un nodo resaltado.","viewer.route.start.instructions":"Luego elige el final. Solo se iluminan los nodos alcanzables.","viewer.route.copy.success":"Enlace de la ruta trazada copiado","viewer.route.copy.failed":"No se pudo copiar el enlace de la ruta trazada","viewer.route.position":"Posición de la ruta {index} de {total}: {label}","viewer.route.step":"Paso {index} de {total} · {phase} · {label}","viewer.route.motionRequired":"El recorrido automático requiere la animación Activa","viewer.route.trigger.clear":"Borrar la ruta trazada","viewer.route.overview.status":"{nodes} · {hops} · ruta más corta","viewer.route.overview.node.one":"{count} nodo","viewer.route.overview.node.other":"{count} nodos","viewer.route.overview.hop.one":"{count} paso","viewer.route.overview.hop.other":"{count} pasos","viewer.route.phase.playing":"Reproduciendo","viewer.route.phase.complete":"Completo","viewer.route.phase.inspecting":"Inspeccionando","viewer.route.destination.count.one":"{count} nodo alcanzable está resaltado. Haz clic en él.","viewer.route.destination.count.other":"{count} nodos alcanzables están resaltados. Haz clic en uno.","viewer.route.noOutgoing":"Ninguna flecha sale de este nodo. Bórralo y elige otro inicio.","viewer.route.result.title":"{source} a {target}","viewer.route.finder.source.title":"Elegir el inicio de la ruta","viewer.route.finder.source.placeholder":"Buscar orígenes de ruta","viewer.route.finder.source.empty":"No hay orígenes de ruta coincidentes","viewer.route.finder.source.results":"Nodos que pueden iniciar una ruta","viewer.route.finder.source.noun":"orígenes de ruta","viewer.route.finder.source.badge":"inicio","viewer.route.finder.target.title":"Destino desde {label}","viewer.route.finder.target.placeholder":"Buscar destinos alcanzables","viewer.route.finder.target.empty":"No hay destinos alcanzables coincidentes","viewer.route.finder.target.results":"Destinos de ruta alcanzables","viewer.route.finder.target.noun":"destinos alcanzables","viewer.route.hop.one":"{count} salto","viewer.route.hop.other":"{count} saltos","viewer.lens.eyebrow":"Lente semántico","viewer.lens.title":"Comparar roles del sistema","viewer.lens.close":"Cerrar el lente semántico","viewer.lens.instruction":"Elige hasta dos tipos semánticos. Uno revela su tráfico real; dos comparan solo las relaciones directas definidas.","viewer.lens.kinds":"Tipos semánticos","viewer.lens.choose":"Elige un tipo para inspeccionar sus nodos y las relaciones que lo tocan.","viewer.lens.copy":"Copiar enlace al lente semántico","viewer.lens.clear":"Borrar el lente semántico","viewer.lens.open":"Abrir el lente semántico","viewer.lens.openActive":"Abrir el lente semántico activo","viewer.lens.legend":"Leyenda semántica","viewer.lens.legend.inspect.one":"Inspeccionar {label}, {count} nodo","viewer.lens.legend.inspect.other":"Inspeccionar {label}, {count} nodos","viewer.lens.kind.count.one":"{label}, {count} nodo","viewer.lens.kind.count.other":"{label}, {count} nodos","viewer.lens.compare.one":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} relación directa","viewer.lens.compare.other":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} relaciones directas","viewer.lens.single":"{nodes} · {relationships} · los pares conectados permanecen visibles","viewer.lens.node.one":"{count} nodo {label}","viewer.lens.node.other":"{count} nodos {label}","viewer.lens.relationship.one":"{count} relación en contacto","viewer.lens.relationship.other":"{count} relaciones en contacto","viewer.radar.title":"Radar semántico","viewer.radar.building":"Construyendo la vista general","viewer.radar.openFull":"Abrir el radar semántico completo","viewer.radar.open":"Abrir el radar","viewer.radar.close":"Cerrar el radar semántico","viewer.radar.surface":"Vista general del diagrama. Haz clic en un nodo para enfocarlo, o usa las flechas para desplazarte.","viewer.radar.click":"Clic en el nodo","viewer.radar.drag":"Arrastra para desplazar","viewer.radar.space":"El radar semántico necesita más espacio de MAPA.","viewer.radar.nodes":"Nodos del radar del diagrama semántico","viewer.radar.focus":"Enfocar {label} desde el Radar semántico","viewer.radar.status":"{count} nodos · {viewport}","viewer.radar.fullMap":"{count} nodos · mapa completo","viewer.radar.compacted":"Radar compactado para no tapar el Pasaporte semántico ni los controles de MAPA.","viewer.radar.cancelWaiting":"Cancelar la espera del radar semántico por más espacio de MAPA","viewer.radar.needsSpace":"El radar semántico necesita más espacio de MAPA visible","viewer.radar.viewport.full":"mapa completo","viewer.radar.viewport.width":"{percent}% de ancho","viewer.radar.viewport.scale":"{percent}% del viewport","viewer.nav.controls":"Controles de vista del diagrama","viewer.nav.route":"Trazar una ruta dirigida","viewer.nav.route.title":"Trazar ruta (R)","viewer.nav.route.short":"RUTA","viewer.nav.radar":"Abrir el radar semántico","viewer.nav.radar.title":"Radar semántico (M)","viewer.nav.radar.short":"MAPA","viewer.nav.lens":"Abrir el lente semántico","viewer.nav.lens.title":"Lente semántico (L)","viewer.nav.lens.short":"LENTE","viewer.nav.find":"Buscar un nodo","viewer.nav.find.title":"Buscar un nodo (/)","viewer.outline.title":"Índice de nodos","viewer.rail.show":"Notas e índice","viewer.rail.controls":"Panel lateral","viewer.rail.collapse":"Contraer panel lateral","viewer.rail.bottom":"Mover el panel debajo","viewer.rail.right":"Mover el panel al lado","viewer.nav.guide":"Abrir la guía del diagrama","viewer.nav.guide.title":"Guía del diagrama (?)","viewer.nav.zoomOut":"Alejar","viewer.nav.zoomOut.title":"Alejar (-)","viewer.nav.reset":"Restablecer la vista del diagrama","viewer.nav.reset.title":"Restablecer vista (0)","viewer.nav.read":"LEER","viewer.nav.zoomIn":"Acercar","viewer.nav.zoomIn.title":"Acercar (+)","viewer.nav.camera":"{hint}. Restablecer la vista del diagrama","viewer.nav.camera.title":"{semantic}{hint} · restablecer vista (0)","viewer.nav.camera.semantic":"Cámara semántica activa · ","viewer.nav.level.map":"MAPA","viewer.nav.level.read":"LEER","viewer.nav.level.full":"COMPLETO","viewer.nav.level.auto":"AUTO","viewer.nav.detail.map":"Acerca para revelar las etiquetas de relación y el contexto de los nodos","viewer.nav.detail.read":"Acerca de nuevo para revelar etiquetas y anotaciones","viewer.nav.detail.full":"Detalle completo del diagrama","viewer.intent.summary":"{label}. {out} salientes, {in} entrantes{loops}. {total} conexiones. Pulsa Enter para ver detalles.","viewer.intent.loops":", {count} bucle propio","viewer.common.copied":"Copiado","viewer.common.copyFailed":"Error al copiar","viewer.common.copyLink":"Copiar enlace","viewer.common.clear":"Borrar","viewer.common.close":"Cerrar","viewer.passport.explain":"Explicar","viewer.passport.explain.show":"Mostrar la explicación de este nodo","viewer.passport.explanation":"Explicación","viewer.passport.explanation.back":"Explicación de {label}. Activar para volver al pasaporte","viewer.passport.explanation.backLink":"Volver al pasaporte","viewer.passport.drilldowns":"Diagramas secundarios","viewer.passport.drilldowns.list":"Abrir un diagrama secundario","viewer.passport.drilldowns.hint":"Ctrl+clic o doble clic abre la primera entrada","viewer.passport.drilldowns.open":"Abrir {label}","viewer.passport.back":"Volver al diagrama principal","viewer.passport.back.aria":"Volver al diagrama principal","viewer.nav.back":"Volver","viewer.nav.back.title":"Volver al diagrama principal"}}</script>
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / LÁMINA 04">
-      <svg viewBox="0 0 1737 998" role="img" lang="es" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
+      <svg viewBox="0 0 1330 840" role="img" lang="es" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
         <title id="archify-diagram-title">NEMOTEL · Arquitectura de la consola NOC</title>
         <desc id="archify-diagram-description">Un diagrama de arquitectura generado por Archify.</desc>
         <!-- Definitions -->
@@ -6318,138 +6318,170 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <rect width="100%" height="100%" fill="url(#grid)" />
 
         <!-- Boundaries (behind everything) -->
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="0" data-composition-frame-label="Backend: un único proceso en el equipo del laboratorio" x="48" y="176" width="1136.5" height="542" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="0" data-composition-frame-label="Backend: un único proceso en el equipo del laboratorio" x="10" y="202" width="1280" height="414" rx="12" class="c-region" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="1" data-composition-frame-label="Laboratorio 5G (este equipo)" x="1012.25" y="816" width="684" height="110" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="1" data-composition-frame-label="Laboratorio 5G (este equipo)" x="10" y="658" width="1280" height="110" rx="12" class="c-region" stroke-width="1"/>
 
         <!-- Connection paths (before components for correct z-order) -->
         <g data-graph-role="automatic-crossover" style="--step:0">
-          <path data-graph-role="automatic-crossover-underlay" d="M 557 108 L 557 206" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="web" data-edge-to="app" data-edge-label="fetch /api/* cada 1 s" data-edge-key="0" data-edge-id="web-app" data-composition-points="557,108;557,206" data-composition-crossover="halo" data-composition-independent="true" d="M 557 108 L 557 206" class="a-emphasis" data-animate="edge" style="--step:0" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 650 140 L 650 232" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="web" data-edge-to="app" data-edge-label="fetch /api/* cada 1 s" data-edge-key="0" data-edge-id="web-app" data-composition-points="650,140;650,232" data-composition-crossover="halo" data-composition-independent="true" d="M 650 140 L 650 232" class="a-emphasis" data-animate="edge" style="--step:0" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
-          <path data-graph-role="automatic-crossover-underlay" d="M 359 242 L 187 242 Q 179 242 179 250 L 179 486" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="app" data-edge-to="salud" data-edge-label="monta /api/salud" data-edge-key="1" data-edge-id="app-salud" data-composition-points="359,242;179,242;179,486" data-composition-crossover="halo" data-composition-independent="true" d="M 359 242 L 187 242 Q 179 242 179 250 L 179 486" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 552 262 L 153 262 Q 145 262 145 270 L 145 384" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="app" data-edge-to="salud" data-edge-label="monta /api/salud" data-edge-key="1" data-edge-id="app-salud" data-composition-points="552,262;145,262;145,384" data-composition-crossover="halo" data-composition-independent="true" d="M 552 262 L 153 262 Q 145 262 145 270 L 145 384" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
-          <path data-graph-role="automatic-crossover-underlay" d="M 573 242 L 725 242 Q 733 242 733 250 L 733 486" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="app" data-edge-to="seg" data-edge-label="monta /api/seguridad_ue" data-edge-key="2" data-edge-id="app-seg" data-composition-points="573,242;733,242;733,486" data-composition-crossover="halo" data-composition-independent="true" d="M 573 242 L 725 242 Q 733 242 733 250 L 733 486" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 552 276 L 484 276 Q 476 276 476 284 L 476 384" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="app" data-edge-to="seg" data-edge-label="monta /api/seguridad_ue" data-edge-key="2" data-edge-id="app-seg" data-composition-points="552,276;476,276;476,384" data-composition-crossover="halo" data-composition-independent="true" d="M 552 276 L 484 276 Q 476 276 476 284 L 476 384" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
-          <path data-graph-role="automatic-crossover-underlay" d="M 466 278 L 466 346" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="app" data-edge-to="asistente" data-edge-label="monta /api/asistente" data-edge-key="3" data-edge-id="app-asistente" data-composition-points="466,278;466,346" data-composition-crossover="halo" data-composition-independent="true" d="M 466 278 L 466 346" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 643 292 L 643 384" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="app" data-edge-to="asistente" data-edge-label="monta /api/asistente" data-edge-key="3" data-edge-id="app-asistente" data-composition-points="643,292;643,384" data-composition-crossover="halo" data-composition-independent="true" d="M 643 292 L 643 384" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
-          <path data-graph-role="automatic-crossover-underlay" d="M 200 558 L 200 864 Q 200 872 208 872 L 555.25 872" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="salud" data-edge-to="prom" data-edge-label="PromQL" data-edge-key="4" data-edge-id="salud-prom" data-composition-points="200,558;200,872;555.25,872" data-composition-crossover="halo" data-composition-independent="true" d="M 200 558 L 200 864 Q 200 872 208 872 L 555.25 872" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 131 384 L 131 140" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="salud" data-edge-to="prom" data-edge-label="PromQL" data-edge-key="4" data-edge-id="salud-prom" data-composition-points="131,384;131,140" data-composition-crossover="halo" data-composition-independent="true" d="M 131 384 L 131 140" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
-          <path data-graph-role="automatic-crossover-underlay" d="M 278 558 L 278 822 Q 278 830 286 830 L 1269.25 830 Q 1277.25 830 1277.25 838 L 1277.25 846" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="salud" data-edge-to="gnb" data-edge-label="WebSocket" data-edge-key="5" data-edge-id="salud-gnb" data-composition-points="278,558;278,830;1277.25,830;1277.25,846" data-composition-crossover="halo" data-composition-independent="true" d="M 278 558 L 278 822 Q 278 830 286 830 L 1269.25 830 Q 1277.25 830 1277.25 838 L 1277.25 846" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 40 414 L 24 414 Q 16 414 16 422 L 16 764 Q 16 772 24 772 L 386 772 Q 394 772 394 764 L 394 748" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="salud" data-edge-to="gnb" data-edge-label="WebSocket" data-edge-key="5" data-edge-id="salud-gnb" data-composition-points="40,414;16,414;16,772;394,772;394,748" data-composition-crossover="halo" data-composition-independent="true" d="M 40 414 L 24 414 Q 16 414 16 422 L 16 764 Q 16 772 24 772 L 386 772 Q 394 772 394 764 L 394 748" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
-          <path data-graph-role="automatic-crossover-underlay" d="M 186 558 L 186 930 Q 186 938 194 938 L 1107.75 938 Q 1115.75 938 1115.75 930 L 1115.75 906" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="salud" data-edge-to="open5gs" data-edge-label="docker exec" data-edge-key="6" data-edge-id="salud-core" data-composition-points="186,558;186,938;1115.75,938;1115.75,906" data-composition-crossover="halo" data-composition-independent="true" d="M 186 558 L 186 930 Q 186 938 194 938 L 1107.75 938 Q 1115.75 938 1115.75 930 L 1115.75 906" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 145 444 L 145 517 Q 145 525 153 525 L 487 525 Q 495 525 495 533 L 495 638 Q 495 646 503 646 L 635 646 Q 643 646 643 654 L 643 688" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="salud" data-edge-to="open5gs" data-edge-label="docker exec" data-edge-key="6" data-edge-id="salud-core" data-composition-points="145,444;145,525;495,525;495,646;643,646;643,688" data-composition-crossover="halo" data-composition-independent="true" d="M 145 444 L 145 517 Q 145 525 153 525 L 487 525 Q 495 525 495 533 L 495 638 Q 495 646 503 646 L 635 646 Q 643 646 643 654 L 643 688" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:7">
-          <path data-graph-role="automatic-crossover-underlay" d="M 848 522 L 1330.25 522 Q 1338.25 522 1338.25 530 L 1338.25 846" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="seg" data-edge-to="gnb" data-edge-label="WebSocket" data-edge-key="7" data-edge-id="seg-gnb" data-composition-points="848,522;1338.25,522;1338.25,846" data-composition-crossover="halo" data-composition-independent="true" d="M 848 522 L 1330.25 522 Q 1338.25 522 1338.25 530 L 1338.25 846" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 321 444 L 321 460 Q 321 468 313 468 L 301 468 Q 293 468 293 476 L 293 638 Q 293 646 301 646 L 353 646 Q 361 646 361 654 L 361 688" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="seg" data-edge-to="gnb" data-edge-label="WebSocket" data-edge-key="7" data-edge-id="seg-gnb" data-composition-points="321,444;321,468;293,468;293,646;361,646;361,688" data-composition-crossover="halo" data-composition-independent="true" d="M 321 444 L 321 460 Q 321 468 313 468 L 301 468 Q 293 468 293 476 L 293 638 Q 293 646 301 646 L 353 646 Q 361 646 361 654 L 361 688" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:8">
-          <path data-graph-role="automatic-crossover-underlay" d="M 848 502 L 1568.75 502 Q 1576.75 502 1576.75 510 L 1576.75 846" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="seg" data-edge-to="ue" data-edge-label="lee ue.log" data-edge-key="8" data-edge-id="seg-ue" data-composition-points="848,502;1576.75,502;1576.75,846" data-composition-crossover="halo" data-composition-independent="true" d="M 848 502 L 1568.75 502 Q 1576.75 502 1576.75 510 L 1576.75 846" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 296 428 L 280 428 Q 272 428 272 436 L 272 662 Q 272 670 264 670 L 153 670 Q 145 670 145 678 L 145 688" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="seg" data-edge-to="ue" data-edge-label="lee ue.log" data-edge-key="8" data-edge-id="seg-ue" data-composition-points="296,428;272,428;272,670;145,670;145,688" data-composition-crossover="halo" data-composition-independent="true" d="M 296 428 L 280 428 Q 272 428 272 436 L 272 662 Q 272 670 264 670 L 153 670 Q 145 670 145 678 L 145 688" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:9">
-          <path data-graph-role="automatic-crossover-underlay" d="M 848 542 L 908.5 542 Q 916.5 542 916.5 550 L 916.5 632" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="seg" data-edge-to="historial" data-edge-label="SQLite" data-edge-key="9" data-edge-id="seg-historial" data-composition-points="848,542;916.5,542;916.5,632" data-composition-crossover="halo" data-composition-independent="true" d="M 848 542 L 908.5 542 Q 916.5 542 916.5 550 L 916.5 632" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 408 444 L 408 536" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="seg" data-edge-to="historial" data-edge-label="SQLite" data-edge-key="9" data-edge-id="seg-historial" data-composition-points="408,444;408,536" data-composition-crossover="halo" data-composition-independent="true" d="M 408 444 L 408 536" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:10">
-          <path data-graph-role="automatic-crossover-underlay" d="M 729.5 558 L 729.5 626" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="seg" data-edge-to="lab" data-edge-label="acción del operador" data-edge-key="10" data-edge-id="seg-lab" data-composition-points="729.5,558;729.5,626" data-composition-crossover="halo" data-composition-independent="true" d="M 729.5 558 L 729.5 626" class="a-security" data-animate="edge" style="--step:10" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 296 414 L 274 414 Q 266 414 266 422 L 266 551 Q 266 559 258 559 L 236 559" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="seg" data-edge-to="lab" data-edge-label="acción del operador" data-edge-key="10" data-edge-id="seg-lab" data-composition-points="296,414;266,414;266,559;236,559" data-composition-crossover="halo" data-composition-independent="true" d="M 296 414 L 274 414 Q 266 414 266 422 L 266 551 Q 266 559 258 559 L 236 559" class="a-security" data-animate="edge" style="--step:10" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:11">
-          <path data-graph-role="automatic-crossover-underlay" d="M 632 522 L 603.25 522 Q 595.25 522 595.25 530 L 595.25 654 Q 595.25 662 587.25 662 L 558.5 662" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="seg" data-edge-to="nucleo" data-edge-label="proteger()" data-edge-key="11" data-edge-id="seg-proteger" data-composition-points="632,522;595.25,522;595.25,662;558.5,662" data-composition-crossover="halo" data-composition-independent="true" d="M 632 522 L 603.25 522 Q 595.25 522 595.25 530 L 595.25 654 Q 595.25 662 587.25 662 L 558.5 662" class="a-security" data-animate="edge" style="--step:11" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 296 400 L 280 400 Q 272 400 272 392 L 272 389 Q 272 381 280 381 L 957 381 Q 965 381 965 373 L 965 284 Q 965 276 973 276 L 1064 276" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="seg" data-edge-to="nucleo" data-edge-label="proteger()" data-edge-key="11" data-edge-id="seg-proteger" data-composition-points="296,400;272,400;272,381;965,381;965,276;1064,276" data-composition-crossover="halo" data-composition-independent="true" d="M 296 400 L 280 400 Q 272 400 272 392 L 272 389 Q 272 381 280 381 L 957 381 Q 965 381 965 373 L 965 284 Q 965 276 973 276 L 1064 276" class="a-security" data-animate="edge" style="--step:11" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:12">
-          <path data-graph-role="automatic-crossover-underlay" d="M 743.5 698 L 743.5 764 Q 743.5 772 751.5 772 L 1316.25 772 Q 1324.25 772 1324.25 780 L 1324.25 846" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="lab" data-edge-to="gnb" data-edge-label="arranca y para" data-edge-key="12" data-edge-id="lab-gnb" data-composition-points="743.5,698;743.5,772;1324.25,772;1324.25,846" data-composition-crossover="halo" data-composition-independent="true" d="M 743.5 698 L 743.5 764 Q 743.5 772 751.5 772 L 1316.25 772 Q 1324.25 772 1324.25 780 L 1324.25 846" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 236 573 L 258 573 Q 266 573 266 581 L 266 710 Q 266 718 274 718 L 296 718" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="lab" data-edge-to="gnb" data-edge-label="arranca y para" data-edge-key="12" data-edge-id="lab-gnb" data-composition-points="236,573;266,573;266,718;296,718" data-composition-crossover="halo" data-composition-independent="true" d="M 236 573 L 258 573 Q 266 573 266 581 L 266 710 Q 266 718 274 718 L 296 718" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:13">
-          <path data-graph-role="automatic-crossover-underlay" d="M 820.5 698 L 820.5 702 Q 820.5 706 824.5 706 L 1495.25 706 Q 1503.25 706 1503.25 714 L 1503.25 846" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="lab" data-edge-to="ue" data-edge-label="arranca, limita (tc)" data-edge-key="13" data-edge-id="lab-ue" data-composition-points="820.5,698;820.5,706;1503.25,706;1503.25,846" data-composition-crossover="halo" data-composition-independent="true" d="M 820.5 698 L 820.5 702 Q 820.5 706 824.5 706 L 1495.25 706 Q 1503.25 706 1503.25 714 L 1503.25 846" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 131 596 L 131 688" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="lab" data-edge-to="ue" data-edge-label="arranca, limita (tc)" data-edge-key="13" data-edge-id="lab-ue" data-composition-points="131,596;131,688" data-composition-crossover="halo" data-composition-independent="true" d="M 131 596 L 131 688" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:14">
-          <path data-graph-role="automatic-crossover-underlay" d="M 378 382 L 362 382 Q 354 382 354 390 L 354 824 Q 354 832 362 832 L 879.25 832 Q 887.25 832 887.25 840 L 887.25 856" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="asistente" data-edge-to="ollama" data-edge-label="ChatOllama" data-edge-key="14" data-edge-id="asistente-ollama" data-composition-points="378,382;354,382;354,832;887.25,832;887.25,856" data-composition-crossover="halo" data-composition-independent="true" d="M 378 382 L 362 382 Q 354 382 354 390 L 354 824 Q 354 832 362 832 L 879.25 832 Q 887.25 832 887.25 840 L 887.25 856" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 657 384 L 657 358 Q 657 350 665 350 L 839.8000000000001 350 Q 847.8000000000001 350 847.8000000000001 342 L 847.8000000000001 151 Q 847.8000000000001 143 839.8000000000001 143 L 792 143 Q 784 143 784 135 L 784 118 Q 784 110 792 110 L 808 110" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="asistente" data-edge-to="ollama" data-edge-label="ChatOllama" data-edge-key="14" data-edge-id="asistente-ollama" data-composition-points="657,384;657,350;847.8000000000001,350;847.8000000000001,143;784,143;784,110;808,110" data-composition-crossover="halo" data-composition-independent="true" d="M 657 384 L 657 358 Q 657 350 665 350 L 839.8000000000001 350 Q 847.8000000000001 350 847.8000000000001 342 L 847.8000000000001 151 Q 847.8000000000001 143 839.8000000000001 143 L 792 143 Q 784 143 784 135 L 784 118 Q 784 110 792 110 L 808 110" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:15">
-          <path data-graph-role="automatic-crossover-underlay" d="M 378 362 L 286 362 Q 278 362 278 370 L 278 486" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="asistente" data-edge-to="salud" data-edge-label="GET en proceso" data-edge-key="15" data-edge-id="asistente-salud" data-composition-points="378,362;278,362;278,486" data-composition-crossover="halo" data-composition-independent="true" d="M 378 362 L 286 362 Q 278 362 278 370 L 278 486" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 568 384 L 568 368 Q 568 360 560 360 L 228 360 Q 220 360 220 368 L 220 384" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="asistente" data-edge-to="salud" data-edge-label="GET en proceso" data-edge-key="15" data-edge-id="asistente-salud" data-composition-points="568,384;568,360;220,360;220,384" data-composition-crossover="halo" data-composition-independent="true" d="M 568 384 L 568 368 Q 568 360 560 360 L 228 360 Q 220 360 220 368 L 220 384" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:16">
-          <path data-graph-role="automatic-crossover-underlay" d="M 554 382 L 640 382 Q 648 382 648 390 L 648 486" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="asistente" data-edge-to="seg" data-edge-label="GET; POST si aprueba" data-edge-key="16" data-edge-id="asistente-seg" data-composition-points="554,382;648,382;648,486" data-composition-crossover="halo" data-composition-independent="true" d="M 554 382 L 640 382 Q 648 382 648 390 L 648 486" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 636 444 L 636 460 Q 636 468 628 468 L 524 468 Q 516 468 516 460 L 516 429 Q 516 421 508 421 L 492 421" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="asistente" data-edge-to="seg" data-edge-label="GET; POST si aprueba" data-edge-key="16" data-edge-id="asistente-seg" data-composition-points="636,444;636,468;516,468;516,421;492,421" data-composition-crossover="halo" data-composition-independent="true" d="M 636 444 L 636 460 Q 636 468 628 468 L 524 468 Q 516 468 516 460 L 516 429 Q 516 421 508 421 L 492 421" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:17">
-          <path data-graph-role="automatic-crossover-underlay" d="M 452 418 L 452 492" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="asistente" data-edge-to="auditoria" data-edge-label="propuestas" data-edge-key="17" data-edge-id="asistente-auditoria" data-composition-points="452,418;452,492" data-composition-crossover="halo" data-composition-independent="true" d="M 452 418 L 452 492" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 650 444 L 650 536" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="asistente" data-edge-to="auditoria" data-edge-label="propuestas" data-edge-key="17" data-edge-id="asistente-auditoria" data-composition-points="650,444;650,536" data-composition-crossover="halo" data-composition-independent="true" d="M 650 444 L 650 536" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:18">
-          <path data-graph-role="automatic-crossover-underlay" d="M 554 402 L 566.5 402 Q 574.5 402 574.5 410 L 574.5 640 Q 574.5 648 566.5 648 L 558.5 648" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="asistente" data-edge-to="nucleo" data-edge-label="proteger() al aprobar" data-edge-key="18" data-edge-id="asistente-proteger" data-composition-points="554,402;574.5,402;574.5,648;558.5,648" data-composition-crossover="halo" data-composition-independent="true" d="M 554 402 L 566.5 402 Q 574.5 402 574.5 410 L 574.5 640 Q 574.5 648 566.5 648 L 558.5 648" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 664 444 L 664 460 Q 664 468 672 468 L 1032 468 Q 1040 468 1040 460 L 1040 256 Q 1040 248 1048 248 L 1064 248" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="asistente" data-edge-to="nucleo" data-edge-label="proteger() al aprobar" data-edge-key="18" data-edge-id="asistente-proteger" data-composition-points="664,444;664,468;1040,468;1040,248;1064,248" data-composition-crossover="halo" data-composition-independent="true" d="M 664 444 L 664 460 Q 664 468 672 468 L 1032 468 Q 1040 468 1040 460 L 1040 256 Q 1040 248 1048 248 L 1064 248" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:19">
+          <path data-graph-role="automatic-crossover-underlay" d="M 748 276 L 816 276 Q 824 276 824 284 L 824 384" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="app" data-edge-to="labmod" data-edge-label="monta /api/laboratorio" data-edge-key="19" data-edge-id="app-labmod" data-composition-points="748,276;824,276;824,384" data-composition-crossover="halo" data-composition-independent="true" d="M 748 276 L 816 276 Q 824 276 824 284 L 824 384" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:20">
+          <path data-graph-role="automatic-crossover-underlay" d="M 665.05 232 L 665.05 216 Q 665.05 208 673.05 208 L 1276 208 Q 1284 208 1284 216 L 1284 406 Q 1284 414 1276 414 L 1260 414" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="app" data-edge-to="logs" data-edge-label="monta /api/logs" data-edge-key="20" data-edge-id="app-logs" data-composition-points="665.05,232;665.05,208;1284,208;1284,414;1260,414" data-composition-crossover="halo" data-composition-independent="true" d="M 665.05 232 L 665.05 216 Q 665.05 208 673.05 208 L 1276 208 Q 1284 208 1284 216 L 1284 406 Q 1284 414 1276 414 L 1260 414" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:21">
+          <path data-graph-role="automatic-crossover-underlay" d="M 988 384 L 988 270 Q 988 262 996 262 L 1064 262" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="labmod" data-edge-to="nucleo" data-edge-label="proteger()" data-edge-key="21" data-edge-id="labmod-proteger" data-composition-points="988,384;988,262;1064,262" data-composition-crossover="halo" data-composition-independent="true" d="M 988 384 L 988 270 Q 988 262 996 262 L 1064 262" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:22">
+          <path data-graph-role="automatic-crossover-underlay" d="M 906 444 L 906 688" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="labmod" data-edge-to="labsh" data-edge-label="abre terminal" data-edge-key="22" data-edge-id="labmod-labsh" data-composition-points="906,444;906,688" data-composition-crossover="halo" data-composition-independent="true" d="M 906 444 L 906 688" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:23">
+          <path data-graph-role="automatic-crossover-underlay" d="M 808 725 L 792 725 Q 784 725 784 733 L 784 743 Q 784 751 776 751 L 524 751 Q 516 751 516 743 L 516 726 Q 516 718 508 718 L 492 718" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="labsh" data-edge-to="gnb" data-edge-label="tmux: arranca y para" data-edge-key="23" data-edge-id="labsh-gnb" data-composition-points="808,725;784,725;784,751;516,751;516,718;492,718" data-composition-crossover="halo" data-composition-independent="true" d="M 808 725 L 792 725 Q 784 725 784 733 L 784 743 Q 784 751 776 751 L 524 751 Q 516 751 516 743 L 516 726 Q 516 718 508 718 L 492 718" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:24">
+          <path data-graph-role="automatic-crossover-underlay" d="M 892 688 L 892 678 Q 892 670 884 670 L 780 670 Q 772 670 772 678 L 772 710 Q 772 718 764 718 L 748 718" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="labsh" data-edge-to="open5gs" data-edge-label="docker compose" data-edge-key="24" data-edge-id="labsh-core" data-composition-points="892,688;892,670;772,670;772,718;748,718" data-composition-crossover="halo" data-composition-independent="true" d="M 892 688 L 892 678 Q 892 670 884 670 L 780 670 Q 772 670 772 678 L 772 710 Q 772 718 764 718 L 748 718" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:25">
+          <path data-graph-role="automatic-crossover-underlay" d="M 1169 444 L 1169 688" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="logs" data-edge-to="ficheros" data-edge-label="lectura incremental" data-edge-key="25" data-edge-id="logs-ficheros" data-composition-points="1169,444;1169,688" data-composition-crossover="halo" data-composition-independent="true" d="M 1169 444 L 1169 688" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:26">
+          <path data-graph-role="automatic-crossover-underlay" d="M 1155 444 L 1155 546 Q 1155 554 1147 554 L 779 554 Q 771 554 771 562 L 771 638 Q 771 646 763 646 L 665 646 Q 657 646 657 654 L 657 688" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="logs" data-edge-to="open5gs" data-edge-label="docker logs --tail" data-edge-key="26" data-edge-id="logs-core" data-composition-points="1155,444;1155,554;771,554;771,646;657,646;657,688" data-composition-crossover="halo" data-composition-independent="true" d="M 1155 444 L 1155 546 Q 1155 554 1147 554 L 779 554 Q 771 554 771 562 L 771 638 Q 771 646 763 646 L 665 646 Q 657 646 657 654 L 657 688" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
 
         <!-- Components -->
         <g id="node-web" data-node-id="web" data-node-label="Interfaz web" tabindex="0" role="button" aria-label="Enfocar Interfaz web, Navegador del operador · JS nativo, Componente de arquitectura" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="Navegador del operador · JS nativo" data-node-context="Componente de arquitectura">
           <title>Interfaz web · Navegador del operador · JS nativo · Componente de arquitectura</title>
-          <rect x="504.75" y="48" width="223" height="60" rx="8" class="c-mask"/>
-          <rect x="504.75" y="48" width="223" height="60" rx="8" class="c-frontend" data-animate="node" style="--step:0" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(510.75 54) scale(0.6875)">
+          <rect x="552" y="80" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="552" y="80" width="196" height="60" rx="8" class="c-frontend" data-animate="node" style="--step:0" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(558 86) scale(0.6875)">
             <rect x="2" y="3" width="12" height="10" rx="2"/>
             <path d="M2 6.5h12"/>
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="616.25" y="76" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Interfaz web</text>
-        <text data-detail="context" x="616.25" y="92" class="t-muted" font-size="10.5" text-anchor="middle">Navegador del operador · JS nativo</text>
+          <text data-node-label="" data-detail-anchor="" x="650" y="108" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Interfaz web</text>
+        <text data-detail="context" x="650" y="124" class="t-muted" font-size="9.2" text-anchor="middle">Navegador del operador · JS nativo</text>
         </g>
 
         <g id="node-app" data-node-id="app" data-node-label="FastAPI" tabindex="0" role="button" aria-label="Enfocar FastAPI, main.py · monta módulos y sirve la web, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="backend" data-node-sublabel="main.py · monta módulos y sirve la web" data-node-tag="uvicorn" data-node-context="Backend: un único proceso en el equipo del laboratorio">
           <title>FastAPI · main.py · monta módulos y sirve la web · Backend: un único proceso en el equipo del laboratorio · uvicorn</title>
-          <rect x="359" y="206" width="214" height="72" rx="8" class="c-mask"/>
-          <rect x="359" y="206" width="214" height="72" rx="8" class="c-backend" data-animate="node" style="--step:1" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(365 212) scale(0.6875)">
+          <rect x="552" y="232" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="552" y="232" width="196" height="60" rx="8" class="c-backend" data-animate="node" style="--step:1" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(558 238) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="466" y="240" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">FastAPI</text>
-        <text data-detail="context" x="466" y="256" class="t-muted" font-size="9" text-anchor="middle">main.py · monta módulos y sirve la web</text>
-        <text data-detail="fine" x="466" y="270" class="t-backend" font-size="7" text-anchor="middle">uvicorn</text>
+          <text data-node-label="" data-detail-anchor="" x="650" y="260" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">FastAPI</text>
+        <text data-detail="context" x="650" y="276" class="t-muted" font-size="8.2" text-anchor="middle">main.py · monta módulos y sirve la web</text>
+        <text data-detail="fine" x="650" y="284" class="t-backend" font-size="7" text-anchor="middle">uvicorn</text>
         </g>
 
         <g id="node-nucleo" data-node-id="nucleo" data-node-label="Núcleo común" tabindex="0" role="button" aria-label="Enfocar Núcleo común, config · Estado · proteger(), Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="backend" data-node-sublabel="config · Estado · proteger()" data-node-context="Backend: un único proceso en el equipo del laboratorio">
           <title>Núcleo común · config · Estado · proteger() · Backend: un único proceso en el equipo del laboratorio</title>
-          <rect x="373.5" y="632" width="185" height="60" rx="8" class="c-mask"/>
-          <rect x="373.5" y="632" width="185" height="60" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(379.5 638) scale(0.6875)">
+          <rect x="1064" y="232" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="1064" y="232" width="196" height="60" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1070 238) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="466" y="660" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Núcleo común</text>
-        <text data-detail="context" x="466" y="676" class="t-muted" font-size="10.5" text-anchor="middle">config · Estado · proteger()</text>
+          <text data-node-label="" data-detail-anchor="" x="1162" y="260" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Núcleo común</text>
+        <text data-detail="context" x="1162" y="276" class="t-muted" font-size="10.5" text-anchor="middle">config · Estado · proteger()</text>
         </g>
 
 <a class="archify-drilldown-link" data-archify-drilldown="1" href="nemotel-salud.html" aria-label="Módulo Salud">
                 <g id="node-salud" data-node-id="salud" data-node-label="Módulo Salud" tabindex="0" role="button" aria-label="Enfocar Módulo Salud, estados calculados en el servidor, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="backend" data-node-sublabel="estados calculados en el servidor" data-node-tag="/api/salud" data-node-context="Backend: un único proceso en el equipo del laboratorio" data-node-drilldowns="[{&quot;href&quot;:&quot;nemotel-salud.html&quot;,&quot;label&quot;:&quot;Módulo Salud&quot;}]">
           <title>Módulo Salud · estados calculados en el servidor · Backend: un único proceso en el equipo del laboratorio · /api/salud</title>
-          <rect x="78" y="486" width="216" height="72" rx="8" class="c-mask"/>
-          <rect x="78" y="486" width="216" height="72" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(84 492) scale(0.6875)">
+          <rect x="40" y="384" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="40" y="384" width="196" height="60" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(46 390) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="186" y="520" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Módulo Salud</text>
-        <text data-detail="context" x="186" y="536" class="t-muted" font-size="10.5" text-anchor="middle">estados calculados en el servidor</text>
-        <text data-detail="fine" x="186" y="550" class="t-backend" font-size="7" text-anchor="middle">/api/salud</text>
-          <g class="archify-drilldown-mark" data-detail="fine" transform="translate(283 547)" aria-hidden="true">
+          <text data-node-label="" data-detail-anchor="" x="138" y="412" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Módulo Salud</text>
+        <text data-detail="context" x="138" y="428" class="t-muted" font-size="9" text-anchor="middle">estados calculados en el servidor</text>
+        <text data-detail="fine" x="138" y="436" class="t-backend" font-size="7" text-anchor="middle">/api/salud</text>
+          <g class="archify-drilldown-mark" data-detail="fine" transform="translate(225 433)" aria-hidden="true">
           <circle r="6" class="archify-drilldown-mark-disc"/>
           <path d="M-1.8 -1.6 L2.4 0 L-1.8 1.6" fill="none" class="archify-drilldown-mark-arrow"/>
         </g>
@@ -6459,58 +6491,58 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <a class="archify-drilldown-link" data-archify-drilldown="1" href="nemotel-seguridad-ue.html" aria-label="Módulo Seguridad UE">
                 <g id="node-seg" data-node-id="seg" data-node-label="Módulo Seguridad UE" tabindex="0" role="button" aria-label="Enfocar Módulo Seguridad UE, reglas explicables · riesgo 0-100, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="backend" data-node-sublabel="reglas explicables · riesgo 0-100" data-node-tag="/api/seguridad_ue" data-node-context="Backend: un único proceso en el equipo del laboratorio" data-node-drilldowns="[{&quot;href&quot;:&quot;nemotel-seguridad-ue.html&quot;,&quot;label&quot;:&quot;Módulo Seguridad UE&quot;}]">
           <title>Módulo Seguridad UE · reglas explicables · riesgo 0-100 · Backend: un único proceso en el equipo del laboratorio · /api/seguridad_ue</title>
-          <rect x="632" y="486" width="216" height="72" rx="8" class="c-mask"/>
-          <rect x="632" y="486" width="216" height="72" rx="8" class="c-backend" data-animate="node" style="--step:3" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(638 492) scale(0.6875)">
+          <rect x="296" y="384" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="296" y="384" width="196" height="60" rx="8" class="c-backend" data-animate="node" style="--step:3" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(302 390) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="740" y="520" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Módulo Seguridad UE</text>
-        <text data-detail="context" x="740" y="536" class="t-muted" font-size="10.5" text-anchor="middle">reglas explicables · riesgo 0-100</text>
-        <text data-detail="fine" x="740" y="550" class="t-backend" font-size="7" text-anchor="middle">/api/seguridad_ue</text>
-          <g class="archify-drilldown-mark" data-detail="fine" transform="translate(837 547)" aria-hidden="true">
+          <text data-node-label="" data-detail-anchor="" x="394" y="412" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Módulo Seguridad UE</text>
+        <text data-detail="context" x="394" y="428" class="t-muted" font-size="9" text-anchor="middle">reglas explicables · riesgo 0-100</text>
+        <text data-detail="fine" x="394" y="436" class="t-backend" font-size="7" text-anchor="middle">/api/seguridad_ue</text>
+          <g class="archify-drilldown-mark" data-detail="fine" transform="translate(481 433)" aria-hidden="true">
           <circle r="6" class="archify-drilldown-mark-disc"/>
           <path d="M-1.8 -1.6 L2.4 0 L-1.8 1.6" fill="none" class="archify-drilldown-mark-arrow"/>
         </g>
         </g>
         </a>
 
-        <g id="node-lab" data-node-id="lab" data-node-label="Control del laboratorio" tabindex="0" role="button" aria-label="Enfocar Control del laboratorio, solo con sudo y control activado, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="security" data-node-sublabel="solo con sudo y control activado" data-node-tag="efecto real" data-node-context="Backend: un único proceso en el equipo del laboratorio">
-          <title>Control del laboratorio · solo con sudo y control activado · Backend: un único proceso en el equipo del laboratorio · efecto real</title>
-          <rect x="622.5" y="626" width="214" height="72" rx="8" class="c-mask"/>
-          <rect x="622.5" y="626" width="214" height="72" rx="8" class="c-security" data-animate="node" style="--step:11" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(628.5 632) scale(0.6875)">
+        <g id="node-lab" data-node-id="lab" data-node-label="Control desde Seguridad UE" tabindex="0" role="button" aria-label="Enfocar Control desde Seguridad UE, sudo y control activado, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="security" data-node-sublabel="sudo y control activado" data-node-tag="efecto real" data-node-context="Backend: un único proceso en el equipo del laboratorio">
+          <title>Control desde Seguridad UE · sudo y control activado · Backend: un único proceso en el equipo del laboratorio · efecto real</title>
+          <rect x="40" y="536" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="40" y="536" width="196" height="60" rx="8" class="c-security" data-animate="node" style="--step:11" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(46 542) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="729.5" y="660" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Control del laboratorio</text>
-        <text data-detail="context" x="729.5" y="676" class="t-muted" font-size="10.5" text-anchor="middle">solo con sudo y control activado</text>
-        <text data-detail="fine" x="729.5" y="690" class="t-security" font-size="7" text-anchor="middle">efecto real</text>
+          <text data-node-label="" data-detail-anchor="" x="138" y="564" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Control desde Seguridad UE</text>
+        <text data-detail="context" x="138" y="580" class="t-muted" font-size="9" text-anchor="middle">sudo y control activado</text>
+        <text data-detail="fine" x="138" y="588" class="t-security" font-size="7" text-anchor="middle">efecto real</text>
         </g>
 
-        <g id="node-historial" data-node-id="historial" data-node-label="Historial" tabindex="0" role="button" aria-label="Enfocar Historial, SQLite · registros, eventos, bloqueados, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="database" data-node-sublabel="SQLite · registros, eventos, bloqueados" data-node-context="Backend: un único proceso en el equipo del laboratorio">
-          <title>Historial · SQLite · registros, eventos, bloqueados · Backend: un único proceso en el equipo del laboratorio</title>
-          <rect x="900.5" y="632" width="254" height="60" rx="8" class="c-mask"/>
-          <rect x="900.5" y="632" width="254" height="60" rx="8" class="c-database" data-animate="node" style="--step:10" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(906.5 638) scale(0.6875)">
+        <g id="node-historial" data-node-id="historial" data-node-label="Historial" tabindex="0" role="button" aria-label="Enfocar Historial, SQLite · registros y eventos, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="database" data-node-sublabel="SQLite · registros y eventos" data-node-context="Backend: un único proceso en el equipo del laboratorio">
+          <title>Historial · SQLite · registros y eventos · Backend: un único proceso en el equipo del laboratorio</title>
+          <rect x="296" y="536" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="296" y="536" width="196" height="60" rx="8" class="c-database" data-animate="node" style="--step:10" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(302 542) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1027.5" y="660" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Historial</text>
-        <text data-detail="context" x="1027.5" y="676" class="t-muted" font-size="10.5" text-anchor="middle">SQLite · registros, eventos, bloqueados</text>
+          <text data-node-label="" data-detail-anchor="" x="394" y="564" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Historial</text>
+        <text data-detail="context" x="394" y="580" class="t-muted" font-size="10.5" text-anchor="middle">SQLite · registros y eventos</text>
         </g>
 
 <a class="archify-drilldown-link" data-archify-drilldown="1" href="nemotel-asistente.html" aria-label="Módulo Asistente">
                 <g id="node-asistente" data-node-id="asistente" data-node-label="Módulo Asistente" tabindex="0" role="button" aria-label="Enfocar Módulo Asistente, agente LangGraph con aprobación, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="backend" data-node-sublabel="agente LangGraph con aprobación" data-node-tag="/api/asistente" data-node-context="Backend: un único proceso en el equipo del laboratorio" data-node-drilldowns="[{&quot;href&quot;:&quot;nemotel-asistente.html&quot;,&quot;label&quot;:&quot;Módulo Asistente&quot;}]">
           <title>Módulo Asistente · agente LangGraph con aprobación · Backend: un único proceso en el equipo del laboratorio · /api/asistente</title>
-          <rect x="378" y="346" width="176" height="72" rx="8" class="c-mask"/>
-          <rect x="378" y="346" width="176" height="72" rx="8" class="c-backend" data-animate="node" style="--step:4" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(384 352) scale(0.6875)">
+          <rect x="552" y="384" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="552" y="384" width="196" height="60" rx="8" class="c-backend" data-animate="node" style="--step:4" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(558 390) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="466" y="380" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Módulo Asistente</text>
-        <text data-detail="context" x="466" y="396" class="t-muted" font-size="9" text-anchor="middle">agente LangGraph con aprobación</text>
-        <text data-detail="fine" x="466" y="410" class="t-backend" font-size="7" text-anchor="middle">/api/asistente</text>
-          <g class="archify-drilldown-mark" data-detail="fine" transform="translate(543 407)" aria-hidden="true">
+          <text data-node-label="" data-detail-anchor="" x="650" y="412" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Módulo Asistente</text>
+        <text data-detail="context" x="650" y="428" class="t-muted" font-size="9" text-anchor="middle">agente LangGraph con aprobación</text>
+        <text data-detail="fine" x="650" y="436" class="t-backend" font-size="7" text-anchor="middle">/api/asistente</text>
+          <g class="archify-drilldown-mark" data-detail="fine" transform="translate(737 433)" aria-hidden="true">
           <circle r="6" class="archify-drilldown-mark-disc"/>
           <path d="M-1.8 -1.6 L2.4 0 L-1.8 1.6" fill="none" class="archify-drilldown-mark-arrow"/>
         </g>
@@ -6519,190 +6551,277 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <g id="node-auditoria" data-node-id="auditoria" data-node-label="Auditoría" tabindex="0" role="button" aria-label="Enfocar Auditoría, SQLite · propuestas y decisiones, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="database" data-node-sublabel="SQLite · propuestas y decisiones" data-node-context="Backend: un único proceso en el equipo del laboratorio">
           <title>Auditoría · SQLite · propuestas y decisiones · Backend: un único proceso en el equipo del laboratorio</title>
-          <rect x="358" y="492" width="210" height="60" rx="8" class="c-mask"/>
-          <rect x="358" y="492" width="210" height="60" rx="8" class="c-database" data-animate="node" style="--step:12" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(364 498) scale(0.6875)">
+          <rect x="552" y="536" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="552" y="536" width="196" height="60" rx="8" class="c-database" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(558 542) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="463" y="520" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Auditoría</text>
-        <text data-detail="context" x="463" y="536" class="t-muted" font-size="10.5" text-anchor="middle">SQLite · propuestas y decisiones</text>
+          <text data-node-label="" data-detail-anchor="" x="650" y="564" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Auditoría</text>
+        <text data-detail="context" x="650" y="580" class="t-muted" font-size="9.7" text-anchor="middle">SQLite · propuestas y decisiones</text>
         </g>
 
         <g id="node-ollama" data-node-id="ollama" data-node-label="Ollama" tabindex="0" role="button" aria-label="Enfocar Ollama, LLM local · :11434, Componente de arquitectura" aria-pressed="false" data-node-kind="external" data-node-sublabel="LLM local · :11434" data-node-context="Componente de arquitectura">
           <title>Ollama · LLM local · :11434 · Componente de arquitectura</title>
-          <rect x="826.25" y="856" width="122" height="60" rx="8" class="c-mask"/>
-          <rect x="826.25" y="856" width="122" height="60" rx="8" class="c-external" data-animate="node" style="--step:12" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(832.25 862) scale(0.6875)">
+          <rect x="808" y="80" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="808" y="80" width="196" height="60" rx="8" class="c-external" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(814 86) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="887.25" y="884" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Ollama</text>
-        <text data-detail="context" x="887.25" y="900" class="t-muted" font-size="10.5" text-anchor="middle">LLM local · :11434</text>
+          <text data-node-label="" data-detail-anchor="" x="906" y="108" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Ollama</text>
+        <text data-detail="context" x="906" y="124" class="t-muted" font-size="10.5" text-anchor="middle">LLM local · :11434</text>
         </g>
 
         <g id="node-prom" data-node-id="prom" data-node-label="Prometheus y exporters" tabindex="0" role="button" aria-label="Enfocar Prometheus y exporters, Docker · :9091 · retención 24 h, Componente de arquitectura" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="Docker · :9091 · retención 24 h" data-node-context="Componente de arquitectura">
           <title>Prometheus y exporters · Docker · :9091 · retención 24 h · Componente de arquitectura</title>
-          <rect x="555.25" y="856" width="207" height="60" rx="8" class="c-mask"/>
-          <rect x="555.25" y="856" width="207" height="60" rx="8" class="c-cloud" data-animate="node" style="--step:5" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(561.25 862) scale(0.6875)">
+          <rect x="40" y="80" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="40" y="80" width="196" height="60" rx="8" class="c-cloud" data-animate="node" style="--step:5" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(46 86) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="658.75" y="884" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Prometheus y exporters</text>
-        <text data-detail="context" x="658.75" y="900" class="t-muted" font-size="9" text-anchor="middle">Docker · :9091 · retención 24 h</text>
+          <text data-node-label="" data-detail-anchor="" x="138" y="108" class="t-primary" font-size="11.2" font-weight="600" text-anchor="middle">Prometheus y exporters</text>
+        <text data-detail="context" x="138" y="124" class="t-muted" font-size="9" text-anchor="middle">Docker · :9091 · retención 24 h</text>
         </g>
 
         <g id="node-gnb" data-node-id="gnb" data-node-label="gNB OCUDU" tabindex="0" role="button" aria-label="Enfocar gNB OCUDU, WebSocket de métricas :8001, Laboratorio 5G (este equipo)" aria-pressed="false" data-node-kind="external" data-node-sublabel="WebSocket de métricas :8001" data-node-context="Laboratorio 5G (este equipo)">
           <title>gNB OCUDU · WebSocket de métricas :8001 · Laboratorio 5G (este equipo)</title>
-          <rect x="1261.25" y="846" width="154" height="60" rx="8" class="c-mask"/>
-          <rect x="1261.25" y="846" width="154" height="60" rx="8" class="c-external" data-animate="node" style="--step:6" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(1267.25 852) scale(0.6875)">
+          <rect x="296" y="688" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="296" y="688" width="196" height="60" rx="8" class="c-external" data-animate="node" style="--step:6" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(302 694) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1338.25" y="874" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">gNB OCUDU</text>
-        <text data-detail="context" x="1338.25" y="890" class="t-muted" font-size="9" text-anchor="middle">WebSocket de métricas :8001</text>
+          <text data-node-label="" data-detail-anchor="" x="394" y="716" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">gNB OCUDU</text>
+        <text data-detail="context" x="394" y="732" class="t-muted" font-size="9" text-anchor="middle">WebSocket de métricas :8001</text>
         </g>
 
         <g id="node-open5gs" data-node-id="open5gs" data-node-label="Core Open5GS" tabindex="0" role="button" aria-label="Enfocar Core Open5GS, contenedor open5gs_5gc, Laboratorio 5G (este equipo)" aria-pressed="false" data-node-kind="external" data-node-sublabel="contenedor open5gs_5gc" data-node-context="Laboratorio 5G (este equipo)">
           <title>Core Open5GS · contenedor open5gs_5gc · Laboratorio 5G (este equipo)</title>
-          <rect x="1042.25" y="846" width="147" height="60" rx="8" class="c-mask"/>
-          <rect x="1042.25" y="846" width="147" height="60" rx="8" class="c-external" data-animate="node" style="--step:7" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(1048.25 852) scale(0.6875)">
+          <rect x="552" y="688" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="552" y="688" width="196" height="60" rx="8" class="c-external" data-animate="node" style="--step:7" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(558 694) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1115.75" y="874" class="t-primary" font-size="13.7" font-weight="600" text-anchor="middle">Core Open5GS</text>
-        <text data-detail="context" x="1115.75" y="890" class="t-muted" font-size="10.5" text-anchor="middle">contenedor open5gs_5gc</text>
+          <text data-node-label="" data-detail-anchor="" x="650" y="716" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Core Open5GS</text>
+        <text data-detail="context" x="650" y="732" class="t-muted" font-size="10.5" text-anchor="middle">contenedor open5gs_5gc</text>
         </g>
 
         <g id="node-ue" data-node-id="ue" data-node-label="srsUE" tabindex="0" role="button" aria-label="Enfocar srsUE, ue.log · espacio de red ue1, Laboratorio 5G (este equipo)" aria-pressed="false" data-node-kind="external" data-node-sublabel="ue.log · espacio de red ue1" data-node-context="Laboratorio 5G (este equipo)">
           <title>srsUE · ue.log · espacio de red ue1 · Laboratorio 5G (este equipo)</title>
-          <rect x="1487.25" y="846" width="179" height="60" rx="8" class="c-mask"/>
-          <rect x="1487.25" y="846" width="179" height="60" rx="8" class="c-external" data-animate="node" style="--step:9" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(1493.25 852) scale(0.6875)">
+          <rect x="40" y="688" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="40" y="688" width="196" height="60" rx="8" class="c-external" data-animate="node" style="--step:9" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(46 694) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1576.75" y="874" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">srsUE</text>
-        <text data-detail="context" x="1576.75" y="890" class="t-muted" font-size="10.5" text-anchor="middle">ue.log · espacio de red ue1</text>
+          <text data-node-label="" data-detail-anchor="" x="138" y="716" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">srsUE</text>
+        <text data-detail="context" x="138" y="732" class="t-muted" font-size="10.5" text-anchor="middle">ue.log · espacio de red ue1</text>
+        </g>
+
+        <g id="node-labmod" data-node-id="labmod" data-node-label="Módulo Laboratorio" tabindex="0" role="button" aria-label="Enfocar Módulo Laboratorio, abre una terminal · sin privilegios, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="backend" data-node-sublabel="abre una terminal · sin privilegios" data-node-tag="/api/laboratorio" data-node-context="Backend: un único proceso en el equipo del laboratorio">
+          <title>Módulo Laboratorio · abre una terminal · sin privilegios · Backend: un único proceso en el equipo del laboratorio · /api/laboratorio</title>
+          <rect x="808" y="384" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="808" y="384" width="196" height="60" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(814 390) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="906" y="412" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Módulo Laboratorio</text>
+        <text data-detail="context" x="906" y="428" class="t-muted" font-size="8.9" text-anchor="middle">abre una terminal · sin privilegios</text>
+        <text data-detail="fine" x="906" y="436" class="t-backend" font-size="7" text-anchor="middle">/api/laboratorio</text>
+        </g>
+
+        <g id="node-labsh" data-node-id="labsh" data-node-label="scripts/lab.sh" tabindex="0" role="button" aria-label="Enfocar scripts/lab.sh, pide la contraseña de sudo, Laboratorio 5G (este equipo)" aria-pressed="false" data-node-kind="security" data-node-sublabel="pide la contraseña de sudo" data-node-tag="efecto real" data-node-context="Laboratorio 5G (este equipo)">
+          <title>scripts/lab.sh · pide la contraseña de sudo · Laboratorio 5G (este equipo) · efecto real</title>
+          <rect x="808" y="688" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="808" y="688" width="196" height="60" rx="8" class="c-security" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(814 694) scale(0.6875)">
+            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
+            <path d="m5.8 8 1.5 1.5 3-3"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="906" y="716" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">scripts/lab.sh</text>
+        <text data-detail="context" x="906" y="732" class="t-muted" font-size="9" text-anchor="middle">pide la contraseña de sudo</text>
+        <text data-detail="fine" x="906" y="740" class="t-security" font-size="7" text-anchor="middle">efecto real</text>
+        </g>
+
+<a class="archify-drilldown-link" data-archify-drilldown="1" href="nemotel-logs.html" aria-label="Módulo Logs">
+                <g id="node-logs" data-node-id="logs" data-node-label="Módulo Logs" tabindex="0" role="button" aria-label="Enfocar Módulo Logs, registros y capturas · solo lectura, Backend: un único proceso en el equipo del laboratorio" aria-pressed="false" data-node-kind="backend" data-node-sublabel="registros y capturas · solo lectura" data-node-tag="/api/logs" data-node-context="Backend: un único proceso en el equipo del laboratorio" data-node-drilldowns="[{&quot;href&quot;:&quot;nemotel-logs.html&quot;,&quot;label&quot;:&quot;Módulo Logs&quot;}]">
+          <title>Módulo Logs · registros y capturas · solo lectura · Backend: un único proceso en el equipo del laboratorio · /api/logs</title>
+          <rect x="1064" y="384" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="1064" y="384" width="196" height="60" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1070 390) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="1162" y="412" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Módulo Logs</text>
+        <text data-detail="context" x="1162" y="428" class="t-muted" font-size="8.9" text-anchor="middle">registros y capturas · solo lectura</text>
+        <text data-detail="fine" x="1162" y="436" class="t-backend" font-size="7" text-anchor="middle">/api/logs</text>
+          <g class="archify-drilldown-mark" data-detail="fine" transform="translate(1249 433)" aria-hidden="true">
+          <circle r="6" class="archify-drilldown-mark-disc"/>
+          <path d="M-1.8 -1.6 L2.4 0 L-1.8 1.6" fill="none" class="archify-drilldown-mark-arrow"/>
+        </g>
+        </g>
+        </a>
+
+        <g id="node-ficheros" data-node-id="ficheros" data-node-label="Logs del laboratorio" tabindex="0" role="button" aria-label="Enfocar Logs del laboratorio, ~/arm/Logs · .log y .pcap, Laboratorio 5G (este equipo)" aria-pressed="false" data-node-kind="database" data-node-sublabel="~/arm/Logs · .log y .pcap" data-node-context="Laboratorio 5G (este equipo)">
+          <title>Logs del laboratorio · ~/arm/Logs · .log y .pcap · Laboratorio 5G (este equipo)</title>
+          <rect x="1064" y="688" width="196" height="60" rx="8" class="c-mask"/>
+          <rect x="1064" y="688" width="196" height="60" rx="8" class="c-database" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(1070 694) scale(0.6875)">
+            <ellipse cx="8" cy="4" rx="5" ry="2"/>
+            <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="1162" y="716" class="t-primary" font-size="12.3" font-weight="600" text-anchor="middle">Logs del laboratorio</text>
+        <text data-detail="context" x="1162" y="732" class="t-muted" font-size="10.5" text-anchor="middle">~/arm/Logs · .log y .pcap</text>
         </g>
 
         <!-- Connection labels -->
         <g data-detail="context" data-edge-from="web" data-edge-to="app" data-edge-label="fetch /api/* cada 1 s" data-edge-key="0" data-edge-id="web-app">
-          <rect x="440.20000000000005" y="150" width="110.8" height="14" rx="3" class="c-mask"/>
-          <text x="495.6" y="160" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="106.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">fetch /api/* cada 1 s</text>
+          <rect x="533.2" y="179" width="110.8" height="14" rx="3" class="c-mask"/>
+          <text x="588.6" y="189" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="106.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">fetch /api/* cada 1 s</text>
         </g>
         <g data-detail="context" data-edge-from="app" data-edge-to="salud" data-edge-label="monta /api/salud" data-edge-key="1" data-edge-id="app-salud">
-          <rect x="135.6" y="344" width="86.8" height="14" rx="3" class="c-mask"/>
-          <text x="179" y="354" class="t-edge-default" font-size="10" font-weight="500" textLength="82.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">monta /api/salud</text>
+          <rect x="305.1" y="242" width="86.8" height="14" rx="3" class="c-mask"/>
+          <text x="348.5" y="252" class="t-edge-default" font-size="10" font-weight="500" textLength="82.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">monta /api/salud</text>
         </g>
         <g data-detail="context" data-edge-from="app" data-edge-to="seg" data-edge-label="monta /api/seguridad_ue" data-edge-key="2" data-edge-id="app-seg">
-          <rect x="672.8" y="344" width="120.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="733" y="354" class="t-edge-default" font-size="10" font-weight="500" textLength="116.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">monta /api/seguridad_ue</text>
+          <rect x="415.8" y="310" width="120.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="476" y="320" class="t-edge-default" font-size="10" font-weight="500" textLength="116.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">monta /api/seguridad_ue</text>
         </g>
         <g data-detail="context" data-edge-from="app" data-edge-to="asistente" data-edge-label="monta /api/asistente" data-edge-key="3" data-edge-id="app-asistente">
-          <rect x="354" y="305" width="106" height="14" rx="3" class="c-mask"/>
-          <text x="407" y="315" class="t-edge-default" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">monta /api/asistente</text>
+          <rect x="531" y="331" width="106" height="14" rx="3" class="c-mask"/>
+          <text x="584" y="341" class="t-edge-default" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">monta /api/asistente</text>
         </g>
         <g data-detail="context" data-edge-from="salud" data-edge-to="prom" data-edge-label="PromQL" data-edge-key="4" data-edge-id="salud-prom">
-          <rect x="358.225" y="852" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="377.625" y="862" class="t-edge-default" font-size="10" font-weight="500" textLength="34.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">PromQL</text>
+          <rect x="86.19999999999999" y="255" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="105.6" y="265" class="t-edge-default" font-size="10" font-weight="500" textLength="34.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">PromQL</text>
         </g>
         <g data-detail="context" data-edge-from="salud" data-edge-to="gnb" data-edge-label="WebSocket" data-edge-key="5" data-edge-id="salud-gnb">
-          <rect x="218.8" y="687" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="245.4" y="697" class="t-edge-default" font-size="10" font-weight="500" textLength="49.199999999999996" lengthAdjust="spacingAndGlyphs" text-anchor="middle">WebSocket</text>
+          <rect x="21.999999999999996" y="496.5" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
+          <text x="48.599999999999994" y="506.5" class="t-edge-default" font-size="10" font-weight="500" textLength="49.199999999999996" lengthAdjust="spacingAndGlyphs" text-anchor="middle">WebSocket</text>
         </g>
         <g data-detail="context" data-edge-from="salud" data-edge-to="open5gs" data-edge-label="docker exec" data-edge-key="6" data-edge-id="salud-core">
-          <rect x="619.475" y="918" width="62.8" height="14" rx="3" class="c-mask"/>
-          <text x="650.875" y="928" class="t-edge-default" font-size="10" font-weight="500" textLength="58.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">docker exec</text>
+          <rect x="414.6666666666669" y="509.6567164179106" width="62.8" height="14" rx="3" class="c-mask"/>
+          <text x="446.0666666666669" y="519.6567164179106" class="t-edge-default" font-size="10" font-weight="500" textLength="58.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">docker exec</text>
         </g>
         <g data-detail="context" data-edge-from="seg" data-edge-to="gnb" data-edge-label="WebSocket" data-edge-key="7" data-edge-id="seg-gnb">
-          <rect x="1311.65" y="664" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="1338.25" y="674" class="t-edge-default" font-size="10" font-weight="500" textLength="49.199999999999996" lengthAdjust="spacingAndGlyphs" text-anchor="middle">WebSocket</text>
+          <rect x="294.9030303030301" y="598.9090909090909" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
+          <text x="321.50303030303013" y="608.9090909090909" class="t-edge-default" font-size="10" font-weight="500" textLength="49.199999999999996" lengthAdjust="spacingAndGlyphs" text-anchor="middle">WebSocket</text>
         </g>
         <g data-detail="context" data-edge-from="seg" data-edge-to="ue" data-edge-label="lee ue.log" data-edge-key="8" data-edge-id="seg-ue">
-          <rect x="1355.375" y="487" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="1384.375" y="497" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">lee ue.log</text>
+          <rect x="274.0389610389612" y="660.3513513513533" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="303.0389610389612" y="670.3513513513533" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">lee ue.log</text>
         </g>
         <g data-detail="context" data-edge-from="seg" data-edge-to="historial" data-edge-label="SQLite" data-edge-key="9" data-edge-id="seg-historial">
-          <rect x="897.1" y="567" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="916.5" y="577" class="t-edge-default" font-size="10" font-weight="500" textLength="34.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">SQLite</text>
+          <rect x="363.20000000000005" y="483" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="382.6" y="493" class="t-edge-default" font-size="10" font-weight="500" textLength="34.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">SQLite</text>
         </g>
         <g data-detail="context" data-edge-from="seg" data-edge-to="lab" data-edge-label="acción del operador" data-edge-key="10" data-edge-id="seg-lab">
-          <rect x="735.5" y="585" width="101.2" height="14" rx="3" class="c-mask"/>
-          <text x="786.1" y="595" class="t-edge-security" font-size="8" text-anchor="middle">acción del operador</text>
+          <rect x="158.8" y="479.5" width="101.2" height="14" rx="3" class="c-mask"/>
+          <text x="209.4" y="489.5" class="t-edge-security" font-size="8" text-anchor="middle">acción del operador</text>
         </g>
         <g data-detail="context" data-edge-from="seg" data-edge-to="nucleo" data-edge-label="proteger()" data-edge-key="11" data-edge-id="seg-proteger">
-          <rect x="601.25" y="585" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="630.25" y="595" class="t-edge-security" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">proteger()</text>
+          <rect x="243" y="370.5" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="272" y="380.5" class="t-edge-security" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">proteger()</text>
         </g>
         <g data-detail="context" data-edge-from="lab" data-edge-to="gnb" data-edge-label="arranca y para" data-edge-key="12" data-edge-id="lab-gnb">
-          <rect x="995.275" y="752" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="1033.875" y="762" class="t-edge-security" font-size="10" font-weight="500" textLength="73.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">arranca y para</text>
+          <rect x="182.8" y="638.5" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="221.4" y="648.5" class="t-edge-security" font-size="10" font-weight="500" textLength="73.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">arranca y para</text>
         </g>
         <g data-detail="context" data-edge-from="lab" data-edge-to="ue" data-edge-label="arranca, limita (tc)" data-edge-key="13" data-edge-id="lab-ue">
-          <rect x="1189.11627906977" y="706.9767441860449" width="106" height="14" rx="3" class="c-mask"/>
-          <text x="1242.11627906977" y="716.9767441860449" class="t-edge-security" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">arranca, limita (tc)</text>
+          <rect x="137" y="614" width="106" height="14" rx="3" class="c-mask"/>
+          <text x="190" y="624" class="t-edge-security" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">arranca, limita (tc)</text>
         </g>
         <g data-detail="context" data-edge-from="asistente" data-edge-to="ollama" data-edge-label="ChatOllama" data-edge-key="14" data-edge-id="asistente-ollama">
-          <rect x="325" y="587" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="354" y="597" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">ChatOllama</text>
+          <rect x="723.4000000000001" y="330" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="752.4000000000001" y="340" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">ChatOllama</text>
         </g>
         <g data-detail="context" data-edge-from="asistente" data-edge-to="salud" data-edge-label="GET en proceso" data-edge-key="15" data-edge-id="asistente-salud">
-          <rect x="239.4" y="404" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="278" y="414" class="t-edge-default" font-size="10" font-weight="500" textLength="73.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">GET en proceso</text>
+          <rect x="355.4" y="340" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="394" y="350" class="t-edge-default" font-size="10" font-weight="500" textLength="73.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">GET en proceso</text>
         </g>
         <g data-detail="context" data-edge-from="asistente" data-edge-to="seg" data-edge-label="GET; POST si aprueba" data-edge-key="16" data-edge-id="asistente-seg">
-          <rect x="595" y="414" width="106" height="14" rx="3" class="c-mask"/>
-          <text x="648" y="424" class="t-edge-security" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">GET; POST si aprueba</text>
+          <rect x="523" y="448" width="106" height="14" rx="3" class="c-mask"/>
+          <text x="576" y="458" class="t-edge-security" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">GET; POST si aprueba</text>
         </g>
         <g data-detail="context" data-edge-from="asistente" data-edge-to="auditoria" data-edge-label="propuestas" data-edge-key="17" data-edge-id="asistente-auditoria">
-          <rect x="388" y="448" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="417" y="458" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">propuestas</text>
+          <rect x="586" y="483" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="615" y="493" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">propuestas</text>
         </g>
         <g data-detail="context" data-edge-from="asistente" data-edge-to="nucleo" data-edge-label="proteger() al aprobar" data-edge-key="18" data-edge-id="asistente-proteger">
-          <rect x="462.47209302325615" y="475.79069767441797" width="110.8" height="14" rx="3" class="c-mask"/>
-          <text x="517.8720930232562" y="485.79069767441797" class="t-edge-security" font-size="10" font-weight="500" textLength="106.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">proteger() al aprobar</text>
+          <rect x="702.6" y="448" width="110.8" height="14" rx="3" class="c-mask"/>
+          <text x="758" y="458" class="t-edge-security" font-size="10" font-weight="500" textLength="106.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">proteger() al aprobar</text>
+        </g>
+        <g data-detail="context" data-edge-from="app" data-edge-to="labmod" data-edge-label="monta /api/laboratorio" data-edge-key="19" data-edge-id="app-labmod">
+          <rect x="702.4000000000001" y="296" width="115.6" height="14" rx="3" class="c-mask"/>
+          <text x="760.2" y="306" class="t-edge-default" font-size="10" font-weight="500" textLength="111.6" lengthAdjust="spacingAndGlyphs" text-anchor="middle">monta /api/laboratorio</text>
+        </g>
+        <g data-detail="context" data-edge-from="app" data-edge-to="logs" data-edge-label="monta /api/logs" data-edge-key="20" data-edge-id="app-logs">
+          <rect x="933.525" y="188" width="82" height="14" rx="3" class="c-mask"/>
+          <text x="974.525" y="198" class="t-edge-default" font-size="10" font-weight="500" textLength="78" lengthAdjust="spacingAndGlyphs" text-anchor="middle">monta /api/logs</text>
+        </g>
+        <g data-detail="context" data-edge-from="labmod" data-edge-to="nucleo" data-edge-label="proteger()" data-edge-key="21" data-edge-id="labmod-proteger">
+          <rect x="959" y="247" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="988" y="257" class="t-edge-security" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">proteger()</text>
+        </g>
+        <g data-detail="context" data-edge-from="labmod" data-edge-to="labsh" data-edge-label="abre terminal" data-edge-key="22" data-edge-id="labmod-labsh">
+          <rect x="827.5999999999999" y="559" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="863.8" y="569" class="t-edge-security" font-size="10" font-weight="500" textLength="68.4" lengthAdjust="spacingAndGlyphs" text-anchor="middle">abre terminal</text>
+        </g>
+        <g data-detail="context" data-edge-from="labsh" data-edge-to="gnb" data-edge-label="tmux: arranca y para" data-edge-key="23" data-edge-id="labsh-gnb">
+          <rect x="597" y="761" width="106" height="14" rx="3" class="c-mask"/>
+          <text x="650" y="771" class="t-edge-security" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">tmux: arranca y para</text>
+        </g>
+        <g data-detail="context" data-edge-from="labsh" data-edge-to="open5gs" data-edge-label="docker compose" data-edge-key="24" data-edge-id="labsh-core">
+          <rect x="777.1567567567567" y="671.3376623376635" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="815.7567567567568" y="681.3376623376635" class="t-edge-security" font-size="10" font-weight="500" textLength="73.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">docker compose</text>
+        </g>
+        <g data-detail="context" data-edge-from="logs" data-edge-to="ficheros" data-edge-label="lectura incremental" data-edge-key="25" data-edge-id="logs-ficheros">
+          <rect x="1061.8000000000002" y="559" width="101.2" height="14" rx="3" class="c-mask"/>
+          <text x="1112.4" y="569" class="t-edge-default" font-size="10" font-weight="500" textLength="97.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">lectura incremental</text>
+        </g>
+        <g data-detail="context" data-edge-from="logs" data-edge-to="open5gs" data-edge-label="docker logs --tail" data-edge-key="26" data-edge-id="logs-core">
+          <rect x="802.0666666666676" y="538.6470588235297" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="850.2666666666677" y="548.6470588235297" class="t-edge-default" font-size="10" font-weight="500" textLength="92.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">docker logs --tail</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
         <g data-graph-role="structural-frame-label" data-composition-frame-id="0" data-composition-frame-kind="region" data-composition-frame-label="Backend: un único proceso en el equipo del laboratorio">
-          <rect data-graph-role="structural-frame-label-mask" x="52" y="183" width="373.0890646580645" height="19" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="56" y="198.20645261290323" class="t-cloud" font-size="11.206452612903226" font-weight="600">Backend: un único proceso en el equipo del laboratorio</text>
+          <rect data-graph-role="structural-frame-label-mask" x="139" y="212" width="301.59999999999997" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="143" y="225" class="t-cloud" font-size="9" font-weight="600">Backend: un único proceso en el equipo del laboratorio</text>
         </g>
 
         <g data-graph-role="structural-frame-label" data-composition-frame-id="1" data-composition-frame-kind="region" data-composition-frame-label="Laboratorio 5G (este equipo)">
-          <rect data-graph-role="structural-frame-label-mask" x="1016.25" y="823" width="198.2684038967742" height="19" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="1020.25" y="838.2064526129033" class="t-cloud" font-size="11.206452612903226" font-weight="600">Laboratorio 5G (este equipo)</text>
+          <rect data-graph-role="structural-frame-label-mask" x="409" y="668" width="161.2" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="413" y="681" class="t-cloud" font-size="9" font-weight="600">Laboratorio 5G (este equipo)</text>
         </g>
 
         <!-- Legend -->
         <g data-legend="" data-legend-bridge="">
-          <text x="40" y="962" class="t-primary" font-size="12" font-weight="650">Leyenda</text>
-          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="Frontend" data-legend-x="40" data-legend-baseline="982" data-legend-width="93">
-            <rect x="40" y="973" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
-            <text x="62" y="982" class="t-muted" font-size="10" font-weight="500">Frontend</text>
+          <text x="40" y="804" class="t-primary" font-size="12" font-weight="650">Leyenda</text>
+          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="Frontend" data-legend-x="40" data-legend-baseline="824" data-legend-width="93">
+            <rect x="40" y="815" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
+            <text x="62" y="824" class="t-muted" font-size="10" font-weight="500">Frontend</text>
           </g>
-          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Backend" data-legend-x="155" data-legend-baseline="982" data-legend-width="87">
-            <rect x="155" y="973" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
-            <text x="177" y="982" class="t-muted" font-size="10" font-weight="500">Backend</text>
+          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Backend" data-legend-x="155" data-legend-baseline="824" data-legend-width="87">
+            <rect x="155" y="815" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
+            <text x="177" y="824" class="t-muted" font-size="10" font-weight="500">Backend</text>
           </g>
-          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="Base de datos" data-legend-x="264" data-legend-baseline="982" data-legend-width="124">
-            <rect x="264" y="973" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
-            <text x="286" y="982" class="t-muted" font-size="10" font-weight="500">Base de datos</text>
+          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="Base de datos" data-legend-x="264" data-legend-baseline="824" data-legend-width="124">
+            <rect x="264" y="815" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
+            <text x="286" y="824" class="t-muted" font-size="10" font-weight="500">Base de datos</text>
           </g>
-          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="Nube" data-legend-x="410" data-legend-baseline="982" data-legend-width="68">
-            <rect x="410" y="973" width="16" height="10" rx="2.5" class="c-cloud" stroke-width="1"/>
-            <text x="432" y="982" class="t-muted" font-size="10" font-weight="500">Nube</text>
+          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="Nube" data-legend-x="410" data-legend-baseline="824" data-legend-width="68">
+            <rect x="410" y="815" width="16" height="10" rx="2.5" class="c-cloud" stroke-width="1"/>
+            <text x="432" y="824" class="t-muted" font-size="10" font-weight="500">Nube</text>
           </g>
-          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="Seguridad" data-legend-x="500" data-legend-baseline="982" data-legend-width="99">
-            <rect x="500" y="973" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
-            <text x="522" y="982" class="t-muted" font-size="10" font-weight="500">Seguridad</text>
+          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="Seguridad" data-legend-x="500" data-legend-baseline="824" data-legend-width="99">
+            <rect x="500" y="815" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
+            <text x="522" y="824" class="t-muted" font-size="10" font-weight="500">Seguridad</text>
           </g>
-          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="Externo" data-legend-x="621" data-legend-baseline="982" data-legend-width="87">
-            <rect x="621" y="973" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
-            <text x="643" y="982" class="t-muted" font-size="10" font-weight="500">Externo</text>
+          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="Externo" data-legend-x="621" data-legend-baseline="824" data-legend-width="87">
+            <rect x="621" y="815" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
+            <text x="643" y="824" class="t-muted" font-size="10" font-weight="500">Externo</text>
           </g>
         </g>
       </svg>
@@ -6913,6 +7032,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <li>main.py recorre modules/ y monta /api/&lt;carpeta&gt; si hay un router.py; las carpetas con _ se ignoran</li>
           <li>La interfaz se sirve desde el mismo origen (sin CORS ni Node)</li>
           <li>NEMOTEL_SOURCE (core/config.py): mock por defecto o real; cada módulo elige su fuente</li>
+          <li>Logs (/api/logs) solo lee: registros, docker logs del core y capturas con tshark, y solo responde a un Host local</li>
         </ul>
       </div>
 
@@ -6923,6 +7043,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>Una ruta con efecto exige proteger(): origen local y cabecera X-Nemotel</li>
+          <li>Laboratorio no tiene privilegios: abre una terminal con scripts/lab.sh, que pide la contraseña de sudo y registra cada acción</li>
           <li>Seguridad UE además exige sudo y NEMOTEL_SEGURIDAD_CONTROL=1 (laboratorio.py)</li>
           <li>El modelo del Asistente nunca ejecuta: propone, y solo aprobar (router.py) llama a la acción</li>
         </ul>

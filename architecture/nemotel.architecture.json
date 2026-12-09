@@ -9,12 +9,17 @@
     "repository": {
       "url": "https://github.com/borgg16/nemotel.git",
       "link_mode": "local-only",
-      "revision": "d3f01ee144252b98b956049205b1a0be239fb2ad"
+      "revision": "e8e417d4ff4b576c136a0b0462da3f74f6024f6e"
     },
     "feedback_links": false
   },
   "layout": {
-    "mode": "auto"
+    "mode": "grid",
+    "cols": 5,
+    "cellW": 196,
+    "cellH": 64,
+    "gapX": 60,
+    "gapY": 88
   },
   "components": [
     {
@@ -33,7 +38,7 @@
           "path": "frontend/js/modules/registry.js",
           "line": 11,
           "end_line": 16,
-          "label": "una pestaña por módulo"
+          "label": "una pestaña por módulo, Logs incluido"
         },
         {
           "path": "frontend/js/core/stream.js",
@@ -41,6 +46,12 @@
           "end_line": 20,
           "label": "sondeo con pausa y reintentos"
         }
+      ],
+      "row": 0,
+      "col": 2,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -68,6 +79,12 @@
           "end_line": 31,
           "label": "arranque en el puerto 8000"
         }
+      ],
+      "row": 1,
+      "col": 2,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -94,6 +111,12 @@
           "end_line": 33,
           "label": "proteger(request)"
         }
+      ],
+      "row": 1,
+      "col": 4,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -111,9 +134,9 @@
         },
         {
           "path": "backend/app/modules/salud/collectors/real.py",
-          "line": 670,
-          "end_line": 676,
-          "label": "una lectura para todos los bloques"
+          "line": 690,
+          "end_line": 700,
+          "label": "construir_todo lee una vez"
         },
         {
           "path": "backend/app/modules/salud/collectors/gnb_ws.py",
@@ -122,7 +145,13 @@
           "label": "hilo con metrics_subscribe"
         }
       ],
-      "href": "nemotel-salud.html"
+      "href": "nemotel-salud.html",
+      "row": 2,
+      "col": 0,
+      "size": [
+        196,
+        60
+      ]
     },
     {
       "id": "seg",
@@ -133,7 +162,7 @@
       "sources": [
         {
           "path": "backend/app/modules/seguridad_ue/router.py",
-          "line": 90,
+          "line": 86,
           "end_line": 100,
           "label": "crea recolector, fuente e historial"
         },
@@ -146,24 +175,30 @@
         {
           "path": "backend/app/modules/seguridad_ue/router.py",
           "line": 274,
-          "end_line": 290,
+          "end_line": 297,
           "label": "acción sobre un UE"
         }
       ],
-      "href": "nemotel-seguridad-ue.html"
+      "href": "nemotel-seguridad-ue.html",
+      "row": 2,
+      "col": 1,
+      "size": [
+        196,
+        60
+      ]
     },
     {
       "id": "lab",
       "type": "security",
-      "label": "Control del laboratorio",
-      "sublabel": "solo con sudo y control activado",
+      "label": "Control desde Seguridad UE",
+      "sublabel": "sudo y control activado",
       "tag": "efecto real",
       "sources": [
         {
           "path": "backend/app/modules/seguridad_ue/laboratorio.py",
-          "line": 76,
-          "end_line": 92,
-          "label": "exige root"
+          "line": 108,
+          "end_line": 115,
+          "label": "exige datos reales, control y root"
         },
         {
           "path": "backend/app/modules/seguridad_ue/laboratorio.py",
@@ -177,13 +212,19 @@
           "end_line": 372,
           "label": "limita el UE (tc)"
         }
+      ],
+      "row": 3,
+      "col": 0,
+      "size": [
+        196,
+        60
       ]
     },
     {
       "id": "historial",
       "type": "database",
       "label": "Historial",
-      "sublabel": "SQLite · registros, eventos, bloqueados",
+      "sublabel": "SQLite · registros y eventos",
       "sources": [
         {
           "path": "backend/app/modules/seguridad_ue/historial.py",
@@ -197,6 +238,12 @@
           "end_line": 62,
           "label": "Historial"
         }
+      ],
+      "row": 3,
+      "col": 1,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -214,8 +261,8 @@
         },
         {
           "path": "backend/app/modules/asistente/herramientas.py",
-          "line": 353,
-          "end_line": 360,
+          "line": 363,
+          "end_line": 369,
           "label": "lee la API propia en proceso"
         },
         {
@@ -225,7 +272,13 @@
           "label": "aprobar ejecuta la acción"
         }
       ],
-      "href": "nemotel-asistente.html"
+      "href": "nemotel-asistente.html",
+      "row": 2,
+      "col": 2,
+      "size": [
+        196,
+        60
+      ]
     },
     {
       "id": "auditoria",
@@ -245,6 +298,12 @@
           "end_line": 40,
           "label": "Auditoria"
         }
+      ],
+      "row": 3,
+      "col": 2,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -265,6 +324,12 @@
           "end_line": 118,
           "label": "ChatOllama"
         }
+      ],
+      "row": 0,
+      "col": 3,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -285,6 +350,12 @@
           "end_line": 29,
           "label": "qué raspa y cada cuánto"
         }
+      ],
+      "row": 0,
+      "col": 0,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -305,6 +376,12 @@
           "end_line": 160,
           "label": "se conecta y se suscribe"
         }
+      ],
+      "row": 4,
+      "col": 1,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -319,6 +396,12 @@
           "end_line": 70,
           "label": "docker exec al SMF"
         }
+      ],
+      "row": 4,
+      "col": 2,
+      "size": [
+        196,
+        60
       ]
     },
     {
@@ -339,6 +422,132 @@
           "end_line": 142,
           "label": "ip netns exec ue1"
         }
+      ],
+      "row": 4,
+      "col": 0,
+      "size": [
+        196,
+        60
+      ]
+    },
+    {
+      "id": "labmod",
+      "type": "backend",
+      "label": "Módulo Laboratorio",
+      "sublabel": "abre una terminal · sin privilegios",
+      "tag": "/api/laboratorio",
+      "sources": [
+        {
+          "path": "backend/app/modules/laboratorio/router.py",
+          "line": 114,
+          "end_line": 136,
+          "label": "acción: abre la terminal"
+        },
+        {
+          "path": "backend/app/modules/laboratorio/terminal.py",
+          "line": 67,
+          "end_line": 109,
+          "label": "lanza scripts/lab.sh en una terminal"
+        }
+      ],
+      "row": 2,
+      "col": 3,
+      "size": [
+        196,
+        60
+      ]
+    },
+    {
+      "id": "labsh",
+      "type": "security",
+      "label": "scripts/lab.sh",
+      "sublabel": "pide la contraseña de sudo",
+      "tag": "efecto real",
+      "sources": [
+        {
+          "path": "scripts/lab.sh",
+          "line": 313,
+          "end_line": 313,
+          "label": "sudo -v"
+        },
+        {
+          "path": "scripts/lab.sh",
+          "line": 178,
+          "end_line": 190,
+          "label": "tmux para gNB y UE; docker compose para el core"
+        },
+        {
+          "path": "scripts/lab.sh",
+          "line": 88,
+          "end_line": 88,
+          "label": "registra cada acción"
+        }
+      ],
+      "row": 4,
+      "col": 3,
+      "size": [
+        196,
+        60
+      ]
+    },
+    {
+      "id": "logs",
+      "type": "backend",
+      "label": "Módulo Logs",
+      "sublabel": "registros y capturas · solo lectura",
+      "tag": "/api/logs",
+      "href": "nemotel-logs.html",
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/router.py",
+          "line": 27,
+          "end_line": 35,
+          "label": "solo con Host local"
+        },
+        {
+          "path": "backend/app/modules/logs/collectors/real.py",
+          "line": 53,
+          "end_line": 78,
+          "label": "docker logs o lectura incremental"
+        },
+        {
+          "path": "backend/app/modules/logs/capturas.py",
+          "line": 120,
+          "end_line": 148,
+          "label": "tshark acotado en streaming"
+        }
+      ],
+      "row": 2,
+      "col": 4,
+      "size": [
+        196,
+        60
+      ]
+    },
+    {
+      "id": "ficheros",
+      "type": "database",
+      "label": "Logs del laboratorio",
+      "sublabel": "~/arm/Logs · .log y .pcap",
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 187,
+          "end_line": 243,
+          "label": "descubre registros y capturas"
+        },
+        {
+          "path": "scripts/lab.sh",
+          "line": 71,
+          "end_line": 71,
+          "label": "nemotel_control.log"
+        }
+      ],
+      "row": 4,
+      "col": 4,
+      "size": [
+        196,
+        60
       ]
     }
   ],
@@ -354,7 +563,9 @@
         "lab",
         "historial",
         "asistente",
-        "auditoria"
+        "auditoria",
+        "labmod",
+        "logs"
       ]
     },
     {
@@ -363,7 +574,9 @@
       "wraps": [
         "gnb",
         "open5gs",
-        "ue"
+        "ue",
+        "labsh",
+        "ficheros"
       ]
     }
   ],
@@ -488,6 +701,58 @@
       "to": "nucleo",
       "label": "proteger() al aprobar",
       "variant": "security"
+    },
+    {
+      "id": "app-labmod",
+      "from": "app",
+      "to": "labmod",
+      "label": "monta /api/laboratorio"
+    },
+    {
+      "id": "app-logs",
+      "from": "app",
+      "to": "logs",
+      "label": "monta /api/logs"
+    },
+    {
+      "id": "labmod-proteger",
+      "from": "labmod",
+      "to": "nucleo",
+      "label": "proteger()",
+      "variant": "security"
+    },
+    {
+      "id": "labmod-labsh",
+      "from": "labmod",
+      "to": "labsh",
+      "label": "abre terminal",
+      "variant": "security"
+    },
+    {
+      "id": "labsh-gnb",
+      "from": "labsh",
+      "to": "gnb",
+      "label": "tmux: arranca y para",
+      "variant": "security"
+    },
+    {
+      "id": "labsh-core",
+      "from": "labsh",
+      "to": "open5gs",
+      "label": "docker compose",
+      "variant": "security"
+    },
+    {
+      "id": "logs-ficheros",
+      "from": "logs",
+      "to": "ficheros",
+      "label": "lectura incremental"
+    },
+    {
+      "id": "logs-core",
+      "from": "logs",
+      "to": "open5gs",
+      "label": "docker logs --tail"
     }
   ],
   "cards": [
@@ -497,7 +762,8 @@
       "items": [
         "main.py recorre modules/ y monta /api/<carpeta> si hay un router.py; las carpetas con _ se ignoran",
         "La interfaz se sirve desde el mismo origen (sin CORS ni Node)",
-        "NEMOTEL_SOURCE (core/config.py): mock por defecto o real; cada módulo elige su fuente"
+        "NEMOTEL_SOURCE (core/config.py): mock por defecto o real; cada módulo elige su fuente",
+        "Logs (/api/logs) solo lee: registros, docker logs del core y capturas con tshark, y solo responde a un Host local"
       ]
     },
     {
@@ -505,6 +771,7 @@
       "title": "Quién puede actuar",
       "items": [
         "Una ruta con efecto exige proteger(): origen local y cabecera X-Nemotel",
+        "Laboratorio no tiene privilegios: abre una terminal con scripts/lab.sh, que pide la contraseña de sudo y registra cada acción",
         "Seguridad UE además exige sudo y NEMOTEL_SEGURIDAD_CONTROL=1 (laboratorio.py)",
         "El modelo del Asistente nunca ejecuta: propone, y solo aprobar (router.py) llama a la acción"
       ]

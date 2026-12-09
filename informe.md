@@ -1652,6 +1652,18 @@ El filtro «Errores y avisos» sacó, en un clic, problemas reales:
 - **La cabecera global** muestra «ESPERANDO DATOS» al abrir `#logs` directamente: solo Salud publica ese estado. Es el comportamiento de siempre.
 - **Pendiente:** la «ficha de solución» del administrador (anotar la causa y la solución de un error que se repite), prevista en `docs/MODULOS.md`, no se ha hecho.
 
+#### 4.40.13 Diagramas de arquitectura (Archify)
+
+- **Vista general** (`architecture/nemotel-arquitectura.html`): se rehízo sobre el commit actual, `e8e417d`. Las 34 referencias antiguas se volvieron a comprobar y 5 se movieron a sus líneas nuevas tras el refactor. Se añadieron el módulo **Laboratorio** (`/api/laboratorio`, que abre una terminal con `scripts/lab.sh` y `sudo`) y el módulo **Logs** (`/api/logs`), con los ficheros del laboratorio. El nodo antiguo de control pasa a llamarse «Control desde Seguridad UE». Con 18 componentes, la disposición automática salía de 2.100 px de ancho; se colocaron en una rejilla de 5 columnas (1.240 px).
+- **Detalle de Logs** (`architecture/nemotel-logs.html`, enlazado desde el nodo «Módulo Logs»):
+  - De la pestaña al router con la comprobación de `Host`.
+  - La fuente de ejemplo y la real.
+  - Intérpretes, descubrimiento, lectura incremental, registros del core, motor y capturas.
+  - Debajo, lo que se lee del laboratorio: configuración, registros, el core, los PCAP y `tshark`.
+  - Tres tarjetas: filtros de un clic, el `gnb.log` de 42 MB y solo lectura.
+- Comprobaciones de Archify superadas en los dos: esquema, referencias a código contra el commit, entrega, comprobación estricta y navegador. Se revisaron las capturas: los cruces de la vista general se resuelven sin tapar ningún nodo.
+- `architecture/analizar.sh` comprueba ahora también que existan `laboratorio` y `logs`.
+
 **Ficheros:**
 - Backend: `backend/app/modules/logs/` (`schemas`, `filtros`, `parsers`, `lectura`, `incremental`, `fuentes`, `capturas`, `motor`, `router`, `collectors/real`, `collectors/mock`).
 - Frontend: `frontend/js/modules/logs/` (`index`, `registros`, `capturas`, `comun`) y `frontend/css/logs.css`.
@@ -1980,7 +1992,7 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] Unificar el panel de control de Seguridad UE (API como root) con el nuevo módulo `laboratorio`, y que el Asistente use el nuevo.
 - [ ] Que la evaluación global de Salud distinga una parada voluntaria («parado por el operador») de una caída.
 - [ ] Roles de operación (lectura, operador, administrador) si hay varios usuarios; hoy la puerta es la contraseña de `sudo`.
-- [ ] Regenerar los diagramas de `architecture/` para incluir el módulo `laboratorio`.
+- [x] Regenerar los diagramas de `architecture/` para incluir el módulo `laboratorio` (y Logs, sección 4.40.13).
 - [ ] Averiguar si `gnb` necesita root de verdad o bastan capacidades (`setcap`).
 - [ ] Cambiar los tiempos fijos de `arm-lab` (12 s y 20 s) por una espera real al `NG Setup`, o usar el control de la app.
 - [ ] Subir las ramas `main`, `feat/asistente` y `salud` con sus commits nuevos (están solo en local) y decidir cómo se integran.

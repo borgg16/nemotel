@@ -1,0 +1,603 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEMOTEL · Logs: de los registros y capturas a la pantalla",
+    "locale": "es",
+    "output": "architecture/nemotel-logs.html",
+    "quality_profile": "showcase",
+    "parentHref": "nemotel-arquitectura.html",
+    "repository": {
+      "url": "https://github.com/borgg16/nemotel.git",
+      "link_mode": "local-only",
+      "revision": "e8e417d4ff4b576c136a0b0462da3f74f6024f6e"
+    },
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 5,
+    "cellW": 176,
+    "cellH": 64,
+    "gapX": 54,
+    "gapY": 96
+  },
+  "components": [
+    {
+      "id": "pestana",
+      "type": "frontend",
+      "label": "Pestaña Logs",
+      "sublabel": "registros 3 s · capturas 15 s",
+      "row": 0,
+      "col": 2,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "frontend/js/modules/logs/registros.js",
+          "line": 149,
+          "end_line": 149,
+          "label": "Stream de eventos"
+        },
+        {
+          "path": "frontend/js/modules/logs/capturas.js",
+          "line": 130,
+          "end_line": 130,
+          "label": "refresco de la captura"
+        },
+        {
+          "path": "frontend/js/modules/logs/comun.js",
+          "line": 9,
+          "end_line": 16,
+          "label": "las cinco llamadas a /api/logs"
+        }
+      ]
+    },
+    {
+      "id": "router",
+      "type": "backend",
+      "label": "Router de Logs",
+      "sublabel": "solo GET · solo con Host local",
+      "row": 1,
+      "col": 2,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/router.py",
+          "line": 27,
+          "end_line": 35,
+          "label": "403 si el Host no es local"
+        },
+        {
+          "path": "backend/app/modules/logs/router.py",
+          "line": 69,
+          "end_line": 100,
+          "label": "GET /eventos"
+        },
+        {
+          "path": "backend/app/modules/logs/router.py",
+          "line": 102,
+          "end_line": 123,
+          "label": "GET /paquetes"
+        }
+      ],
+      "tag": "/api/logs"
+    },
+    {
+      "id": "mock",
+      "type": "backend",
+      "label": "Fuente de ejemplo",
+      "sublabel": "historia y 37 paquetes reales",
+      "row": 1,
+      "col": 0,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/collectors/mock.py",
+          "line": 185,
+          "end_line": 199,
+          "label": "eventos por fuente"
+        },
+        {
+          "path": "backend/app/modules/logs/collectors/mock.py",
+          "line": 449,
+          "end_line": 466,
+          "label": "paquetes por filtro"
+        }
+      ]
+    },
+    {
+      "id": "filtros",
+      "type": "backend",
+      "label": "Filtros rápidos",
+      "sublabel": "12 filtros: registros y Wireshark",
+      "row": 1,
+      "col": 4,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/filtros.py",
+          "line": 25,
+          "end_line": 147,
+          "label": "FILTROS"
+        },
+        {
+          "path": "backend/app/modules/logs/filtros.py",
+          "line": 173,
+          "end_line": 215,
+          "label": "Criterio"
+        }
+      ]
+    },
+    {
+      "id": "parsers",
+      "type": "backend",
+      "label": "Intérpretes",
+      "sublabel": "srsRAN, Open5GS, consolas",
+      "row": 2,
+      "col": 0,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/parsers.py",
+          "line": 140,
+          "end_line": 183,
+          "label": "gNB/UE y core"
+        },
+        {
+          "path": "backend/app/modules/logs/parsers.py",
+          "line": 241,
+          "end_line": 259,
+          "label": "agrupar repetidos"
+        },
+        {
+          "path": "backend/app/modules/logs/parsers.py",
+          "line": 272,
+          "end_line": 300,
+          "label": "resumen de cada UE"
+        }
+      ]
+    },
+    {
+      "id": "real",
+      "type": "backend",
+      "label": "Fuente real",
+      "sublabel": "lee cada fuente y compone",
+      "row": 2,
+      "col": 2,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/collectors/real.py",
+          "line": 43,
+          "end_line": 51,
+          "label": "intérprete según el formato"
+        },
+        {
+          "path": "backend/app/modules/logs/collectors/real.py",
+          "line": 53,
+          "end_line": 78,
+          "label": "docker logs o lectura incremental"
+        },
+        {
+          "path": "backend/app/modules/logs/collectors/real.py",
+          "line": 80,
+          "end_line": 112,
+          "label": "eventos de las fuentes pedidas"
+        }
+      ]
+    },
+    {
+      "id": "fuentes",
+      "type": "backend",
+      "label": "Descubrimiento",
+      "sublabel": "rutas y UEs de la configuración",
+      "row": 3,
+      "col": 0,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 74,
+          "end_line": 83,
+          "label": "variables NEMOTEL_*"
+        },
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 118,
+          "end_line": 150,
+          "label": "un UE por configuración"
+        },
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 187,
+          "end_line": 243,
+          "label": "registros y capturas"
+        }
+      ]
+    },
+    {
+      "id": "incremental",
+      "type": "backend",
+      "label": "Lectura incremental",
+      "sublabel": "solo lo nuevo · huella · cerrojo",
+      "row": 3,
+      "col": 1,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/incremental.py",
+          "line": 116,
+          "end_line": 140,
+          "label": "leer"
+        },
+        {
+          "path": "backend/app/modules/logs/incremental.py",
+          "line": 88,
+          "end_line": 93,
+          "label": "detecta un fichero reescrito"
+        }
+      ]
+    },
+    {
+      "id": "lectura",
+      "type": "backend",
+      "label": "Registros del core",
+      "sublabel": "docker logs · guardados 2 s",
+      "row": 3,
+      "col": 2,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/lectura.py",
+          "line": 63,
+          "end_line": 77,
+          "label": "caché de 2 s"
+        },
+        {
+          "path": "backend/app/modules/logs/lectura.py",
+          "line": 79,
+          "end_line": 96,
+          "label": "docker logs --tail"
+        }
+      ]
+    },
+    {
+      "id": "motor",
+      "type": "backend",
+      "label": "Motor",
+      "sublabel": "ordena, filtra, agrupa y cuenta",
+      "row": 3,
+      "col": 3,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/motor.py",
+          "line": 13,
+          "end_line": 54,
+          "label": "componer"
+        }
+      ]
+    },
+    {
+      "id": "capturas",
+      "type": "backend",
+      "label": "Capturas",
+      "sublabel": "tshark acotado · 2 a la vez",
+      "row": 3,
+      "col": 4,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/capturas.py",
+          "line": 74,
+          "end_line": 82,
+          "label": "ajustes de Wireshark"
+        },
+        {
+          "path": "backend/app/modules/logs/capturas.py",
+          "line": 120,
+          "end_line": 148,
+          "label": "streaming con límite y tiempo"
+        },
+        {
+          "path": "backend/app/modules/logs/capturas.py",
+          "line": 201,
+          "end_line": 251,
+          "label": "paquetes con filtro"
+        }
+      ]
+    },
+    {
+      "id": "config",
+      "type": "database",
+      "label": "Configuración",
+      "sublabel": "gnb_zmq.yaml · ue_zmq*.conf",
+      "row": 4,
+      "col": 0,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 85,
+          "end_line": 106,
+          "label": "lee el YAML del gNB"
+        }
+      ]
+    },
+    {
+      "id": "ficheros",
+      "type": "database",
+      "label": "Registros",
+      "sublabel": "gnb.log, ue.log, consolas",
+      "row": 4,
+      "col": 1,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 236,
+          "end_line": 242,
+          "label": "nemotel_control.log"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "type": "external",
+      "label": "Core Open5GS",
+      "sublabel": "contenedor open5gs_5gc",
+      "row": 4,
+      "col": 2,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 82,
+          "end_line": 82,
+          "label": "NEMOTEL_CORE_CONTAINER"
+        }
+      ]
+    },
+    {
+      "id": "pcaps",
+      "type": "database",
+      "label": "Capturas PCAP",
+      "sublabel": "MAC, NGAP y NAS",
+      "row": 4,
+      "col": 3,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 85,
+          "end_line": 106,
+          "label": "mac_filename y ngap_filename"
+        }
+      ]
+    },
+    {
+      "id": "tshark",
+      "type": "external",
+      "label": "tshark",
+      "sublabel": "perfil «5G» de la instalación",
+      "row": 4,
+      "col": 4,
+      "size": [
+        176,
+        60
+      ],
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/capturas.py",
+          "line": 24,
+          "end_line": 31,
+          "label": "DLT 148, 149, 152 y 157"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Backend: módulo logs (solo lectura)",
+      "wraps": [
+        "router",
+        "mock",
+        "filtros",
+        "parsers",
+        "real",
+        "fuentes",
+        "incremental",
+        "lectura",
+        "motor",
+        "capturas"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Laboratorio 5G (este equipo)",
+      "wraps": [
+        "config",
+        "ficheros",
+        "core",
+        "pcaps",
+        "tshark"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "pestana-router",
+      "from": "pestana",
+      "to": "router",
+      "label": "GET /eventos · /paquetes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "router-mock",
+      "from": "router",
+      "to": "mock",
+      "label": "mock",
+      "variant": "dashed"
+    },
+    {
+      "id": "router-filtros",
+      "from": "router",
+      "to": "filtros",
+      "label": "filtro rápido"
+    },
+    {
+      "id": "router-real",
+      "from": "router",
+      "to": "real",
+      "label": "NEMOTEL_SOURCE=real"
+    },
+    {
+      "id": "mock-parsers",
+      "from": "mock",
+      "to": "parsers",
+      "label": "mismos intérpretes"
+    },
+    {
+      "id": "real-parsers",
+      "from": "real",
+      "to": "parsers",
+      "label": "interpreta"
+    },
+    {
+      "id": "real-fuentes",
+      "from": "real",
+      "to": "fuentes",
+      "label": "qué leer"
+    },
+    {
+      "id": "real-incremental",
+      "from": "real",
+      "to": "incremental",
+      "label": "gNB, UE y control"
+    },
+    {
+      "id": "real-lectura",
+      "from": "real",
+      "to": "lectura",
+      "label": "core"
+    },
+    {
+      "id": "real-motor",
+      "from": "real",
+      "to": "motor",
+      "label": "filtra y agrupa"
+    },
+    {
+      "id": "real-capturas",
+      "from": "real",
+      "to": "capturas",
+      "label": "paquetes"
+    },
+    {
+      "id": "fuentes-config",
+      "from": "fuentes",
+      "to": "config",
+      "label": "lee"
+    },
+    {
+      "id": "incremental-ficheros",
+      "from": "incremental",
+      "to": "ficheros",
+      "label": "bytes nuevos"
+    },
+    {
+      "id": "lectura-core",
+      "from": "lectura",
+      "to": "core",
+      "label": "docker logs --tail"
+    },
+    {
+      "id": "capturas-tshark",
+      "from": "capturas",
+      "to": "tshark",
+      "label": "sin shell, con límite",
+      "variant": "security"
+    },
+    {
+      "id": "tshark-pcaps",
+      "from": "tshark",
+      "to": "pcaps",
+      "label": "lee"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Un clic, dos vistas",
+      "items": [
+        "Cada filtro rápido tiene una cara para los registros (nivel, capas, expresión) y otra de Wireshark",
+        "«Registro del UE»: líneas de registration/attach y nas-5gs.mm.message_type in {0x41, 0x42, 0x43, 0x44}",
+        "Los DLT de usuario 148, 149, 152 y 157 de la instalación van como opciones de tshark"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Un gnb.log de 42 MB",
+      "items": [
+        "La primera lectura mira la ventana final; después, solo los bytes añadidos",
+        "Con el ruido de radio oculto, PHY, SCHED y MAC se apartan sin interpretarlos",
+        "GET /eventos tarda 0,16 s sobre el laboratorio real"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Solo lectura",
+      "items": [
+        "Ninguna ruta cambia el laboratorio y todas exigen un Host local (DNS rebinding)",
+        "tshark sin shell, con 20 s como máximo, dos a la vez y parado al pasar del límite",
+        "Fuente o captura desconocida: 404; filtro no válido: 422 con el error de tshark"
+      ]
+    }
+  ]
+}

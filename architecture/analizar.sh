@@ -31,7 +31,7 @@ if ! command -v node >/dev/null 2>&1; then
   echo "Falta Node.js (se necesita para ejecutar Archify)." >&2
   exit 1
 fi
-for modulo in salud seguridad_ue asistente; do
+for modulo in salud seguridad_ue asistente laboratorio logs; do
   if [ ! -d "$RAIZ/backend/app/modules/$modulo" ]; then
     echo "Falta el módulo «$modulo» en la rama actual." >&2
     echo "El diagrama describe el proyecto completo: fusiona antes main, salud y feat/asistente." >&2
