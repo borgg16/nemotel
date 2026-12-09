@@ -15,6 +15,7 @@ Además guarda en el historial cada intento de registro terminado.
 """
 
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from ..ajustes import AjustesSeguridad
@@ -45,6 +46,19 @@ def ultimo_rnti(lineas: list[str]) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class _UELab:
+    """Lo que se sabe del UE del laboratorio (el único srsue que lanza el módulo)."""
+
+    id: str
+    imsi: str | None
+    dnn: str | None
+    rnti: str | None
+    ip: str | None
+    bloqueado: bool
+    recuento: registros_ue.Recuento
+
+
 class FuenteReal:
     def __init__(
         self,
@@ -63,73 +77,90 @@ class FuenteReal:
 
     def observaciones(self, ahora: datetime | None = None) -> list[Observacion]:
         ahora = ahora or datetime.now(timezone.utc)
-        a = self._ajustes
-        avisos = []
+        lineas = self._leer_log(self._ajustes.ue_log)
+        avisos = self._avisos(lineas)
+        lab = self._ue_laboratorio(lineas, ahora)
 
-        lineas = self._leer_log(a.ue_log)
-        if not lineas:
-            avisos.append(f"No hay registros del UE: no se puede leer {a.ue_log} (NEMOTEL_LAB_DIR o NEMOTEL_LAB_LOGS).")
-        if not self._colector.conectado() and self._colector.edad() is None:
-            avisos.append("Sin conexión con el WebSocket de métricas del gNB: no hay datos de tráfico por UE.")
-
-        imsi = registros_ue.imsi_de_config(a.ue_config)
-        dnn = dnn_de_config(a.ue_config)
-        intentos = registros_ue.intentos(lineas, ahora)
-        self._historial.guardar_intentos(intentos, imsi)
-        recuento = registros_ue.contar(lineas, ahora)
-        rnti_lab = ultimo_rnti(lineas)
-        ip_lab = next((i.ip for i in reversed(intentos) if i.ok and i.ip), None)
-        lab_bloqueado = self._historial.esta_bloqueado(imsi)
-        lab_limitado = False
-        id_lab = f"imsi-{imsi}" if imsi else "ue-laboratorio"
-
-        observaciones: list[Observacion] = []
-        for t in self._colector.ues():
-            es_lab = rnti_lab is not None and t.rnti == rnti_lab
-            if es_lab:
-                lab_limitado = self._limitado()
-            observaciones.append(
-                Observacion(
-                    id=id_lab if es_lab else f"rnti-{t.rnti}",
-                    rnti=t.rnti,
-                    imsi=imsi if es_lab else None,
-                    ip=ip_lab if es_lab else None,
-                    dnn=dnn if es_lab and ip_lab else None,
-                    ul_mbps=t.ul_mbps,
-                    dl_mbps=t.dl_mbps,
-                    serie_ul=[Punto(ts=datetime.fromtimestamp(ts, timezone.utc), value=v) for ts, v in t.serie_ul],
-                    registros_ultimo_min=recuento.intentos if es_lab else None,
-                    fallos_registro_ultimo_min=recuento.fallos if es_lab else None,
-                    bloqueado=lab_bloqueado if es_lab else False,
-                    limitado=lab_limitado if es_lab else False,
-                    controlable=es_lab and imsi is not None,
-                )
-            )
-
-        # El UE del laboratorio fuera de la celda: bloqueado, o intentando registrarse sin conseguirlo
-        if not any(o.id == id_lab for o in observaciones) and (
-            lab_bloqueado or recuento.intentos or recuento.fallos
-        ):
-            observaciones.append(
-                Observacion(
-                    id=id_lab,
-                    rnti=rnti_lab,
-                    imsi=imsi,
-                    registros_ultimo_min=recuento.intentos,
-                    fallos_registro_ultimo_min=recuento.fallos,
-                    bloqueado=lab_bloqueado,
-                    controlable=imsi is not None,
-                )
-            )
-
-        # Otros UEs bloqueados (por IMSI) que ya no están en la celda
-        presentes = {o.id for o in observaciones}
-        for b in self._historial.bloqueados():
-            id_b = f"imsi-{b['imsi']}"
-            if id_b not in presentes:
-                observaciones.append(
-                    Observacion(id=id_b, rnti=b["rnti"], imsi=b["imsi"], bloqueado=True, controlable=True)
-                )
+        observaciones = [self._observacion_en_celda(t, lab) for t in self._colector.ues()]
+        fuera_de_celda = self._laboratorio_fuera_de_celda(lab, observaciones)
+        if fuera_de_celda is not None:
+            observaciones.append(fuera_de_celda)
+        observaciones.extend(self._bloqueados_ausentes({o.id for o in observaciones}))
 
         self.avisos = avisos
         return observaciones
+
+    def _avisos(self, lineas: list[str]) -> list[str]:
+        """Por qué faltan datos, para mostrarlo en la pantalla."""
+        avisos = []
+        if not lineas:
+            ruta = self._ajustes.ue_log
+            avisos.append(f"No hay registros del UE: no se puede leer {ruta} (NEMOTEL_LAB_DIR o NEMOTEL_LAB_LOGS).")
+        if not self._colector.conectado() and self._colector.edad() is None:
+            avisos.append("Sin conexión con el WebSocket de métricas del gNB: no hay datos de tráfico por UE.")
+        return avisos
+
+    def _ue_laboratorio(self, lineas: list[str], ahora: datetime) -> _UELab:
+        """Lo que se sabe del UE del laboratorio; guarda en el historial sus intentos de registro."""
+        a = self._ajustes
+        imsi = registros_ue.imsi_de_config(a.ue_config)
+        intentos = registros_ue.intentos(lineas, ahora)
+        self._historial.guardar_intentos(intentos, imsi)
+        return _UELab(
+            id=f"imsi-{imsi}" if imsi else "ue-laboratorio",
+            imsi=imsi,
+            dnn=dnn_de_config(a.ue_config),
+            rnti=ultimo_rnti(lineas),
+            ip=next((i.ip for i in reversed(intentos) if i.ok and i.ip), None),
+            bloqueado=self._historial.esta_bloqueado(imsi),
+            recuento=registros_ue.contar(lineas, ahora),
+        )
+
+    def _observacion_en_celda(self, t, lab: _UELab) -> Observacion:
+        """Un UE de la celda. Solo el del laboratorio (mismo C-RNTI) lleva registros, bloqueo y control."""
+        es_lab = lab.rnti is not None and t.rnti == lab.rnti
+        comunes = dict(
+            rnti=t.rnti,
+            ul_mbps=t.ul_mbps,
+            dl_mbps=t.dl_mbps,
+            serie_ul=[Punto(ts=datetime.fromtimestamp(ts, timezone.utc), value=v) for ts, v in t.serie_ul],
+        )
+        if not es_lab:
+            return Observacion(id=f"rnti-{t.rnti}", **comunes)
+        return Observacion(
+            id=lab.id,
+            imsi=lab.imsi,
+            ip=lab.ip,
+            dnn=lab.dnn if lab.ip else None,
+            registros_ultimo_min=lab.recuento.intentos,
+            fallos_registro_ultimo_min=lab.recuento.fallos,
+            bloqueado=lab.bloqueado,
+            limitado=self._limitado(),
+            controlable=lab.imsi is not None,
+            **comunes,
+        )
+
+    @staticmethod
+    def _laboratorio_fuera_de_celda(lab: _UELab, observaciones: list[Observacion]) -> Observacion | None:
+        """El UE del laboratorio fuera de la celda: bloqueado, o intentando registrarse sin conseguirlo."""
+        if any(o.id == lab.id for o in observaciones):
+            return None
+        if not (lab.bloqueado or lab.recuento.intentos or lab.recuento.fallos):
+            return None
+        return Observacion(
+            id=lab.id,
+            rnti=lab.rnti,
+            imsi=lab.imsi,
+            registros_ultimo_min=lab.recuento.intentos,
+            fallos_registro_ultimo_min=lab.recuento.fallos,
+            bloqueado=lab.bloqueado,
+            controlable=lab.imsi is not None,
+        )
+
+    def _bloqueados_ausentes(self, presentes: set[str]) -> list[Observacion]:
+        """Otros UEs bloqueados (por IMSI) que ya no están en la celda, para poder liberarlos."""
+        return [
+            Observacion(id=f"imsi-{b['imsi']}", rnti=b["rnti"], imsi=b["imsi"], bloqueado=True, controlable=True)
+            for b in self._historial.bloqueados()
+            if f"imsi-{b['imsi']}" not in presentes
+        ]

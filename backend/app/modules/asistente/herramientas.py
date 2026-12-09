@@ -325,26 +325,36 @@ def compactar(valor: Any, raiz: bool = True) -> Any:
     if _es_serie(valor):
         return resumir_serie(valor)
     if isinstance(valor, dict):
-        metrica = not raiz and "value" in valor and "state" in valor
-        resultado = {}
-        for k, v in valor.items():
-            if metrica and k in ("ts", "source"):
-                continue
-            if k in CLAVES_ESTADO and v in ESTADOS:
-                resultado[k] = ESTADOS[v]
-            elif k == "counts" and isinstance(v, dict):  # recuento por estado del aviso global
-                resultado[k] = {ESTADOS.get(e, e): n for e, n in v.items()}
-            else:
-                resultado[k] = compactar(v, raiz=False)
-        return resultado
+        return _compactar_dict(valor, raiz)
     if isinstance(valor, list):
-        recortada = [compactar(v, raiz=False) for v in valor[:MAX_ELEMENTOS]]
-        if len(valor) > MAX_ELEMENTOS:
-            recortada.append(f"… y {len(valor) - MAX_ELEMENTOS} más")
-        return recortada
+        return _compactar_lista(valor)
     if isinstance(valor, float):
         return int(valor) if valor.is_integer() else round(valor, 2)  # «8 UEs», no «8.0 UEs»
     return valor
+
+
+def _compactar_dict(valor: dict, raiz: bool) -> dict:
+    metrica = not raiz and "value" in valor and "state" in valor
+    return {
+        k: _compactar_campo(k, v)
+        for k, v in valor.items()
+        if not (metrica and k in ("ts", "source"))  # repiten los de la raíz
+    }
+
+
+def _compactar_campo(clave: str, valor: Any) -> Any:
+    if clave in CLAVES_ESTADO and valor in ESTADOS:
+        return ESTADOS[valor]
+    if clave == "counts" and isinstance(valor, dict):  # recuento por estado del aviso global
+        return {ESTADOS.get(e, e): n for e, n in valor.items()}
+    return compactar(valor, raiz=False)
+
+
+def _compactar_lista(valor: list) -> list:
+    recortada = [compactar(v, raiz=False) for v in valor[:MAX_ELEMENTOS]]
+    if len(valor) > MAX_ELEMENTOS:
+        recortada.append(f"… y {len(valor) - MAX_ELEMENTOS} más")
+    return recortada
 
 
 # --- Ejecución ----------------------------------------------------------------------------------

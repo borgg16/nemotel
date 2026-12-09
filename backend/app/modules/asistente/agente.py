@@ -31,7 +31,7 @@ Lo que sí persiste es el registro de propuestas (auditoria.py).
 """
 
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Annotated, Any
 
 from langchain_core.messages import AIMessage, AIMessageChunk, AnyMessage, HumanMessage, SystemMessage, ToolMessage
@@ -238,40 +238,48 @@ class Asistente:
         llamadas = estado["messages"][-1].tool_calls
         anteriores = [texto_de(m.content) for m in estado["messages"] if isinstance(m, ToolMessage)]
         salida: dict[str, str] = {}
-        propuesta = None
 
         async with cliente_interno(self._app) as cliente:
-            acciones = [c for c in llamadas if (h := POR_NOMBRE.get(c["name"])) and h.tipo == "accion"]
-            for sobrante in acciones[1:]:
-                salida[sobrante["id"]] = "Solo se puede proponer una acción cada vez: propón esta cuando se resuelva la anterior."
-            if acciones:
-                llamada = acciones[0]
-                try:
-                    herramienta, args = validar(llamada["name"], llamada["args"])
-                except ErrorHerramienta as error:
-                    salida[llamada["id"]] = str(error)
-                else:
-                    revision = await revisar(cliente, herramienta, args, anteriores)
-                    if revision.procede:
-                        propuesta = proponer(herramienta, args, llamada["id"], hilo_id, revision.aviso)
-                        propuesta = propuesta.model_dump(mode="json")
-                    else:
-                        salida[llamada["id"]] = revision.mensaje
-
-            for llamada in llamadas:
-                if llamada["id"] in salida or (propuesta and llamada["id"] == propuesta["id"]):
-                    continue
-                try:
-                    herramienta, args = validar(llamada["name"], llamada["args"])
-                except ErrorHerramienta as error:
-                    salida[llamada["id"]] = str(error)
-                    continue
-                salida[llamada["id"]] = await leer(cliente, herramienta, args)
+            propuesta = await self._revisar_accion(cliente, llamadas, anteriores, hilo_id, salida)
+            await self._ejecutar_lecturas(cliente, llamadas, propuesta, salida)
 
         mensajes = [
             ToolMessage(content=salida[c["id"]], tool_call_id=c["id"], name=c["name"]) for c in llamadas if c["id"] in salida
         ]
         return {"messages": mensajes, "propuesta": propuesta}
+
+    @staticmethod
+    async def _revisar_accion(cliente, llamadas, anteriores, hilo_id, salida) -> dict | None:
+        """La acción pedida, si procede, como propuesta; si no, el motivo queda en `salida`."""
+        acciones = [c for c in llamadas if (h := POR_NOMBRE.get(c["name"])) and h.tipo == "accion"]
+        for sobrante in acciones[1:]:
+            salida[sobrante["id"]] = "Solo se puede proponer una acción cada vez: propón esta cuando se resuelva la anterior."
+        if not acciones:
+            return None
+        llamada = acciones[0]
+        try:
+            herramienta, args = validar(llamada["name"], llamada["args"])
+        except ErrorHerramienta as error:
+            salida[llamada["id"]] = str(error)
+            return None
+        revision = await revisar(cliente, herramienta, args, anteriores)
+        if not revision.procede:
+            salida[llamada["id"]] = revision.mensaje
+            return None
+        return proponer(herramienta, args, llamada["id"], hilo_id, revision.aviso).model_dump(mode="json")
+
+    @staticmethod
+    async def _ejecutar_lecturas(cliente, llamadas, propuesta, salida) -> None:
+        """Las demás llamadas (las lecturas) se ejecutan y su resultado queda en `salida`."""
+        for llamada in llamadas:
+            if llamada["id"] in salida or (propuesta and llamada["id"] == propuesta["id"]):
+                continue
+            try:
+                herramienta, args = validar(llamada["name"], llamada["args"])
+            except ErrorHerramienta as error:
+                salida[llamada["id"]] = str(error)
+                continue
+            salida[llamada["id"]] = await leer(cliente, herramienta, args)
 
     @staticmethod
     def _tras_herramientas(estado: Estado) -> str:
@@ -330,59 +338,91 @@ class Asistente:
         se retiene en vez de enviarse a trozos: si da cifras sin consultar, se le corrige y ese texto
         (posiblemente inventado) no llega nunca a la pantalla. Al reanudar tras una aprobación ya hay
         datos, así que se envía a trozos desde el principio."""
-        hubo_tokens = False
-        retenido = ""
-        filtro = FiltroPensamiento()  # por si el modelo escribe su razonamiento dentro del texto
+        traductor = _Traductor(self.auditoria, consulto)
         try:
             async for modo, datos in self.grafo.astream(
                 entrada, self._config(hilo_id), stream_mode=["messages", "updates"]
             ):
-                if modo == "messages":
-                    trozo, meta = datos
-                    if meta.get("langgraph_node") == "modelo" and isinstance(trozo, AIMessageChunk):
-                        crudo = texto_de(trozo.content)
-                        hubo_tokens = hubo_tokens or bool(crudo)
-                        texto = filtro(crudo)
-                        if texto and consulto:
-                            yield {"tipo": "texto", "texto": texto}
-                        else:
-                            retenido += texto
-                    continue
-                for nodo, valor in datos.items():
-                    if nodo == "__interrupt__":
-                        for parada in valor:
-                            propuesta = Propuesta.model_validate(parada.value)
-                            self.auditoria.guardar(propuesta)
-                            yield {"tipo": "propuesta", "propuesta": propuesta.model_dump(mode="json")}
-                    elif nodo == "filtro" and valor:  # fuera de alcance: el rechazo fijo
-                        yield {"tipo": "texto", "texto": texto_de(valor["messages"][-1].content)}
-                    elif nodo == "modelo" and valor:
-                        mensajes = valor["messages"]
-                        mensaje = next(m for m in reversed(mensajes) if isinstance(m, AIMessage))
-                        # el resto del texto (o entero, si el modelo no envió trozos)
-                        resto = filtro.final() if hubo_tokens else sin_pensamiento(texto_de(mensaje.content))
-                        texto = resto if consulto else retenido + resto
-                        correccion = mensajes[-1] if isinstance(mensajes[-1], HumanMessage) else None
-                        if correccion is not None and correccion.content == CORRECCION_SIN_DATOS:
-                            texto = ""  # respuesta sin datos consultados: no se enseña
-                        if texto:
-                            yield {"tipo": "texto", "texto": texto}
-                        hubo_tokens, retenido, filtro = False, "", FiltroPensamiento()
-                        for llamada in getattr(mensaje, "tool_calls", None) or []:
-                            consulto = True
-                            yield {"tipo": "herramienta", "nombre": llamada["name"], "args": llamada["args"]}
-                        if correccion is not None:
-                            detalle = (
-                                "El asistente revisa su respuesta: iba a contestar sin consultar los datos."
-                                if correccion.content == CORRECCION_SIN_DATOS
-                                else "El asistente revisa su respuesta: no había creado la propuesta."
-                            )
-                            yield {"tipo": "aviso", "detalle": detalle}
+                for evento in traductor.traducir(modo, datos):
+                    yield evento
         except Exception as error:  # Ollama caído, modelo sin descargar…: se explica en el chat
             yield {"tipo": "error", "detalle": explicar_error(error, self._ajustes)}
-        if retenido:
-            yield {"tipo": "texto", "texto": retenido}
+        if traductor.retenido:
+            yield {"tipo": "texto", "texto": traductor.retenido}
         yield {"tipo": "fin", "hilo_id": hilo_id}
+
+
+class _Traductor:
+    """Traduce los mensajes que emite el grafo a los eventos del contrato y guarda lo que queda a medias
+    de la respuesta del modelo (el texto retenido y el filtro del razonamiento).
+
+    Sus métodos son generadores a propósito: cada evento sale en cuanto se produce, antes de seguir
+    con lo siguiente (p. ej. una propuesta se guarda en la auditoría justo antes de enviarse)."""
+
+    def __init__(self, auditoria, consulto: bool):
+        self._auditoria = auditoria
+        self.consulto = consulto  # ¿ha consultado ya el modelo alguna herramienta en esta pregunta?
+        self._nueva_respuesta()
+
+    def _nueva_respuesta(self) -> None:
+        self.hubo_tokens = False
+        self.retenido = ""
+        self._filtro = FiltroPensamiento()  # por si el modelo escribe su razonamiento dentro del texto
+
+    def traducir(self, modo: str, datos) -> Iterator[dict]:
+        if modo == "messages":
+            yield from self._trozo(*datos)
+            return
+        for nodo, valor in datos.items():
+            yield from self._actualizacion(nodo, valor)
+
+    def _trozo(self, trozo, meta) -> Iterator[dict]:
+        if meta.get("langgraph_node") != "modelo" or not isinstance(trozo, AIMessageChunk):
+            return
+        crudo = texto_de(trozo.content)
+        self.hubo_tokens = self.hubo_tokens or bool(crudo)
+        texto = self._filtro(crudo)
+        if texto and self.consulto:
+            yield {"tipo": "texto", "texto": texto}
+        else:
+            self.retenido += texto
+
+    def _actualizacion(self, nodo: str, valor) -> Iterator[dict]:
+        if nodo == "__interrupt__":
+            yield from self._propuestas(valor)
+        elif nodo == "filtro" and valor:  # fuera de alcance: el rechazo fijo
+            yield {"tipo": "texto", "texto": texto_de(valor["messages"][-1].content)}
+        elif nodo == "modelo" and valor:
+            yield from self._respuesta_del_modelo(valor["messages"])
+
+    def _propuestas(self, paradas) -> Iterator[dict]:
+        for parada in paradas:
+            propuesta = Propuesta.model_validate(parada.value)
+            self._auditoria.guardar(propuesta)
+            yield {"tipo": "propuesta", "propuesta": propuesta.model_dump(mode="json")}
+
+    def _respuesta_del_modelo(self, mensajes) -> Iterator[dict]:
+        mensaje = next(m for m in reversed(mensajes) if isinstance(m, AIMessage))
+        # el resto del texto (o entero, si el modelo no envió trozos)
+        resto = self._filtro.final() if self.hubo_tokens else sin_pensamiento(texto_de(mensaje.content))
+        texto = resto if self.consulto else self.retenido + resto
+        correccion = mensajes[-1] if isinstance(mensajes[-1], HumanMessage) else None
+        sin_datos = correccion is not None and correccion.content == CORRECCION_SIN_DATOS
+        if sin_datos:
+            texto = ""  # respuesta sin datos consultados: no se enseña
+        if texto:
+            yield {"tipo": "texto", "texto": texto}
+        self._nueva_respuesta()
+        for llamada in getattr(mensaje, "tool_calls", None) or []:
+            self.consulto = True
+            yield {"tipo": "herramienta", "nombre": llamada["name"], "args": llamada["args"]}
+        if correccion is not None:
+            detalle = (
+                "El asistente revisa su respuesta: iba a contestar sin consultar los datos."
+                if sin_datos
+                else "El asistente revisa su respuesta: no había creado la propuesta."
+            )
+            yield {"tipo": "aviso", "detalle": detalle}
 
 
 def explicar_error(error: Exception, ajustes: AjustesAsistente) -> str:
