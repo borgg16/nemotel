@@ -51,9 +51,10 @@ def comando_manual(accion: Accion, script: Path | None = None, ue: str | None = 
 
 
 def motivo_no_disponible(
-    script: Path | None = None, buscar: Callable[[str], str | None] = shutil.which, env: dict[str, str] | None = None
+    script: Path | None = None, buscar: Callable[[str], str | None] | None = None, env: dict[str, str] | None = None
 ) -> str | None:
     """Por qué no se puede abrir una terminal, o None si se puede."""
+    buscar = buscar or shutil.which  # al llamar (no al definir): así las pruebas pueden sustituir shutil.which
     script = script or script_lab()
     if not script.is_file() or not os.access(script, os.X_OK):
         return f"Falta scripts/lab.sh o no es ejecutable ({script})."
@@ -67,7 +68,7 @@ def motivo_no_disponible(
 def abrir_terminal(
     accion: Accion,
     script: Path | None = None,
-    buscar: Callable[[str], str | None] = shutil.which,
+    buscar: Callable[[str], str | None] | None = None,
     lanzar: Callable[..., subprocess.Popen] = subprocess.Popen,
     env: dict[str, str] | None = None,
     espera_fallo_s: float = 1.0,
@@ -76,6 +77,7 @@ def abrir_terminal(
     ue: str | None = None,
 ) -> Lanzamiento:
     """Lanza la terminal con `scripts/lab.sh <acción> [ue]`. No espera a que termine: el progreso lo lee la API."""
+    buscar = buscar or shutil.which
     script = script or script_lab()
     motivo = motivo_no_disponible(script, buscar, env)
     if motivo:
