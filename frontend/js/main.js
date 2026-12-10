@@ -5,6 +5,7 @@ import { clear } from "./core/dom.js";
 import { store } from "./core/store.js";
 import { loadStyles } from "./core/styles.js";
 import { initTheme } from "./core/theme.js";
+import { iniciarTraductor } from "./core/traductor.js";
 import { MODULES } from "./modules/registry.js";
 import { stateMessage } from "./shared/state-message.js";
 import { capturarToken } from "./shared/token.js";
@@ -58,6 +59,7 @@ async function navigate() {
 
 capturarToken(); // antes de enrutar: #token=… no es una pestaña
 initTheme();
+iniciarTraductor(); // con un idioma distinto del español, traduce lo que se pinta (core/i18n.js)
 mountSidebar(document.getElementById("sidebar"));
 initShortcuts({ modules: MODULES, go });
 mountHeader(document.getElementById("header"));

@@ -1,9 +1,11 @@
 // Formato de números, unidades y fechas en español de España (coma decimal, hora de 24 h).
+import { locale, t } from "./i18n.js";
+
 
 const NBSP = " "; // espacio que no se parte entre el número y su unidad
 
-const nf = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
-const nf1 = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nf = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 });
+const nf1 = new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** 6.96 → "6,96" */
 export const fmt = (value) => nf.format(value);
@@ -41,10 +43,10 @@ export function fmtValue(indicator) {
 /** Tiempo transcurrido: "hace 2 s", "hace 3 min", "hace 1 h". */
 export function ago(sinceMs, nowMs = Date.now()) {
   const s = Math.max(0, Math.round((nowMs - sinceMs) / 1000));
-  if (s < 60) return `hace ${s} s`;
+  if (s < 60) return t("hace {n} s", { n: s });
   const m = Math.floor(s / 60);
-  if (m < 60) return `hace ${m} min`;
-  return `hace ${Math.floor(m / 60)} h`;
+  if (m < 60) return t("hace {n} min", { n: m });
+  return t("hace {n} h", { n: Math.floor(m / 60) });
 }
 
 /** Fecha ISO en UTC sin milésimas: 2026-12-02T10:00:03Z */

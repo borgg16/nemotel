@@ -15,6 +15,7 @@ import { badge } from "../../core/status.js";
 import { botonEvidencias } from "../../shared/evidencia.js";
 import { panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
+import { locale } from "../../core/i18n.js";
 
 /**
  * POST a una ruta con efecto real (simulador, acciones sobre un UE): core/api.js añade la cabecera X-Nemotel
@@ -254,8 +255,8 @@ const RESULTADO = {
 
 function hora(ts) {
   const fecha = new Date(ts);
-  const dia = fecha.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" });
-  return `${dia} ${fecha.toLocaleTimeString("es-ES", { hour12: false })}`;
+  const dia = fecha.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" });
+  return `${dia} ${fecha.toLocaleTimeString(locale(), { hour12: false })}`;
 }
 
 const segundos = (s) => withUnit(fmt(s), "s");

@@ -161,7 +161,23 @@ Mientras no exista, lo que ya es común está en `backend/app/core/seguridad.py`
 
 Seguridad UE y Asistente dependen además del servicio compartido de acciones (sección 10).
 
-## 12. Proteger `main` en GitHub
+## 12. Idiomas (español e inglés)
+
+La interfaz se escribe en español, como hasta ahora. El inglés sale de un diccionario
+`frontend/js/i18n/en.js` con líneas «texto en español → texto en inglés»; el traductor
+(`frontend/js/core/traductor.js`) traduce lo que pinta cada módulo, y también lo que llega de la API,
+en cuanto aparece. El botón ES/EN de la cabecera cambia el idioma y el navegador lo recuerda.
+
+- **Un texto nuevo**: escríbelo en español en tu módulo y añade su línea a `en.js`. Si tiene partes
+  variables, con llaves: `"Riesgo {n}": "Risk {n}"`. Un texto con « · » se traduce por partes.
+- **Lo que no se debe traducir** (logs, datos, lo que escribe el asistente): dentro de un elemento con
+  `data-sin-traducir`.
+- **Ver lo que falta**: `python3 scripts/textos_sin_traducir.py`.
+- **Otro idioma**: copia `en.js` como `fr.js`, tradúcelo y añade una línea a `IDIOMAS` en `core/i18n.js`.
+- En código nuevo puedes pedir el texto directamente: `t("Riesgo {n}", { n: 85 })`. Para números y
+  fechas, `locale()` en lugar de `"es-ES"`.
+
+## 13. Proteger `main` en GitHub
 
 Lo hace quien administra el repositorio, una sola vez, en **Settings → Branches → Add branch ruleset** (o «Add rule») para `main`:
 
@@ -174,7 +190,7 @@ Sin estos ajustes, `CODEOWNERS` y el flujo de pruebas avisan pero no impiden nad
 
 En `.github/CODEOWNERS`, sustituid los marcadores `@usuario` de cada módulo por el usuario de GitHub de su responsable.
 
-## 13. Problemas conocidos
+## 14. Problemas conocidos
 
 - **`python3 -m venv` falla con «ensurepip is not available»:** instalar el paquete del sistema con `sudo apt install python3.12-venv`, borrar la carpeta `.venv` a medias y repetir.
 - **Un comando de git dice que no encuentra un fichero:** estáis en otra carpeta. Los comandos de git se lanzan desde la raíz del repositorio, o con rutas relativas a donde estéis.

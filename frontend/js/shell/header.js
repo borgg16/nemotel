@@ -8,6 +8,7 @@ import { h } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { store } from "../core/store.js";
 import { toggleTheme } from "../core/theme.js";
+import { cambiarIdioma, siguienteIdioma } from "../core/i18n.js";
 import { ago } from "../core/format.js";
 import { STATES, badge } from "../core/status.js";
 import { MODULES } from "../modules/registry.js";
@@ -50,6 +51,14 @@ export function mountHeader(root) {
   const pause = pauseButton(store, { pauseLabel: "Pausar vista", resumeLabel: "Reanudar vista", showKbd: true });
 
   const themeButton = h("button", { class: "btn btn--icon", type: "button", onClick: toggleTheme });
+  // Idioma: el botón dice a cuál se cambia (ES ↔ EN); la elección se guarda en el navegador
+  const otro = siguienteIdioma();
+  const langButton = h(
+    "button",
+    { class: "btn btn--icon mono", type: "button", "aria-label": `Cambiar a ${otro.nombre}`, title: `Cambiar a ${otro.nombre}`,
+      lang: otro.id, onClick: () => cambiarIdioma(otro.id) },
+    otro.corto,
+  );
   const helpButton = h(
     "button",
     { class: "btn btn--icon", type: "button", "aria-label": "Atajos de teclado", onClick: openShortcuts },
@@ -93,6 +102,7 @@ export function mountHeader(root) {
         pause.el,
         h("span", { class: "divider", "aria-hidden": "true" }),
         themeButton,
+        langButton,
         helpButton,
         settingsButton,
         avatar,

@@ -3,6 +3,7 @@
 import { getJSON } from "../../core/api.js";
 import { h, svgEl } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
+import { locale } from "../../core/i18n.js";
 
 export const API = "/api/logs";
 
@@ -83,7 +84,7 @@ export function hora(ts, hoy = new Date()) {
 
 export function fechaLarga(ts) {
   if (!ts) return "Sin fecha (la consola no la escribe)";
-  return new Date(ts).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "medium" });
+  return new Date(ts).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "medium" });
 }
 
 export function bytes(n) {
@@ -93,7 +94,7 @@ export function bytes(n) {
   return `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
 }
 
-export const entero = (n) => (typeof n === "number" ? n.toLocaleString("es-ES") : "—");
+export const entero = (n) => (typeof n === "number" ? n.toLocaleString(locale()) : "—");
 
 /** Copia un texto al portapapeles y avisa. */
 export async function copiar(texto, toast, que = "Copiado") {

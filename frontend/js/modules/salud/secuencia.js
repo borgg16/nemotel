@@ -6,6 +6,7 @@ import { clear, h } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { badge } from "../../core/status.js";
 import { botonEvidencias } from "../../shared/evidencia.js";
+import { locale } from "../../core/i18n.js";
 
 // Estado de un paso → estado de la interfaz (siempre icono y texto)
 const ESTADO = {
@@ -15,8 +16,8 @@ const ESTADO = {
   en_curso: ["na", "En curso"],
 };
 
-const segundos = (s) => (s == null ? "—" : `${s.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`);
-const hora = (ts) => new Date(ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const segundos = (s) => (s == null ? "—" : `${s.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`);
+const hora = (ts) => new Date(ts).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export function vistaSecuencia() {
   const titulo = h("h3", { class: "ctl__titulo" });
