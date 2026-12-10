@@ -388,3 +388,86 @@ def test_el_estado_dice_a_que_ue_se_aplico_la_ultima_accion(local, real):
     escribir_estado(real.carpeta, accion="parar_ue", ue="ue2", estado="ok", mensaje="UE ue2 detenido")
     d = local.get("/api/laboratorio/estado").json()
     assert d["accion"] == "parar_ue" and d["accion_ue"] == "ue2"
+
+
+# --- Secuencia paso a paso (T24) ----------------------------------------------------------------------------
+
+PASOS = [
+    {"n": 1, "evento": "inicio", "ts": "2026-12-10T10:00:00.000Z", "texto": "Lanzando el gNB…"},
+    {"n": 1, "evento": "fin", "ts": "2026-12-10T10:00:01.500Z", "estado": "ok"},
+    {"n": 2, "evento": "inicio", "ts": "2026-12-10T10:00:01.500Z", "texto": "Esperando «gNB started»…"},
+    {"n": 2, "evento": "evidencia", "tipo": "log", "ts": "2026-12-10T10:00:04Z", "ruta": "/lab/Logs/gnb_consola.log",
+     "linea": 41, "texto": "==== gNB started ===", "nota": "el gNB ha arrancado"},
+    {"n": 2, "evento": "fin", "ts": "2026-12-10T10:00:04.000Z", "estado": "ok"},
+    {"n": 3, "evento": "inicio", "ts": "2026-12-10T10:00:04.000Z", "texto": "Esperando la asociación N2 (SCTP) con el AMF…"},
+    {"n": 3, "evento": "evidencia", "tipo": "orden", "ts": "2026-12-10T10:00:05Z", "orden": "bash -c ss -Sn | grep 38412",
+     "texto": "ESTAB 0 0 10.53.1.1:38412 10.53.1.2:38412", "nota": "N2 (código 0)"},
+]
+
+
+def _estado_json(carpeta, **extra):
+    datos = {"accion": "iniciar_gnb", "ue": "", "estado": "en_curso", "mensaje": "Esperando N2", "pid": os.getpid(),
+             "usuario": "lab", "inicio": "2026-12-10T10:00:00Z", "fin": "", **extra}
+    (carpeta / "estado.json").write_text(json.dumps(datos), encoding="utf-8")
+    (carpeta / "pasos.jsonl").write_text("\n".join(json.dumps(p) for p in PASOS) + "\n", encoding="utf-8")
+
+
+def test_la_secuencia_junta_cada_paso_con_su_duracion_y_sus_evidencias(tmp_path):
+    from datetime import datetime, timezone
+
+    _estado_json(tmp_path)
+    s = progreso.secuencia_actual(json.loads((tmp_path / "estado.json").read_text()), tmp_path,
+                                  ahora=datetime(2026, 12, 10, 10, 0, 9, tzinfo=timezone.utc))
+    assert [p.estado for p in s.pasos] == ["ok", "ok", "en_curso"]
+    assert [p.duracion_s for p in s.pasos] == [1.5, 2.5, 5.0]  # el último lleva 5 s en curso
+    assert s.pasos[1].desde_inicio_s == 4.0 and s.total_s == 9.0
+    log = s.pasos[1].evidencias[0]
+    assert log.tipo == "log" and log.linea == 41 and log.fuente == "gnb.consola"
+    assert s.pasos[2].evidencias[0].tipo == "orden" and "38412" in s.pasos[2].evidencias[0].texto
+
+
+def test_un_paso_sin_cerrar_en_una_accion_terminada_es_un_error(tmp_path):
+    _estado_json(tmp_path, estado="error", fin="2026-12-10T10:00:30Z", mensaje="El gNB no conectó con el AMF")
+    s = progreso.secuencia_actual(json.loads((tmp_path / "estado.json").read_text()), tmp_path)
+    assert s.estado == "error" and s.pasos[-1].estado == "error" and s.total_s == 30.0
+
+
+def test_una_linea_estropeada_no_tumba_la_secuencia(tmp_path):
+    _estado_json(tmp_path)
+    with open(tmp_path / "pasos.jsonl", "a", encoding="utf-8") as f:
+        f.write('{"n": 4, "evento": "inic')  # el script la estaba escribiendo
+    s = progreso.secuencia_actual(json.loads((tmp_path / "estado.json").read_text()), tmp_path)
+    assert len(s.pasos) == 3
+
+
+def test_el_historial_de_secuencias_va_de_la_mas_reciente_a_la_mas_antigua(tmp_path):
+    lineas = [
+        {"accion": a, "ue": "", "usuario": "lab", "inicio": f"2026-12-10T1{i}:00:00Z", "fin": f"2026-12-10T1{i}:00:20Z",
+         "estado": "ok", "mensaje": "hecho", "eventos": PASOS}
+        for i, a in enumerate(("iniciar_gnb", "parar_gnb"))
+    ]
+    (tmp_path / "nemotel_secuencias.jsonl").write_text("\n".join(json.dumps(l) for l in lineas) + "\nbasura\n", encoding="utf-8")
+    h = progreso.historial(tmp_path)
+    assert [s.accion for s in h] == ["parar_gnb", "iniciar_gnb"]
+    assert h[0].total_s == 20.0 and h[0].pasos[-1].estado == "error"  # el paso 3 nunca se cerró
+
+
+def test_la_api_devuelve_la_secuencia_en_curso_y_el_historial(local, real, monkeypatch):
+    monkeypatch.setenv("NEMOTEL_LAB_LOGS", str(real.carpeta))
+    _estado_json(real.carpeta)
+    d = local.get("/api/laboratorio/estado").json()
+    assert d["secuencia"]["accion"] == "iniciar_gnb"
+    assert [p["n"] for p in d["secuencia"]["pasos"]] == [1, 2, 3]
+    assert d["secuencia"]["pasos"][1]["evidencias"][0]["linea"] == 41
+    (real.carpeta / "nemotel_secuencias.jsonl").write_text(json.dumps(
+        {"accion": "parar_todo", "inicio": "2026-12-10T09:00:00Z", "fin": "2026-12-10T09:00:12Z", "estado": "ok", "eventos": PASOS[:2]}) + "\n")
+    r = local.get("/api/laboratorio/secuencias")
+    assert r.status_code == 200 and [s["accion"] for s in r.json()["secuencias"]] == ["parar_todo"]
+
+
+def test_sin_estado_se_ensena_la_ultima_secuencia_guardada(local, real, monkeypatch):
+    monkeypatch.setenv("NEMOTEL_LAB_LOGS", str(real.carpeta))
+    (real.carpeta / "nemotel_secuencias.jsonl").write_text(json.dumps(
+        {"accion": "iniciar_todo", "inicio": "2026-12-10T09:00:00Z", "fin": "2026-12-10T09:00:42Z", "estado": "ok", "eventos": PASOS}) + "\n")
+    d = local.get("/api/laboratorio/estado").json()
+    assert d["secuencia"]["accion"] == "iniciar_todo" and d["secuencia"]["total_s"] == 42.0

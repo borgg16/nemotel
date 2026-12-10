@@ -400,3 +400,24 @@
 .ctl__ues--varios > .ctl__fila:not(:first-child) {
   margin-left: 16px;
 }
+
+/* --- Secuencia de la última acción del laboratorio (secuencia.js, T24) ---------------------------------- */
+
+.seq { display: grid; gap: 8px; margin-top: 16px; padding: 12px; border-radius: var(--r-ctl); background: var(--tile); }
+.seq__cab { display: flex; align-items: center; gap: 8px; }
+.seq__cab .ctl__titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.seq__pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.seq__paso {
+  display: grid; align-items: center; gap: 4px 12px;
+  grid-template-columns: 2.5ch minmax(0, 1fr) auto 7ch 8ch auto;
+  padding: 6px 8px; border-radius: var(--r-chip); background: var(--surface);
+}
+.seq__n { color: var(--text-3); text-align: right; }
+.seq__texto { min-width: 0; overflow-wrap: anywhere; }
+.seq__t { text-align: right; font-size: 0.75rem; }
+.seq__paso--error { box-shadow: inset 3px 0 0 var(--st-critical); }
+.seq__paso--aviso { box-shadow: inset 3px 0 0 var(--st-warning); }
+@media (max-width: 720px) {
+  .seq__paso { grid-template-columns: 2.5ch minmax(0, 1fr) auto; }
+  .seq__t, .seq__paso > :last-child { grid-column: 2 / -1; text-align: left; }
+}

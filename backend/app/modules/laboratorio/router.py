@@ -1,6 +1,8 @@
 """Módulo Laboratorio: arrancar, parar y reiniciar el core, el gNB y el UE. Rutas bajo /api/laboratorio.
 
     GET  /estado               cómo está cada pieza, si se puede actuar y el progreso de la última acción
+                               (con su secuencia paso a paso, tiempos y evidencias: T24)
+    GET  /secuencias           las últimas acciones terminadas, paso a paso
     POST /acciones/{accion}    abre una terminal en el equipo donde se escribe la contraseña de sudo
 
 Cómo se protege:
@@ -21,9 +23,10 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from ...core.config import get_settings
+from ...core.rutas import carpeta_logs
 from ...core.seguridad import proteger
 from . import lectura, progreso, terminal, ues as descubrimiento
-from .schemas import ACCIONES_DE_UN_UE, Accion, EstadoLab, Progreso, Respuesta, UEEstado
+from .schemas import ACCIONES_DE_UN_UE, Accion, EstadoLab, Progreso, Respuesta, Secuencias, UEEstado
 
 router = APIRouter()
 
@@ -103,12 +106,28 @@ def _estado() -> EstadoLab:
         usuario=datos.get("usuario") if datos else None,
         inicio=datos.get("inicio") if datos else None,
         fin=datos.get("fin") or None if datos else None,
+        secuencia=_secuencia(datos),
     )
+
+
+def _secuencia(datos: dict | None):
+    """La acción en curso o la última; tras reiniciar el equipo (estado.json vive en /run), la última guardada."""
+    actual = progreso.secuencia_actual(datos)
+    if actual is not None:
+        return actual
+    anteriores = progreso.historial(carpeta_logs(), limite=1)
+    return anteriores[0] if anteriores else None
 
 
 @router.get("/estado", response_model=EstadoLab)
 def estado() -> EstadoLab:
     return _estado()
+
+
+@router.get("/secuencias", response_model=Secuencias)
+def secuencias(limite: int = Query(20, ge=1, le=progreso.MAX_SECUENCIAS)) -> Secuencias:
+    """Las últimas acciones terminadas (de la más reciente a la más antigua), paso a paso."""
+    return Secuencias(secuencias=progreso.historial(carpeta_logs(), limite=limite))
 
 
 @router.post("/acciones/{accion}", response_model=Respuesta)

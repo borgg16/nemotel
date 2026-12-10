@@ -2,7 +2,11 @@
 
 from enum import Enum
 
-from pydantic import BaseModel
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+from ...core.evidencia import Evidencia
 
 
 class Accion(str, Enum):
@@ -44,6 +48,37 @@ class UEEstado(BaseModel):
     en_marcha: bool | None = None
 
 
+class Paso(BaseModel):
+    """Un paso de la secuencia de una acción (T24), con su hora de inicio y de fin y sus evidencias."""
+
+    n: int
+    texto: str
+    inicio: datetime
+    fin: datetime | None = None
+    duracion_s: float | None = None          # lo que tardó (o lo que lleva, si sigue en curso)
+    desde_inicio_s: float | None = None      # cuándo terminó, contado desde el principio de la acción
+    estado: str                              # en_curso | ok | aviso | error
+    evidencias: list[Evidencia] = Field(default_factory=list)
+
+
+class Secuencia(BaseModel):
+    """Una acción del laboratorio paso a paso. La última se conserva hasta la siguiente."""
+
+    accion: str
+    ue: str | None = None
+    usuario: str | None = None
+    inicio: datetime
+    fin: datetime | None = None
+    estado: str                              # en_curso | ok | error
+    mensaje: str | None = None
+    total_s: float | None = None             # tiempo total (o el que lleva)
+    pasos: list[Paso]
+
+
+class Secuencias(BaseModel):
+    secuencias: list[Secuencia]              # de la más reciente a la más antigua
+
+
 class EstadoLab(BaseModel):
     """Respuesta de GET /api/laboratorio/estado. Lo que no se puede comprobar llega como None."""
 
@@ -62,6 +97,7 @@ class EstadoLab(BaseModel):
     usuario: str | None = None         # quién la ejecutó (el usuario de la terminal)
     inicio: str | None = None
     fin: str | None = None
+    secuencia: Secuencia | None = None   # la acción en curso o la última, paso a paso (T24)
 
 
 class Respuesta(BaseModel):

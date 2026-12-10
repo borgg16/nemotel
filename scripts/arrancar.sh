@@ -18,27 +18,9 @@ USUARIO="${NEMOTEL_USER:-${SUDO_USER:-${USER:-$(id -un)}}}"
 CASA="$(getent passwd "$USUARIO" | cut -d: -f6 || true)"
 CASA="${CASA:-$HOME}"
 
-# nemotel.env: líneas VARIABLE=valor que se leen tal cual (no se ejecuta nada); el entorno manda
-cargar_env() {
-  local f linea clave valor
-  for f in "${NEMOTEL_ENV:-}" "$RAIZ/nemotel.env" "$CASA/.config/nemotel/nemotel.env"; do
-    [ -n "$f" ] && [ -f "$f" ] || continue
-    while IFS= read -r linea || [ -n "$linea" ]; do
-      linea="${linea%%#*}"
-      linea="${linea#"${linea%%[![:space:]]*}"}"
-      linea="${linea%"${linea##*[![:space:]]}"}"
-      [[ "$linea" =~ ^(export[[:space:]]+)?([A-Z_][A-Z0-9_]*)=(.*)$ ]] || continue
-      clave=${BASH_REMATCH[2]}
-      valor=${BASH_REMATCH[3]}
-      valor="${valor%\"}"; valor="${valor#\"}"; valor="${valor%\'}"; valor="${valor#\'}"
-      [ -z "${!clave+x}" ] && export "$clave=$valor"
-    done < "$f"
-    export NEMOTEL_ENV_FILE="$f"
-    return 0
-  done
-  return 0
-}
-cargar_env
+# nemotel.env (ver scripts/nemotel-env.sh): el mismo cargador que usa scripts/lab.sh
+# shellcheck source=scripts/nemotel-env.sh
+source "$RAIZ/scripts/nemotel-env.sh"
 
 PUERTO="${NEMOTEL_PORT:-8000}"
 FUENTE="${NEMOTEL_SOURCE:-real}"

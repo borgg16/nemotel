@@ -19,6 +19,7 @@ import { icon } from "../../core/icons.js";
 import { ApiError, getJSON, postAccion } from "../../core/api.js";
 import { badge } from "../../core/status.js";
 import { panelHead } from "../../shared/panel.js";
+import { vistaSecuencia } from "./secuencia.js";
 
 const API = "/api/laboratorio";
 const SONDEO_REPOSO_MS = 5000; // leer el estado ejecuta órdenes (pgrep, docker, ss): no cada segundo
@@ -324,6 +325,7 @@ export function createControl({ toast, getUes = () => 0 }) {
   const aviso = h("div", { class: "ctl__aviso" });
   const progreso = h("p", { class: "ctl__progreso mono", role: "status", "aria-live": "polite" });
   progreso.hidden = true;
+  const secuencia = vistaSecuencia(); // T24: la acción en curso o la última, paso a paso
 
   /** La fila de una pieza: nombre, estado, botones y los motivos de los deshabilitados. */
   function crearFila(pieza) {
@@ -374,6 +376,7 @@ export function createControl({ toast, getUes = () => 0 }) {
     aviso,
     h("div", { class: "ctl__filas" }, filasFijas, filasUes),
     progreso,
+    secuencia.el,
     dialogo,
   );
   el.hidden = true; // hasta saber si este despliegue tiene control
@@ -451,6 +454,7 @@ export function createControl({ toast, getUes = () => 0 }) {
 
     progreso.textContent = textoProgreso();
     progreso.hidden = !progreso.textContent;
+    secuencia.pintar(control?.secuencia ?? null);
   }
 
   // --- Leer el estado --------------------------------------------------------------------------

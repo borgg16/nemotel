@@ -6,9 +6,11 @@ detecta una acción que quedó a medias porque la terminal se cerró (el proceso
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
-from .schemas import Progreso
+from ...core.evidencia import Evidencia
+from .schemas import Paso, Progreso, Secuencia
 
 PENDIENTES = {Progreso.esperando_clave, Progreso.en_curso}
 
@@ -48,3 +50,103 @@ def leer(carpeta: Path | None = None, vivo=script_vivo) -> dict | None:
             else "Se cerró la terminal antes de terminar: revisa cómo ha quedado el laboratorio"
         )
     return datos
+
+
+# --- Secuencia paso a paso (T24) ---------------------------------------------------------------------------
+# scripts/lab.sh apunta en pasos.jsonl un evento por línea: «inicio» (n, ts, texto), «evidencia» (n, tipo, …) y
+# «fin» (n, ts, estado). Al terminar, añade la acción entera a <logs>/nemotel_secuencias.jsonl.
+
+MAX_SECUENCIAS = 50
+
+
+def _fecha(texto: str | None) -> datetime | None:
+    if not texto:
+        return None
+    try:
+        return datetime.fromisoformat(texto.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _evidencia(e: dict) -> Evidencia | None:
+    try:
+        return Evidencia(
+            tipo=e["tipo"], ruta=e.get("ruta") or None, linea=e.get("linea"), texto=e.get("texto") or None,
+            orden=e.get("orden") or None, ts=_fecha(e.get("ts")), nota=e.get("nota") or None,
+            fuente="gnb.consola" if str(e.get("ruta", "")).endswith("gnb_consola.log") else None,
+        )
+    except (KeyError, ValueError):
+        return None
+
+
+def componer(eventos: list[dict], *, accion: str, inicio: datetime, ahora: datetime, estado: str,
+             fin: datetime | None = None, **extra) -> Secuencia:
+    """Junta los eventos de pasos.jsonl en pasos con su duración. Un paso sin «fin» sigue en curso (o quedó a
+    medias si la acción ya terminó)."""
+    pasos: dict[int, Paso] = {}
+    for e in eventos:
+        n = e.get("n")
+        if not isinstance(n, int):
+            continue
+        if e.get("evento") == "inicio" and _fecha(e.get("ts")):
+            pasos[n] = Paso(n=n, texto=e.get("texto", ""), inicio=_fecha(e["ts"]), estado="en_curso")
+        elif n in pasos and e.get("evento") == "fin":
+            pasos[n].fin = _fecha(e.get("ts"))
+            pasos[n].estado = e.get("estado", "ok")
+        elif n in pasos and e.get("evento") == "evidencia":
+            ev = _evidencia(e)
+            if ev:
+                pasos[n].evidencias.append(ev)
+    lista = sorted(pasos.values(), key=lambda p: p.n)
+    for p in lista:
+        if p.estado == "en_curso" and estado in ("ok", "error"):
+            p.estado = "error"  # la acción terminó sin cerrarlo: se cortó
+        hasta = p.fin or (fin if estado in ("ok", "error") else ahora)
+        if hasta:
+            p.duracion_s = round(max(0.0, (hasta - p.inicio).total_seconds()), 2)
+            p.desde_inicio_s = round(max(0.0, (hasta - inicio).total_seconds()), 2)
+    final = fin or (lista[-1].fin if lista and estado in ("ok", "error") else None)
+    total = ((final or ahora) - inicio).total_seconds()
+    return Secuencia(accion=accion, inicio=inicio, fin=final, estado=estado, total_s=round(max(0.0, total), 2), pasos=lista, **extra)
+
+
+def _jsonl(ruta: Path) -> list[dict]:
+    try:
+        texto = ruta.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    datos = []
+    for linea in texto.splitlines():
+        try:
+            datos.append(json.loads(linea))
+        except ValueError:
+            continue  # una línea a medio escribir o estropeada no tumba las demás
+    return datos
+
+
+def secuencia_actual(estado: dict | None, carpeta: Path | None = None, ahora: datetime | None = None) -> Secuencia | None:
+    """La acción en curso o la última, a partir de estado.json y pasos.jsonl. None si no tiene pasos."""
+    if not estado:
+        return None
+    eventos = _jsonl((carpeta or carpeta_control()) / "pasos.jsonl")
+    inicio = _fecha(estado.get("inicio"))
+    if not eventos or inicio is None:
+        return None
+    progreso = estado.get("estado")
+    resumen = "en_curso" if progreso in ("esperando_clave", "en_curso") else progreso
+    return componer(eventos, accion=estado.get("accion", ""), inicio=inicio, ahora=ahora or datetime.now(timezone.utc),
+                    estado=resumen, fin=_fecha(estado.get("fin")), ue=estado.get("ue") or None,
+                    usuario=estado.get("usuario"), mensaje=estado.get("mensaje"))
+
+
+def historial(carpeta_logs: Path, limite: int = MAX_SECUENCIAS) -> list[Secuencia]:
+    """Las últimas acciones terminadas, de la más reciente a la más antigua (nemotel_secuencias.jsonl)."""
+    resultado = []
+    for d in reversed(_jsonl(carpeta_logs / "nemotel_secuencias.jsonl")[-limite:]):
+        inicio = _fecha(d.get("inicio"))
+        if inicio is None:
+            continue
+        resultado.append(componer(d.get("eventos") or [], accion=d.get("accion", ""), inicio=inicio, ahora=inicio,
+                                  estado=d.get("estado", "error"), fin=_fecha(d.get("fin")), ue=d.get("ue") or None,
+                                  usuario=d.get("usuario"), mensaje=d.get("mensaje")))
+    return resultado

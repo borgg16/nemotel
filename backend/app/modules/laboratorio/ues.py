@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from ...core.rutas import carpeta_config
+
 ID_VALIDO = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -20,18 +22,11 @@ class UE:
     imsi: str | None
 
 
-def _primera_ruta(*rutas: Path) -> Path:
-    return next((r for r in rutas if r.is_dir()), rutas[0])
-
-
 def patron_de_configuraciones(env: dict[str, str] | None = None) -> str:
     env = os.environ if env is None else env
     if env.get("NEMOTEL_UE_CONFIGS"):
         return os.path.expanduser(env["NEMOTEL_UE_CONFIGS"])
-    casa = Path(env.get("HOME") or Path.home())
-    lab = Path(env["NEMOTEL_LAB_DIR"]) if env.get("NEMOTEL_LAB_DIR") else _primera_ruta(casa / "arm", casa)
-    config = Path(env["NEMOTEL_LAB_CONFIG"]) if env.get("NEMOTEL_LAB_CONFIG") else lab / "Config"
-    return str(config / "ue_zmq*.conf")
+    return str(carpeta_config(env) / "ue_zmq*.conf")
 
 
 def _valor(texto: str, clave: str) -> str | None:

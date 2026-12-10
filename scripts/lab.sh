@@ -21,6 +21,14 @@
 # El progreso y el resultado se escriben en $NEMOTEL_CONTROL_DIR/estado.json (lo lee la API) y cada
 # acción queda en $LOGS/nemotel_control.log.
 #
+# Secuencia de arranque (T24): cada paso se apunta con su hora de inicio y de fin en $NEMOTEL_CONTROL_DIR/
+# pasos.jsonl, con sus evidencias (la línea del log que lo demuestra, con fichero y número de línea, o la orden
+# que se ejecutó y lo que respondió). Al terminar, la acción entera se añade a $LOGS/nemotel_secuencias.jsonl:
+# la última se enseña hasta el siguiente intento, también después de reiniciar el equipo.
+#
+# Al parar el gNB (o todo) se guardan los logs de la sesión en $LOGS/old/<fecha_hora>/ (comprimidos), para
+# estudiarla después en la pestaña Logs aunque el gNB y el UE sobrescriban sus logs al volver a arrancar.
+#
 # Orden y esperas: el core va primero; el gNB espera a «gNB started» y a la asociación N2 con el AMF; y con la
 # radio virtual ZeroMQ el UE solo se registra contra un gNB recién arrancado, así que iniciar el UE reinicia
 # el gNB si ya había tenido un UE conectado.
@@ -47,6 +55,11 @@ fi
 
 # --- Configuración (las mismas variables que usa la API) ----------------------------------------------
 
+RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
+CASA="${HOME:-$(getent passwd "$(id -un)" | cut -d: -f6)}"
+# shellcheck source=scripts/nemotel-env.sh
+source "$RAIZ/scripts/nemotel-env.sh" # nemotel.env: las rutas e IPs de este equipo (nativo o máquina virtual)
+
 primera_ruta() { for r in "$@"; do [ -d "$r" ] && { echo "$r"; return; }; done; echo "$1"; }
 
 LAB="${NEMOTEL_LAB_DIR:-$(primera_ruta "$HOME/arm" "$HOME")}"
@@ -58,8 +71,12 @@ GNB_BIN="${NEMOTEL_GNB_BIN:-gnb}"
 UE_BIN="${NEMOTEL_SRSUE_BIN:-srsue}"
 GNB_CONF="${NEMOTEL_GNB_CONFIG:-$CFG/gnb_zmq.yaml}"
 UE_GLOB="${NEMOTEL_UE_CONFIGS:-$CFG/ue_zmq*.conf}" # una configuración de srsue por UE
-UE_SUBRED="10.45.0.0/16"
-CORE_IP="10.53.1.2"
+UE_SUBRED="${NEMOTEL_UE_SUBNET:-10.45.0.0/16}"
+CORE_IP="${NEMOTEL_CORE_IP:-10.53.1.2}"
+HOST_IP="${NEMOTEL_HOST_IP:-10.53.1.1}"       # el puente del core en el equipo (el gNB escucha aquí)
+METRICAS_IP="${NEMOTEL_METRICS_IP:-172.19.1.1}" # la red de métricas de Grafana, si el gNB la usa
+ARCHIVO="${NEMOTEL_LAB_ARCHIVO:-$LOGS/old}"    # sesiones guardadas
+GUARDAR="${NEMOTEL_LAB_KEEP:-50}"              # cuántas sesiones se conservan (las más antiguas se borran)
 ESPERA_ARRANQUE="${NEMOTEL_LAB_ESPERA:-90}" # segundos que se espera al gNB y al UE
 
 RUN="${NEMOTEL_CONTROL_DIR:-${XDG_RUNTIME_DIR:-/tmp}/nemotel-control-$(id -u)}"
@@ -68,7 +85,9 @@ GNB_PROC="$(basename "$GNB_BIN")"; GNB_PROC="${GNB_PROC:0:15}" # pgrep -x compar
 mkdir -p "$RUN" "$LOGS"
 chmod 700 "$RUN"
 ESTADO="$RUN/estado.json"
+PASOS="$RUN/pasos.jsonl"
 AUDITORIA="$LOGS/nemotel_control.log"
+SECUENCIAS="$LOGS/nemotel_secuencias.jsonl"
 
 # --- Estado y registro ----------------------------------------------------------------------------------
 
@@ -81,10 +100,63 @@ escribir_estado() { # <estado> <mensaje>
     "$ACCION" "$UE_ARG" "$1" "$(json_texto "$2")" "$$" "$(id -un)" "$INICIO" "$fin" > "$ESTADO.tmp" && mv -f "$ESTADO.tmp" "$ESTADO"
 }
 
-paso() { echo; echo "▶ $*"; escribir_estado en_curso "$*"; }
+# --- Secuencia: pasos con hora de inicio y fin, y sus evidencias (T24) ----------------------------------
+
+# Texto de varias líneas para JSON: escapa \ y ", quita los caracteres de control y une las líneas con \n
+json_multilinea() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\011\013-\037' | awk 'BEGIN { ORS = "\\n" } 1' | sed 's/\\n$//'; }
+ahora() { date -u +%FT%T.%3NZ; }
+PASO_N=0
+PASO_ABIERTO=0
+apuntar() { printf '{%s}\n' "$1" >> "$PASOS"; } # <campos JSON sin llaves>
+
+cerrar_paso() { # <ok|aviso|error>
+  [ "$PASO_ABIERTO" = 1 ] || return 0
+  apuntar "\"n\":$PASO_N,\"evento\":\"fin\",\"ts\":\"$(ahora)\",\"estado\":\"$1\""
+  PASO_ABIERTO=0
+}
+
+paso() {
+  cerrar_paso ok
+  PASO_N=$((PASO_N + 1))
+  PASO_ABIERTO=1
+  apuntar "\"n\":$PASO_N,\"evento\":\"inicio\",\"ts\":\"$(ahora)\",\"texto\":\"$(json_texto "$*")\""
+  echo; echo "▶ $*"; escribir_estado en_curso "$*"
+}
+
+# La primera línea de <fichero> que contiene <texto> a partir del byte <desde>: se apunta con su número de línea
+evidencia_log() { # <fichero> <texto> <desde> <nota>
+  local f="$1" texto="$2" desde="${3:-0}" nota="${4:-}" base n linea
+  n="$(tail -c +"$((desde + 1))" "$f" 2> /dev/null | grep -n -F -m1 -- "$texto" | cut -d: -f1)"
+  [ -n "$n" ] || return 1
+  base="$(head -c "$desde" "$f" 2> /dev/null | wc -l)"
+  linea="$(tail -c +"$((desde + 1))" "$f" 2> /dev/null | sed -n "${n}p")"
+  apuntar "\"n\":$PASO_N,\"evento\":\"evidencia\",\"tipo\":\"log\",\"ts\":\"$(ahora)\",\"ruta\":\"$(json_texto "$f")\",\"linea\":$((base + n)),\"texto\":\"$(json_texto "$linea")\",\"nota\":\"$(json_texto "$nota")\""
+}
+
+# Ejecuta una orden y apunta la orden y lo que respondió (las últimas 20 líneas). Devuelve su código.
+evidencia_orden() { # <nota> <orden…>
+  local nota="$1" salida codigo; shift
+  salida="$("$@" 2>&1)"; codigo=$?
+  apuntar "\"n\":$PASO_N,\"evento\":\"evidencia\",\"tipo\":\"orden\",\"ts\":\"$(ahora)\",\"orden\":\"$(json_texto "$*")\",\"texto\":\"$(json_multilinea "$(printf '%s' "$salida" | tail -n 20)")\",\"nota\":\"$(json_texto "$nota (código $codigo)")\""
+  return "$codigo"
+}
+
+# La acción entera (con sus pasos) se añade a $SECUENCIAS; se conservan las 200 últimas
+guardar_secuencia() { # <ok|error> <mensaje>
+  [ "$PASO_N" -gt 0 ] && [ -s "$PASOS" ] || return 0
+  {
+    printf '{"accion":"%s","ue":"%s","usuario":"%s","inicio":"%s","fin":"%s","estado":"%s","mensaje":"%s","eventos":[' \
+      "$ACCION" "$UE_ARG" "$(id -un)" "$INICIO" "$(date -u +%FT%TZ)" "$1" "$(json_texto "$2")"
+    paste -sd, "$PASOS" | tr -d '\n'
+    printf ']}\n'
+  } >> "$SECUENCIAS" 2> /dev/null || return 0
+  tail -n 200 "$SECUENCIAS" > "$SECUENCIAS.tmp" 2> /dev/null && mv -f "$SECUENCIAS.tmp" "$SECUENCIAS"
+}
 
 terminar() { # <ok|error> <mensaje>
+  cerrar_paso "$1"
   escribir_estado "$1" "$2"
+  guardar_secuencia "$1" "$2"
   echo "$(date -u +%FT%TZ) usuario=$(id -un) accion=$ACCION resultado=$1 $2" >> "$AUDITORIA"
   sudo -k 2> /dev/null # no deja la contraseña guardada
   echo
@@ -187,6 +259,7 @@ core_iniciar() {
   paso "Iniciando el core…"
   (cd "$DOCKER_DIR" && docker compose up -d 5gc) || die "No se pudo iniciar el core (docker compose en $DOCKER_DIR)"
   esperar 60 core_vivo || die "El core no arrancó"
+  evidencia_orden "el contenedor del core está en marcha" docker inspect -f '{{.Name}} {{.State.Status}} desde {{.State.StartedAt}}' "$CORE"
   MENSAJE="core iniciado"
 }
 
@@ -199,17 +272,26 @@ core_parar() {
 gnb_iniciar() {
   core_vivo || die "El core no está en marcha: inícialo primero"
   gnb_vivo && { MENSAJE="el gNB ya estaba en marcha"; return; }
-  ip -4 -o addr show | grep -qw 10.53.1.1 || die "No existe el puente 10.53.1.1: el core no ha creado su red"
-  if grep -q 172.19.1.1 "$GNB_CONF" 2> /dev/null && ! ip -4 -o addr show | grep -qw 172.19.1.1; then
-    die "Falta la red de métricas 172.19.1.1: levanta Grafana como en la guía del laboratorio y vuelve a intentarlo"
+  ip -4 -o addr show | grep -qw "$HOST_IP" || die "No existe el puente $HOST_IP: el core no ha creado su red"
+  if grep -q "$METRICAS_IP" "$GNB_CONF" 2> /dev/null && ! ip -4 -o addr show | grep -qw "$METRICAS_IP"; then
+    die "Falta la red de métricas $METRICAS_IP: levanta Grafana como en la guía del laboratorio y vuelve a intentarlo"
   fi
-  paso "Iniciando el gNB (espera a «gNB started» y a la asociación N2 con el AMF)…"
+  paso "Lanzando el gNB…"
   local registro="$LOGS/gnb_consola.log" desde
   desde="$(stat -c %s "$registro" 2> /dev/null || echo 0)"
   lanzar_en_tmux nemotel-gnb "$registro" "$GNB_BIN" -c "$GNB_CONF"
   rm -f "$RUN/gnb_usado"; : > "$RUN/gnb_fresco"
+  paso "Esperando «gNB started»…"
   local i; for i in $(seq 1 "$ESPERA_ARRANQUE"); do
-    if tail -c +"$((desde + 1))" "$registro" 2> /dev/null | grep -q "gNB started" && n2_ok; then
+    evidencia_log "$registro" "gNB started" "$desde" "el gNB ha arrancado" && break
+    gnb_vivo || die "El gNB se cerró al arrancar (revisa $registro)"
+    [ "$i" -lt "$ESPERA_ARRANQUE" ] || die "El gNB no escribió «gNB started» en $ESPERA_ARRANQUE s"
+    sleep 1
+  done
+  paso "Esperando la asociación N2 (SCTP) con el AMF…"
+  for i in $(seq 1 "$ESPERA_ARRANQUE"); do
+    if n2_ok; then
+      evidencia_orden "asociación SCTP del gNB con el AMF (N2, puerto 38412)" bash -c 'ss -Sn | grep 38412'
       sleep 2; MENSAJE="gNB iniciado y conectado al AMF"; return
     fi
     gnb_vivo || die "El gNB se cerró al arrancar (revisa $registro)"
@@ -224,7 +306,47 @@ gnb_parar() {
   parar_proceso "$GNB_PROC"
   sudo tmux kill-session -t nemotel-gnb 2> /dev/null || true
   rm -f "$RUN/gnb_fresco" "$RUN/gnb_usado"
+  guardar_sesion
   MENSAJE="gNB detenido (y los UEs, si estaban en marcha)"
+}
+
+# --- Sesiones guardadas --------------------------------------------------------------------------------------
+
+log_gnb() { # log.filename de la configuración del gNB
+  awk '/^log:/ {s = 1; next} s && /^[^[:space:]#]/ {s = 0} s && /filename:/ {sub(/.*filename:[[:space:]]*/, ""); gsub(/["\047]/, ""); print; exit}' "$GNB_CONF" 2> /dev/null
+}
+log_ue() { # <config>: filename de la sección [log] de srsue
+  awk '/^\[/ {s = ($0 ~ /^\[log\]/)} s && /^[[:space:]]*filename[[:space:]]*=/ {sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]*[#;].*/, ""); print; exit}' "$1" 2> /dev/null
+}
+GUARDADOS=0
+copiar_log() { # <origen> <nombre> <destino>: comprimido (los escribe root: se leen con sudo)
+  [ -n "$1" ] && sudo test -s "$1" || return 0
+  sudo cat "$1" | gzip -c > "$3/$2.gz" && GUARDADOS=$((GUARDADOS + 1))
+}
+
+# Guarda los logs de la sesión en $ARCHIVO/<fecha_hora>/ para estudiarla después (pestaña Logs, Sesiones)
+guardar_sesion() {
+  paso "Guardando los logs de la sesión…"
+  local destino u
+  destino="$ARCHIVO/$(date +%F_%H%M%S)"
+  mkdir -p "$destino" || { cerrar_paso aviso; return 0; }
+  GUARDADOS=0
+  copiar_log "$(log_gnb)" gnb.log "$destino"
+  copiar_log "$LOGS/gnb_consola.log" gnb_consola.log "$destino"
+  for u in "${UE_IDS[@]}"; do
+    copiar_log "$(log_ue "${UE_CONF[$u]}")" "ue_$u.log" "$destino"
+    copiar_log "$LOGS/ue_${u}_consola.log" "ue_${u}_consola.log" "$destino"
+    cp "${UE_CONF[$u]}" "$destino/" 2> /dev/null
+  done
+  cp "$GNB_CONF" "$destino/" 2> /dev/null
+  if [ "$GUARDADOS" -eq 0 ]; then
+    rm -rf "$destino"
+    cerrar_paso aviso
+    return 0
+  fi
+  # shellcheck disable=SC2012 # los nombres son fechas: ls basta
+  ls -1d "$ARCHIVO"/*/ 2> /dev/null | sort | head -n -"$GUARDAR" | xargs -r rm -rf
+  evidencia_orden "sesión guardada ($GUARDADOS logs)" ls -l "$destino"
 }
 
 ue_parar() { # <id>
@@ -251,14 +373,22 @@ ue_iniciar() { # <id>
   paso "Preparando la red del UE $id…"
   sudo ip netns list | grep -qw "$ns" || sudo ip netns add "$ns" || die "No se pudo crear el espacio de red $ns"
   sudo ip route replace "$UE_SUBRED" via "$CORE_IP" || die "No se pudo crear la ruta a los UEs"
-  paso "Iniciando el UE $id (espera su dirección IP)…"
+  paso "Lanzando el UE $id…"
+  local desde; desde="$(stat -c %s "$registro" 2> /dev/null || echo 0)"
   lanzar_en_tmux "nemotel-ue-$id" "$registro" "$UE_BIN" "${UE_CONF[$id]}"
   : > "$RUN/gnb_usado"
+  paso "Esperando el registro y la IP del UE $id…"
   for i in $(seq 1 "$ESPERA_ARRANQUE"); do
     ip="$(sudo ip netns exec "$ns" ip -4 -o addr show "$dev" 2> /dev/null | grep -o 'inet [0-9.]*' | cut -d' ' -f2)"
     if [ -n "$ip" ]; then
+      evidencia_log "$registro" "PDU Session Establishment successful" "$desde" "el UE se registró y tiene sesión PDU" || true
+      evidencia_orden "IP del UE en $dev (espacio de red $ns)" sudo ip netns exec "$ns" ip -4 -o addr show "$dev"
       gw="${ip%.*}.1" # ogstun tiene la dirección .1 de cada subred de UEs
+      paso "Creando la ruta por defecto del UE $id…"
       sudo ip netns exec "$ns" ip route replace default via "$gw" dev "$dev" || die "No se pudo crear la ruta por defecto del UE $id"
+      evidencia_orden "ruta por defecto del UE por el túnel" sudo ip netns exec "$ns" ip route show default
+      paso "Comprobando el túnel: ping del UE $id a $gw (N3 → UPF → N6)…"
+      evidencia_orden "ping por el túnel GTP-U hasta ogstun" sudo ip netns exec "$ns" ping -c 2 -W 2 "$gw" || cerrar_paso aviso
       MENSAJE="UE $id registrado con IP $ip y ruta por defecto creada"
       [ -z "$otros" ] || MENSAJE="$MENSAJE (el gNB no se reinició para no desconectar a: $otros)"
       return
@@ -302,6 +432,7 @@ reiniciar_todo() { parar_todo; iniciar_todo; MENSAJE="laboratorio reiniciado (co
 # --- Programa ----------------------------------------------------------------------------------------------------
 
 UE_OBJETIVO=""
+: > "$PASOS" # la secuencia anterior se conserva en $SECUENCIAS; esta empieza de cero
 clear 2> /dev/null || true
 echo "════════ NEMOTEL · control del laboratorio ════════"
 echo "Acción: ${ACCION//_/ }${UE_ARG:+ ($UE_ARG)}"

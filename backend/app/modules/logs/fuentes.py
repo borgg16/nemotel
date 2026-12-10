@@ -23,6 +23,7 @@ from typing import Literal
 import yaml
 
 from ...core.estado import Estado
+from ...core.rutas import carpeta_config, carpeta_lab, carpeta_logs
 from .schemas import Fuente
 
 ID_VALIDO = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -67,16 +68,9 @@ class ConfigUE:
     desactivadas: list[str] = field(default_factory=list)
 
 
-def _primera(*rutas: Path) -> Path:
-    return next((r for r in rutas if r.is_dir()), rutas[0])
-
-
 def rutas(env: dict[str, str] | None = None) -> Rutas:
     env = os.environ if env is None else env
-    casa = Path(env.get("HOME") or Path.home())
-    lab = Path(env["NEMOTEL_LAB_DIR"]) if env.get("NEMOTEL_LAB_DIR") else _primera(casa / "arm", casa)
-    config = Path(env["NEMOTEL_LAB_CONFIG"]) if env.get("NEMOTEL_LAB_CONFIG") else lab / "Config"
-    logs = Path(env["NEMOTEL_LAB_LOGS"]) if env.get("NEMOTEL_LAB_LOGS") else lab / "Logs"
+    lab, config, logs = carpeta_lab(env), carpeta_config(env), carpeta_logs(env)
     gnb = Path(env["NEMOTEL_GNB_CONFIG"]) if env.get("NEMOTEL_GNB_CONFIG") else config / "gnb_zmq.yaml"
     ue = os.path.expanduser(env["NEMOTEL_UE_CONFIGS"]) if env.get("NEMOTEL_UE_CONFIGS") else str(config / "ue_zmq*.conf")
     return Rutas(lab=lab, config=config, logs=logs, gnb_config=gnb, ue_patron=ue, core=env.get("NEMOTEL_CORE_CONTAINER", "open5gs_5gc"))

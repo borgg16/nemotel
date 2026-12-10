@@ -96,6 +96,7 @@ class Entorno:
             "NEMOTEL_LAB_DIR": str(self.lab),
             "NEMOTEL_OCUDU_DOCKER": str(tmp_path / "docker"),
             "NEMOTEL_LAB_ESPERA": "3",
+            "NEMOTEL_ENV": "ninguno",  # nunca el nemotel.env de quien ejecuta las pruebas
             "HOME": str(tmp_path),
         }
 
@@ -541,3 +542,80 @@ def test_un_netns_con_caracteres_raros_se_ignora_entero_no_recortado(tres):
     assert r.returncode == 0 and "«ue;rm» de" in r.stderr and "no es válido" in r.stderr
     r2 = tres.lanzar("iniciar_ue", ue="ue")  # ni siquiera existe una versión recortada
     assert r2.returncode == 1 and "No existe el UE «ue»" in tres.estado()["mensaje"]
+
+
+# --- Secuencia de arranque (T24), evidencias y sesiones guardadas ------------------------------------------------
+
+def _pasos(e) -> list[dict]:
+    return [json.loads(l) for l in (e.run / "pasos.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_la_secuencia_apunta_cada_paso_con_su_hora_y_sus_evidencias(e):
+    e.poner("core")
+    assert e.lanzar("iniciar_ue").returncode == 0
+    eventos = _pasos(e)
+    inicios = [x for x in eventos if x["evento"] == "inicio"]
+    textos = [x["texto"] for x in inicios]
+    assert textos[:3] == ["Lanzando el gNB…", "Esperando «gNB started»…", "Esperando la asociación N2 (SCTP) con el AMF…"]
+    assert any(t.startswith("Comprobando el túnel") for t in textos)
+    # cada paso que empieza termina, con su hora, y en orden
+    fines = {x["n"]: x for x in eventos if x["evento"] == "fin"}
+    assert set(fines) == {x["n"] for x in inicios}
+    assert all(fines[x["n"]]["ts"] >= x["ts"] for x in inicios)
+    # «gNB started» con su fichero y su número de línea, y la asociación N2 con la orden que la comprobó
+    log = next(x for x in eventos if x["evento"] == "evidencia" and x["tipo"] == "log")
+    assert log["ruta"].endswith("gnb_consola.log") and log["linea"] == 1 and "gNB started" in log["texto"]
+    n2 = next(x for x in eventos if x["evento"] == "evidencia" and "38412" in x.get("orden", "") + x.get("texto", ""))
+    assert n2["tipo"] == "orden" and "38412" in n2["texto"]
+
+
+def test_el_numero_de_linea_cuenta_lo_que_ya_habia_en_el_log(e):
+    e.poner("core")
+    (e.logs / "gnb_consola.log").write_text("arranque anterior\n==== gNB started ===\notra línea\n", encoding="utf-8")
+    e.lanzar("iniciar_gnb")
+    log = next(x for x in _pasos(e) if x["evento"] == "evidencia" and x["tipo"] == "log")
+    assert log["linea"] == 4  # la del arranque nuevo, no la del anterior
+
+
+def test_la_accion_terminada_queda_en_el_historial_de_secuencias(e):
+    e.poner("core")
+    e.lanzar("iniciar_gnb")
+    e.lanzar("parar_gnb")
+    lineas = (e.logs / "nemotel_secuencias.jsonl").read_text(encoding="utf-8").splitlines()
+    datos = [json.loads(l) for l in lineas]
+    assert [d["accion"] for d in datos] == ["iniciar_gnb", "parar_gnb"]
+    assert datos[0]["estado"] == "ok" and datos[0]["eventos"][0]["evento"] == "inicio"
+
+
+def test_un_paso_que_falla_queda_en_error(e):
+    e.poner("core")
+    (e.lab / "Config" / "gnb_zmq.yaml").write_text("x: 1\n", encoding="utf-8")
+    r = e.lanzar("iniciar_gnb", NEMOTEL_HOST_IP="10.99.0.1")  # el puente no existe en este equipo
+    assert r.returncode == 1 and "10.99.0.1" in e.estado()["mensaje"]
+
+
+def test_parar_el_gnb_guarda_la_sesion(e):
+    import gzip
+
+    e.poner("core")
+    e.lanzar("iniciar_gnb")
+    e.lanzar("parar_gnb")
+    sesiones = list((e.logs / "old").iterdir())
+    assert len(sesiones) == 1
+    with gzip.open(sesiones[0] / "gnb_consola.log.gz", "rt") as f:
+        assert "gNB started" in f.read()
+    assert (sesiones[0] / "gnb_zmq.yaml").exists() and (sesiones[0] / "ue_zmq.conf").exists()
+
+
+def test_sin_logs_no_se_guarda_una_sesion_vacia(e):
+    e.poner("core", "vivo_gnb")
+    e.lanzar("parar_gnb")
+    assert not list((e.logs / "old").glob("*")) if (e.logs / "old").exists() else True
+
+
+def test_las_ips_salen_de_nemotel_env(e, tmp_path):
+    env = tmp_path / "nemotel.env"
+    env.write_text("NEMOTEL_HOST_IP=10.88.0.1\n", encoding="utf-8")
+    e.poner("core")
+    r = e.lanzar("iniciar_gnb", NEMOTEL_ENV=str(env))
+    assert r.returncode == 1 and "10.88.0.1" in e.estado()["mensaje"]
