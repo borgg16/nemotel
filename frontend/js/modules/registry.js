@@ -9,8 +9,9 @@
 //   - La carpeta js/modules/_plantilla/ es un punto de partida que no está en esta lista.
 
 export const MODULES = [
+  { id: "resumen", title: "Resumen", shortcut: "r", loader: () => import("./resumen/index.js") },
   { id: "salud", title: "Salud", shortcut: "s", loader: () => import("./salud/index.js") },
-  { id: "logs", title: "Logs", shortcut: "l", loader: () => import("./logs/index.js") },
   { id: "seguridad-ue", title: "Seguridad UE", shortcut: "u", loader: () => import("./seguridad-ue/index.js") },
+  { id: "logs", title: "Logs", shortcut: "l", loader: () => import("./logs/index.js") },
   { id: "asistente", title: "Asistente", shortcut: "a", loader: () => import("./asistente/index.js") },
 ];

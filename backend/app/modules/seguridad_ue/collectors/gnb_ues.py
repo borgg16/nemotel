@@ -1,16 +1,12 @@
 """Tráfico de cada UE según el gNB: cliente del WebSocket de métricas (remote_control de OCUDU).
 
-Es el mismo WebSocket que usa Salud (y Telegraf para Grafana): al conectar se envía
-`{"cmd": "metrics_subscribe"}` (solo lectura) y el gNB manda cada segundo un mensaje con `cells`,
-cuya `ue_list` trae por UE su RNTI, `ul_brate` y `dl_brate` en bit/s (muestra real en
-tests/fixtures/gnb_ws_muestra.json).
+La conexión es la común del portal (app/core/gnb_ws.py), la misma que usa Salud: el gNB manda cada
+segundo un mensaje con `cells`, cuya `ue_list` trae por UE su RNTI, `ul_brate` y `dl_brate` en bit/s
+(muestra real en tests/fixtures/gnb_ws_muestra.json). Aquí solo se guarda lo que necesita Seguridad: la
+subida y la bajada de cada UE en los últimos minutos y su última muestra (la evidencia).
 
-Salud tiene su propio cliente, pero un módulo no puede importar de otro (docs/MODULOS.md §7).
-Si se mueve a app/core/, los dos módulos pueden compartirlo; hasta entonces, este solo guarda
-lo que necesita Seguridad: la subida y la bajada de cada UE en los últimos minutos.
-
-Corre en un hilo propio. Quien consulta solo lee el estado guardado, así que una caída del gNB
-no bloquea la API: los UEs dejan de aparecer cuando sus datos envejecen.
+Quien consulta solo lee el estado guardado, así que una caída del gNB no bloquea la API: los UEs dejan de
+aparecer cuando sus datos envejecen.
 """
 
 import json
@@ -18,6 +14,8 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+
+from ....core.gnb_ws import ClienteGnbWs, compartido
 
 
 @dataclass(frozen=True)
@@ -28,12 +26,6 @@ class TraficoUE:
     serie_ul: list[tuple[float, float]]        # (marca de inicio del intervalo, Mb/s medios), de antigua a reciente
     muestra: str | None = None                 # la última entrada del UE en el mensaje del gNB, tal cual (evidencia)
     muestra_ts: float | None = None            # cuándo llegó
-
-
-def _conectar_por_defecto(url: str, **opciones):
-    from websockets.sync.client import connect
-
-    return connect(url, **opciones)
 
 
 def rnti_hex(valor) -> str | None:
@@ -55,8 +47,7 @@ class ColectorUEs:
         actual_s: float = 5.0,        # «actual» = media de los últimos 5 segundos
         hueco_s: float = 10.0,        # un UE que vuelve tras más de 10 s sin aparecer empieza de cero
     ):
-        self._url = url
-        self._conectar = conectar or _conectar_por_defecto
+        self._cliente = ClienteGnbWs(url, conectar=conectar) if conectar is not None else compartido(url)
         self._reloj = reloj
         self._historial_s = historial_s
         self._paso_s = paso_s
@@ -66,23 +57,20 @@ class ColectorUEs:
         self._muestras: dict[str, deque[tuple[float, float, float]]] = {}  # rnti → (marca, ul, dl)
         self._ultima: dict[str, tuple[float, str]] = {}  # rnti → (marca, su entrada del mensaje en JSON)
         self._ultimo_mensaje: float | None = None
-        self._conectado = False
-        self._parar = threading.Event()
-        self._hilo: threading.Thread | None = None
 
     # --- ciclo de vida ---
 
     def iniciar(self) -> None:
-        if self._hilo is not None:
-            return
-        self._hilo = threading.Thread(target=self._bucle, name="seguridad-ue-gnb", daemon=True)
-        self._hilo.start()
+        self._cliente.suscribir(self.procesar)
+        self._cliente.iniciar()
 
     def detener(self) -> None:
-        self._parar.set()
+        self._cliente.desuscribir(self.procesar)
+        if self._cliente is not compartido(self._cliente.url):
+            self._cliente.detener()  # el común sigue para los demás módulos
 
     def conectado(self) -> bool:
-        return self._conectado
+        return self._cliente.conectado()
 
     def edad(self) -> float | None:
         """Segundos desde el último mensaje con métricas, o None si no ha llegado ninguno."""
@@ -153,23 +141,3 @@ class ColectorUEs:
         for t, ul, _dl in muestras:
             grupos.setdefault(int(t // self._paso_s), []).append(ul)
         return [(k * self._paso_s, round(sum(v) / len(v), 3)) for k, v in sorted(grupos.items())]
-
-    def _bucle(self) -> None:
-        espera = 1.0
-        while not self._parar.is_set():
-            try:
-                with self._conectar(self._url, open_timeout=5, close_timeout=2) as ws:
-                    self._conectado = True
-                    espera = 1.0
-                    ws.send(json.dumps({"cmd": "metrics_subscribe"}))
-                    while not self._parar.is_set():
-                        try:
-                            crudo = ws.recv(timeout=10)
-                        except TimeoutError:
-                            continue  # el gNB está callado: los UEs envejecen y dejan de listarse
-                        self.procesar(json.loads(crudo))
-            except Exception:
-                pass  # sin conexión o conexión cerrada: se reintenta con espera creciente
-            self._conectado = False
-            self._parar.wait(espera)
-            espera = min(espera * 2, 10.0)

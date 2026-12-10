@@ -70,7 +70,7 @@ def test_todos_los_import_de_la_interfaz_apuntan_a_un_fichero_que_existe():
 def test_cada_modulo_del_registro_tiene_su_index():
     registro = (JS_DIR / "modules" / "registry.js").read_text(encoding="utf-8")
     ids = re.findall(r'id:\s*"([^"]+)"', registro)
-    assert ids == ["salud", "logs", "seguridad-ue", "asistente"]
+    assert ids == ["resumen", "salud", "seguridad-ue", "logs", "asistente"]
     for id_ in ids:
         assert (JS_DIR / "modules" / id_ / "index.js").is_file(), id_
 

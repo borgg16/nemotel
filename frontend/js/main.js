@@ -10,6 +10,7 @@ import { MODULES } from "./modules/registry.js";
 import { stateMessage } from "./shared/state-message.js";
 import { capturarToken } from "./shared/token.js";
 import { mountHeader } from "./shell/header.js";
+import { vigilarEstado } from "./shell/estado.js";
 import { mountSidebar } from "./shell/sidebar.js";
 import { initShortcuts } from "./shell/shortcuts.js";
 import { toast } from "./shell/toast.js";
@@ -63,5 +64,6 @@ iniciarTraductor(); // con un idioma distinto del español, traduce lo que se pi
 mountSidebar(document.getElementById("sidebar"));
 initShortcuts({ modules: MODULES, go });
 mountHeader(document.getElementById("header"));
+vigilarEstado(store); // la cabecera y la barra lateral, al día en todas las pestañas
 window.addEventListener("hashchange", navigate);
 navigate();

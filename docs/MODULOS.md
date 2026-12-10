@@ -16,10 +16,15 @@ Cada módulo toca **solo sus carpetas**. El backend descubre solo los módulos q
 
 | Pestaña | Id en el frontend | Carpeta del backend | Rama | Responsable |
 |---|---|---|---|---|
-| Salud | `salud` | `salud` | `main` | Base del proyecto |
-| Logs | `logs` | `logs` | `feat/logs` | _por asignar_ |
-| Seguridad UE | `seguridad-ue` | `seguridad_ue` | `feat/seguridad-ue` | _por asignar_ |
-| Asistente | `asistente` | `asistente` | `feat/asistente` | _por asignar_ |
+| Resumen | `resumen` | `resumen` | `feat/resumen` | Jacob |
+| Salud (con el control del laboratorio) | `salud` | `salud`, `laboratorio` | `salud` | Borja |
+| Seguridad UE | `seguridad-ue` | `seguridad_ue` | `feat/seguridad-ue-*` | Jacob |
+| Logs | `logs` | `logs` | `logs` | Borja |
+| Asistente | `asistente` | `asistente` | `feat/asistente` | Raúl |
+
+Lo común a varios módulos vive en `backend/app/core/`: el estado (`estado.py`), la protección de las rutas
+con efecto (`seguridad.py`), las evidencias (`evidencia.py`), las carpetas del laboratorio (`rutas.py`) y la
+única conexión al WebSocket de métricas del gNB (`gnb_ws.py`, a la que se suscribe cada módulo).
 
 > [!IMPORTANT]
 > Una carpeta de Python no puede llevar guion. El módulo de Seguridad UE usa `seguridad-ue` como id en el frontend y `seguridad_ue` como carpeta del backend. La API se monta con el nombre de la carpeta del backend, así que el frontend debe pedir `/api/seguridad_ue/...`.

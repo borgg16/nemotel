@@ -1,18 +1,18 @@
-"""Cliente del WebSocket de métricas del gNB (remote_control de OCUDU), con reconexión.
+"""Métricas del gNB para Salud, del WebSocket de métricas (remote_control de OCUDU).
 
-Al conectar no emite nada por sí solo: hay que enviarle `{"cmd": "metrics_subscribe"}` (orden de solo
-lectura). Después envía mensajes periódicos; el que interesa es el que lleva `cells`, con las métricas
-de la celda y la lista de UEs (muestra real en tests/fixtures/gnb_ws_muestra.json).
-
-Corre en un hilo propio y guarda la última medición. Quien consulta solo lee ese estado, así que una
-caída del gNB no bloquea la API: la medición simplemente envejece y se presenta como «sin datos».
+La conexión es la común del portal (app/core/gnb_ws.py), la misma que usa Seguridad UE: aquí solo se procesa
+cada mensaje. El que interesa es el que lleva `cells`, con las métricas de la celda y la lista de UEs (muestra
+real en tests/fixtures/gnb_ws_muestra.json). Se guarda la última medición y la bajada total de los últimos
+minutos; quien consulta solo lee ese estado, así que una caída del gNB no bloquea la API: la medición
+envejece y se presenta como «sin datos».
 """
 
-import json
 import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+
+from ....core.gnb_ws import ClienteGnbWs, compartido
 
 
 @dataclass(frozen=True)
@@ -20,12 +20,6 @@ class Medicion:
     recibido: float  # marca del reloj en que llegó
     ues: list[dict]
     celda: dict
-
-
-def _conectar_por_defecto(url: str, **opciones):
-    from websockets.sync.client import connect
-
-    return connect(url, **opciones)
 
 
 class ColectorGnb:
@@ -38,29 +32,31 @@ class ColectorGnb:
         espera_inicial: float = 1.0,
         espera_maxima: float = 10.0,
     ):
-        self._url = url
-        self._conectar = conectar or _conectar_por_defecto
+        # Con `conectar` (las pruebas) se usa un cliente propio; si no, el común del portal
+        self._cliente = (
+            ClienteGnbWs(url, conectar=conectar, espera_inicial=espera_inicial, espera_maxima=espera_maxima)
+            if conectar is not None else compartido(url)
+        )
         self._reloj = reloj
         self._historial_s = historial_s
-        self._espera_inicial = espera_inicial
-        self._espera_maxima = espera_maxima
         self._cerrojo = threading.Lock()
         self._ultima: Medicion | None = None
         self._historial: deque[tuple[float, float]] = deque()  # (marca, Mb/s de bajada total)
-        self._conectado = False
-        self._parar = threading.Event()
-        self._hilo: threading.Thread | None = None
 
     # --- ciclo de vida ---
 
     def iniciar(self) -> None:
-        if self._hilo is not None:
-            return
-        self._hilo = threading.Thread(target=self._bucle, name="colector-gnb", daemon=True)
-        self._hilo.start()
+        self._cliente.suscribir(self.procesar)
+        self._cliente.iniciar()
 
     def detener(self) -> None:
-        self._parar.set()
+        self._cliente.desuscribir(self.procesar)
+        if self._cliente is not compartido(self._cliente.url):
+            self._cliente.detener()  # el común sigue para los demás módulos
+
+    @property
+    def _hilo(self) -> threading.Thread | None:
+        return self._cliente._hilo
 
     # --- lectura (segura entre hilos) ---
 
@@ -74,7 +70,7 @@ class ColectorGnb:
         return None if medicion is None else max(0.0, self._reloj() - medicion.recibido)
 
     def conectado(self) -> bool:
-        return self._conectado
+        return self._cliente.conectado()
 
     def historial_dl(self, segundos: float) -> list[tuple[float, float]]:
         """Bajada total (Mb/s) de los últimos `segundos`, desde que arrancó el colector."""
@@ -98,23 +94,3 @@ class ColectorGnb:
             self._historial.append((ahora, total_dl))
             while self._historial and self._historial[0][0] < ahora - self._historial_s:
                 self._historial.popleft()
-
-    def _bucle(self) -> None:
-        espera = self._espera_inicial
-        while not self._parar.is_set():
-            try:
-                with self._conectar(self._url, open_timeout=5, close_timeout=2) as ws:
-                    self._conectado = True
-                    espera = self._espera_inicial
-                    ws.send(json.dumps({"cmd": "metrics_subscribe"}))
-                    while not self._parar.is_set():
-                        try:
-                            crudo = ws.recv(timeout=10)
-                        except TimeoutError:
-                            continue  # el gNB está callado: la medición envejece y se verá como «sin datos»
-                        self.procesar(json.loads(crudo))
-            except Exception:
-                pass  # sin conexión o conexión cerrada: se reintenta con espera creciente
-            self._conectado = False
-            self._parar.wait(espera)
-            espera = min(espera * 2, self._espera_maxima)
