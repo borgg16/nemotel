@@ -123,8 +123,11 @@ del portal (`nemotel.seguridad_ue`).
 
 - Solo funcionan con datos reales, `NEMOTEL_SEGURIDAD_CONTROL=1` y el backend con `sudo`.
   Sin eso, la pantalla explica por qué y el módulo solo detecta y recomienda.
-- Las rutas con efecto solo se aceptan desde el propio equipo (`127.0.0.1`, `localhost`) y con la
-  cabecera `X-Nemotel: 1`, que otra web abierta en el navegador no puede enviar.
+- Las rutas con efecto solo se aceptan desde el propio equipo (`127.0.0.1`, `localhost`), con la
+  cabecera `X-Nemotel: 1`, que otra web abierta en el navegador no puede enviar, y con el token de
+  acciones (`X-Nemotel-Token`, riesgo R7), que otro programa del equipo no conoce. Al arrancar, el
+  portal escribe en la terminal el enlace `http://127.0.0.1:8000/#token=…`; abriéndolo, la interfaz
+  guarda el token y lo envía en cada acción (`app/core/seguridad.py`, `frontend/js/shared/token.js`).
 - Cada acción se ejecuta al pulsar su botón (la aprobación del operador); parar y bloquear piden
   una segunda pulsación. Todo queda en el historial con su resultado.
 - Solo se actúa sobre el UE que lanza el laboratorio (el de `ue_zmq.conf`). Limitar pone una cola

@@ -23,6 +23,8 @@ from app.modules.seguridad_ue.schemas import (
     Tramite,
 )
 
+from tests.conftest import PANTALLA
+
 AHORA = datetime(2026, 12, 2, 10, 0, 0, tzinfo=timezone.utc)
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -433,9 +435,7 @@ def local():
     from app.main import app
 
     try:
-        return TestClient(
-            app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers={"X-Nemotel": "1"}
-        )
+        return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers=PANTALLA)
     except TypeError:  # Starlette antiguo: su TestClient no deja elegir la IP del cliente
         pytest.skip("este Starlette no permite fijar la IP del cliente de pruebas")
 

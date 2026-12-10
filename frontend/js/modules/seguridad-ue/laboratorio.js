@@ -12,12 +12,13 @@ import { fmt, fmt1, withUnit } from "../../core/format.js";
 import { icon } from "../../core/icons.js";
 import { badge } from "../../core/status.js";
 import { panelHead } from "../../shared/panel.js";
+import { cabecerasAccion } from "../../shared/token.js";
 import { stateMessage } from "../../shared/state-message.js";
 
 /**
  * POST a una ruta con efecto real (control, simulador, acciones sobre un UE).
- * El backend exige la cabecera X-Nemotel: una web ajena no puede enviarla sin permiso (CORS),
- * así que ninguna otra página abierta en el navegador puede pedir estas acciones.
+ * El backend exige la cabecera X-Nemotel (una web ajena no puede enviarla sin permiso, por CORS)
+ * y el token de acciones (otro programa del equipo no lo conoce): ver shared/token.js.
  */
 export async function postAccion(path) {
   const controller = new AbortController();
@@ -25,7 +26,7 @@ export async function postAccion(path) {
   try {
     const response = await fetch(CONFIG.apiBase + path, {
       method: "POST",
-      headers: { Accept: "application/json", "X-Nemotel": "1" },
+      headers: cabecerasAccion({ Accept: "application/json" }),
       signal: controller.signal,
     });
     let body = null;

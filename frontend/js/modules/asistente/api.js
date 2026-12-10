@@ -6,6 +6,7 @@
 
 import { CONFIG } from "../../config.js";
 import { getJSON } from "../../core/api.js";
+import { cabecerasAccion } from "../../shared/token.js";
 
 export const asistenteApi = {
   estado: () => getJSON("/api/asistente/estado", { timeoutMs: 5000 }),
@@ -22,7 +23,7 @@ export const asistenteApi = {
 async function* eventos(path, body, { signal } = {}) {
   const response = await fetch(CONFIG.apiBase + path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream", "X-Nemotel": "1" },
+    headers: cabecerasAccion({ "Content-Type": "application/json", Accept: "text/event-stream" }),
     body: JSON.stringify(body),
     signal,
   });

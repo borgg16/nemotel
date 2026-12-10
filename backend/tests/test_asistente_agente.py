@@ -21,6 +21,8 @@ from app.modules.asistente.agente import Asistente, explicar_error  # noqa: E402
 from app.modules.asistente.ajustes import AjustesAsistente  # noqa: E402
 from app.modules.asistente.auditoria import Auditoria  # noqa: E402
 
+from tests.conftest import PANTALLA
+
 
 class ModeloFalso:
     def __init__(self, *respuestas):
@@ -68,9 +70,7 @@ def montar():
         )
         app.dependency_overrides[modulo.obtener_asistente] = lambda: asistente
         modulo._auditoria = asistente.auditoria  # /propuestas lee la misma auditoría
-        cliente = TestClient(
-            app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers={"X-Nemotel": "1"}
-        )
+        cliente = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers=PANTALLA)
         creados.append(cliente)
         return cliente, modelo
 

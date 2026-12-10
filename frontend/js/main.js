@@ -7,6 +7,7 @@ import { loadStyles } from "./core/styles.js";
 import { initTheme } from "./core/theme.js";
 import { MODULES } from "./modules/registry.js";
 import { stateMessage } from "./shared/state-message.js";
+import { capturarToken } from "./shared/token.js";
 import { mountHeader } from "./shell/header.js";
 import { mountSidebar } from "./shell/sidebar.js";
 import { initShortcuts } from "./shell/shortcuts.js";
@@ -49,6 +50,7 @@ async function navigate() {
   }
 }
 
+capturarToken(); // antes de enrutar: #token=… no es una pestaña
 initTheme();
 mountSidebar(document.getElementById("sidebar"));
 initShortcuts({ modules: MODULES, go });
