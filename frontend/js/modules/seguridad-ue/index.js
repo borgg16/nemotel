@@ -6,10 +6,10 @@
 //   3. El operador elige la política de mitigación (POST /modo) y selecciona un UE para ver
 //      por qué se marcó y su tráfico frente a lo habitual.
 //   4. Con datos reales y el control activado (backend con sudo y NEMOTEL_SEGURIDAD_CONTROL=1),
-//      la acción recomendada (limitar, bloquear, liberar) se ejecuta al pulsar su botón, y los
-//      paneles del laboratorio (laboratorio.js) arrancan y paran el core, el gNB y el UE y lanzan
-//      el simulador de ataques. Todo queda en el historial. Cuando exista el servicio compartido de
-//      acciones (docs/MODULOS.md, sección 10), las acciones pasarán por él.
+//      la acción recomendada (limitar, bloquear, liberar) se ejecuta al pulsar su botón y el simulador
+//      lanza el ataque de prueba. Arrancar y parar el laboratorio es de Salud → «Control del laboratorio».
+//   5. Trazabilidad: cada factor, cada intento de registro y cada evento del historial lleva su botón
+//      «Evidencia» (la línea de ue.log, la muestra del gNB o la orden ejecutada y su salida).
 //
 // La API es /api/seguridad_ue/... (con guion bajo: es el nombre de la carpeta del backend).
 
@@ -20,6 +20,7 @@ import { icon } from "../../core/icons.js";
 import { badge } from "../../core/status.js";
 import { Stream } from "../../core/stream.js";
 import { bar } from "../../shared/bar.js";
+import { botonEvidencias } from "../../shared/evidencia.js";
 import { panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
 import { trafficChart } from "./chart.js";
@@ -27,10 +28,8 @@ import {
   confirmar,
   esperaConfirmacion,
   panelConfiguracion,
-  panelControl,
+  panelEstadoLab,
   panelHistorial,
-  panelSecuencia,
-  panelSesiones,
   panelSimulador,
   postAccion,
 } from "./laboratorio.js";
@@ -106,12 +105,10 @@ export default {
     const whyPanel = h("section", { class: "panel", "aria-labelledby": "su-motivos-titulo" });
     const rulesPanel = h("section", { class: "panel", "aria-labelledby": "su-reglas-titulo" });
     const refrescar = () => stream.refreshNow();
-    const lab = panelControl({ api: API, toast, refrescar });
+    const lab = panelEstadoLab();
     const sim = panelSimulador({ api: API, toast, refrescar });
     const hist = panelHistorial();
-    const ses = panelSesiones({ api: API, toast });
     const conf = panelConfiguracion({ api: API, toast });
-    const seq = panelSecuencia({ api: API });
 
     const root = h(
       "div",
@@ -121,13 +118,10 @@ export default {
       h("div", { class: "su__detail" }, chartPanel, whyPanel),
       conf.panel,
       h("div", { class: "su__lab" }, lab.panel, sim.panel),
-      seq.panel,
       hist.panel,
-      ses.panel,
       rulesPanel,
     );
     container.append(root);
-    ses.cargar();
     conf.cargar();
     tablePanel.append(h("div", { class: "skeleton", "aria-hidden": "true" }));
 
@@ -390,6 +384,7 @@ export default {
                   { class: "su-factor__head" },
                   h("span", { class: "su-factor__title" }, f.titulo),
                   badge(f.estado, { label: `+${f.puntos}`, compact: true }),
+                  botonEvidencias(f.evidencias, { titulo: `${f.titulo} · ${ueName(ue)}` }),
                 ),
                 h("p", { class: "su-factor__detail" }, f.detalle),
               ),
@@ -540,7 +535,6 @@ export default {
       if (!p.ues.some((u) => u.id === local.selected)) local.selected = p.ues[0]?.id ?? null;
       renderMode(data.modo, p, data.control);
       lab.update(data.control);
-      seq.update(data.control);
       sim.update(data.control);
       hist.update(data.historial, p.source);
       renderTable(p);

@@ -10,13 +10,20 @@ Seis UEs que cubren todos los casos de la pantalla, coherentes con el laboratori
   ue-4599  ya bloqueado                                   → bloqueado, se recomienda liberar tras revisar
   ue-4606  sin ninguna medida                             → sin datos
 
+Cada medida lleva evidencias de ejemplo con la forma de las reales: la muestra del WebSocket del gNB y las
+líneas de ue.log (fichero y número de línea). Las rutas son de ejemplo: el visor enseña el texto guardado.
+
 Todas las funciones aceptan `ahora` para poder fijar la fecha en las pruebas.
 """
 
+import json
 from datetime import datetime, timedelta, timezone
 
+from ....core.evidencia import Evidencia
 from ..schemas import Observacion, Punto
 from .registros_ue import Intento
+
+RUTA_UE_LOG = "/home/lab/arm/Logs/ue.log"  # ejemplo: con datos reales es el log de srsue
 
 SOURCE = "mock"
 PASO = timedelta(seconds=30)  # una muestra cada 30 s
@@ -34,8 +41,26 @@ def _estable(base: float, amplitud: float, n: int) -> list[float]:
     return [round(base + amplitud * (((i * 7) % 5) / 4 - 0.5), 2) for i in range(n)]
 
 
+def _muestra(ahora: datetime, rnti: int, ul_mbps: float, dl_mbps: float) -> list[Evidencia]:
+    """La entrada del UE en un mensaje del WebSocket de métricas del gNB (con la forma real)."""
+    ue = {"rnti": rnti, "ul_brate": round(ul_mbps * 1e6), "dl_brate": round(dl_mbps * 1e6), "cqi": 15, "pusch_snr_db": 24.1}
+    return [Evidencia.de_metrica(json.dumps(ue, sort_keys=True), ts=ahora, nota=(
+        f"Última muestra del WebSocket de métricas del gNB para 0x{rnti:04x}: ul_brate y dl_brate en bit/s (ejemplo)"))]
+
+
+def _lineas(ahora: datetime, primera: int, n: int, cada_s: float, texto: str, nota: str) -> list[Evidencia]:
+    """`n` líneas de ue.log del último minuto, con su número de línea (ejemplo)."""
+    resultado = []
+    for i in range(n):
+        ts = ahora - timedelta(seconds=(n - i) * cada_s)
+        crudo = f"{ts.astimezone(timezone.utc).replace(tzinfo=None).isoformat(timespec='microseconds')} [NAS5G  ] [I] {texto}"
+        resultado.append(Evidencia.de_log(RUTA_UE_LOG, primera + 7 * i, crudo, ts=ts, fuente="ue", nota=nota))
+    return resultado[-10:]
+
+
 def observaciones(ahora: datetime | None = None) -> list[Observacion]:
     ahora = ahora or datetime.now(timezone.utc)
+    rechazo = "El core rechazó el registro (Registration Reject)"
 
     inundacion = _estable(2.0, 1.6, PUNTOS - 3) + [27.5, 28.4, 28.9]
     normal = _estable(1.2, 0.4, PUNTOS)
@@ -55,6 +80,7 @@ def observaciones(ahora: datetime | None = None) -> list[Observacion]:
             serie_ul=_serie(ahora, inundacion),
             registros_ultimo_min=1,
             fallos_registro_ultimo_min=0,
+            evidencias_ul=_muestra(ahora, 0x4601, inundacion[-1], 3.1),
         ),
         Observacion(
             id="ue-4602",
@@ -67,6 +93,7 @@ def observaciones(ahora: datetime | None = None) -> list[Observacion]:
             serie_ul=_serie(ahora, normal),
             registros_ultimo_min=0,
             fallos_registro_ultimo_min=0,
+            evidencias_ul=_muestra(ahora, 0x4602, normal[-1], 8.4),
         ),
         Observacion(
             # Sus registros fallan, así que no tiene dirección IP ni sesión PDU.
@@ -78,6 +105,8 @@ def observaciones(ahora: datetime | None = None) -> list[Observacion]:
             serie_ul=_serie(ahora, tormenta),
             registros_ultimo_min=14,
             fallos_registro_ultimo_min=9,
+            evidencias_registros=_lineas(ahora, 48211, 14, 4.0, "Sending Registration Request", "intento de registro"),
+            evidencias_fallos=_lineas(ahora, 48214, 9, 6.0, "Received Registration Reject", rechazo),
         ),
         Observacion(
             id="ue-4604",
@@ -90,6 +119,7 @@ def observaciones(ahora: datetime | None = None) -> list[Observacion]:
             serie_ul=_serie(ahora, en_observacion),
             registros_ultimo_min=6,
             fallos_registro_ultimo_min=1,
+            evidencias_registros=_lineas(ahora, 51022, 6, 9.0, "Sending Registration Request", "intento de registro"),
         ),
         Observacion(
             id="ue-4599",
@@ -122,45 +152,20 @@ def intentos_ejemplo(ahora: datetime | None = None) -> list[tuple[str, Intento]]
         fases.append(("Registro y sesión PDU", 0.62) if ok else ("Hasta el fallo", 0.31))
         inicio = ahora - timedelta(seconds=hace_s)
         fin = inicio + timedelta(seconds=sum(s for _n, s in fases))
-        return Intento(inicio=inicio, ok=ok, causa=causa, rnti=rnti, ip=ip, fin=fin, fases=fases)
+        linea = 30000 + int(hace_s) * 3
+        marca = inicio.isoformat(timespec="microseconds")
+        final = f"PDU Session Establishment successful. IP: {ip}" if ok else "Received Registration Reject"
+        evidencias = [
+            Evidencia.de_log(RUTA_UE_LOG, linea, f"{marca} [NAS5G  ] [I] Sending Registration Request",
+                             ts=inicio.replace(tzinfo=timezone.utc), fuente="ue", nota="empieza el registro (Registration Request)"),
+            Evidencia.de_log(RUTA_UE_LOG, linea + 9, f"{fin.isoformat(timespec='microseconds')} [NAS5G  ] [I] {final}",
+                             ts=fin.replace(tzinfo=timezone.utc), fuente="ue", nota="sesión PDU establecida" if ok else causa),
+        ]
+        return Intento(inicio=inicio, ok=ok, causa=causa, rnti=rnti, ip=ip, fin=fin, fases=fases, evidencias=evidencias)
 
     rechazo = "El core rechazó el registro (Registration Reject)"
     return [
         ("001010123456780", intento(900, True, "0x4601", "10.45.1.2")),
         ("001010123456781", intento(840, True, "0x4602", "10.45.1.3")),
         *[("001010123456782", intento(55 - 6 * i, False, "0x4603", causa=rechazo)) for i in range(9)],
-    ]
-
-
-def secuencias_ejemplo(ahora: datetime | None = None) -> list[dict]:
-    """Secuencias de arranque de ejemplo (T24), de la más antigua a la más reciente: tres que salieron
-    bien y una que falló porque el UE no obtuvo IP. Los tiempos son los típicos del laboratorio con ZMQ."""
-    from ..secuencia import PLAN_UE, Secuencia
-
-    ahora = (ahora or datetime.now(timezone.utc)).astimezone(timezone.utc)
-
-    def una(hace_s: float, pasos: list[tuple[str, float, str]], fallo: str | None = None) -> dict:
-        reloj = {"t": ahora - timedelta(seconds=hace_s)}
-        sec = Secuencia("iniciar_ue", PLAN_UE, reloj=lambda: reloj["t"])
-        for id_, segundos, estado in pasos:
-            sec.empezar(id_)
-            reloj["t"] += timedelta(seconds=segundos)
-            sec.terminar(id_, estado, "responde 10.53.1.2" if id_ == "ping" else None)
-        if fallo:
-            sec.empezar("ip")
-            reloj["t"] += timedelta(seconds=90)
-        sec.cerrar(fallo is None, f"error: {fallo}" if fallo else "UE registrado con IP 10.45.1.2 y ruta por defecto creada")
-        return sec.como_dict()
-
-    def bien(parar: float, started: float, n2: float, ip: float) -> list[tuple[str, float, str]]:
-        return [
-            ("parar", parar, "ok"), ("gnb", 0.21, "ok"), ("gnb_started", started, "ok"), ("n2", n2, "ok"),
-            ("red", 0.08, "ok"), ("ue", 0.19, "ok"), ("ip", ip, "ok"), ("tunel", 0.04, "ok"), ("ping", 0.03, "ok"),
-        ]
-
-    return [
-        una(5400, bien(1.62, 4.85, 1.12, 6.41)),
-        una(3600, bien(1.55, 5.02, 0.98, 7.20)),
-        una(1800, bien(1.70, 4.71, 1.05, 0.0)[:6], fallo="el UE no obtuvo IP en 90 s"),
-        una(300, bien(1.58, 4.93, 1.07, 6.12)),
     ]

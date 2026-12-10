@@ -14,8 +14,6 @@ from app.core.estado import Estado
 from app.modules.seguridad_ue import ajustes as modulo
 from app.modules.seguridad_ue.ajustes import AjustesSeguridad, diagnostico, resolver_ejecutable
 from app.modules.seguridad_ue.historial import Historial
-from app.modules.seguridad_ue.laboratorio import Laboratorio
-from app.modules.seguridad_ue.schemas import AccionLab
 
 VARIABLES = [
     "NEMOTEL_USER", "NEMOTEL_LAB_DIR", "NEMOTEL_GNB_CONFIG", "NEMOTEL_UE_CONFIG", "NEMOTEL_LAB_LOGS",
@@ -181,57 +179,6 @@ class Equipo:
         raise AssertionError(f"no debería lanzar nada: {orden}")
 
 
-def laboratorio(a, equipo):
-    return Laboratorio(
-        a, Historial(None), datos_reales=True, sh=equipo.sh, lanzar_proceso=equipo.lanzar,
-        dormir=lambda _s: None, es_root=lambda: True, en_segundo_plano=False,
-    )
-
-
-def test_sin_configuracion_del_gnb_el_mensaje_dice_que_variable_fijar(tmp_path):
-    a = AjustesSeguridad(gnb_config=tmp_path / "no.yaml", ue_config=tmp_path / "ue.conf", logs=tmp_path, control=True)
-    mensaje = laboratorio(a, Equipo(hay_ejecutables=True)).controlar(AccionLab.iniciar_gnb)
-    assert "NEMOTEL_GNB_CONFIG" in mensaje and str(tmp_path / "no.yaml") in mensaje
-
-
-def test_sin_ejecutable_del_gnb_el_mensaje_dice_que_variable_fijar(tmp_path):
-    gnb = fichero(tmp_path / "gnb.yaml")
-    a = AjustesSeguridad(gnb_config=gnb, logs=tmp_path, control=True, gnb_bin="gnb")
-    mensaje = laboratorio(a, Equipo(hay_ejecutables=False)).controlar(AccionLab.iniciar_gnb)
-    assert "«gnb»" in mensaje and "NEMOTEL_GNB_BIN" in mensaje
-
-
-def test_sin_carpeta_de_ocudu_no_se_intenta_iniciar_el_core(tmp_path):
-    a = AjustesSeguridad(ocudu_docker=tmp_path / "no-existe", logs=tmp_path, control=True)
-    equipo = Equipo()
-    mensaje = laboratorio(a, equipo).controlar(AccionLab.iniciar_core)
-    assert "NEMOTEL_OCUDU_DOCKER" in mensaje
-    assert not any("docker compose" in o for o in equipo.ordenes)
-
-
-def test_el_core_se_inicia_con_el_servicio_configurado(tmp_path):
-    fichero(tmp_path / "ocudu" / "docker-compose.yml")
-    a = AjustesSeguridad(ocudu_docker=tmp_path / "ocudu", logs=tmp_path, control=True, core_servicio="core5g")
-    equipo = Equipo()
-    laboratorio(a, equipo).controlar(AccionLab.iniciar_core)
-    assert any(o.endswith("docker compose up -d core5g") for o in equipo.ordenes)
-
-
-def test_las_rutas_con_espacios_se_pasan_entre_comillas(tmp_path):
-    carpeta = tmp_path / "Mis Cosas"
-    gnb = fichero(carpeta / "gnb zmq.yaml")
-    a = AjustesSeguridad(gnb_config=gnb, logs=tmp_path, control=True, gnb_bin=str(carpeta / "gnb"))
-    lanzadas = []
-
-    class Con(Equipo):
-        def lanzar(self, orden, consola):
-            lanzadas.append(orden)
-            raise RuntimeError("basta con ver la orden")
-
-    laboratorio(a, Con(hay_ejecutables=True)).controlar(AccionLab.iniciar_gnb)
-    assert lanzadas == [f"'{carpeta / 'gnb'}' -c '{gnb}'"]
-
-
 def test_fichero_env_dice_que_nemotel_env_se_cargo(monkeypatch):
     monkeypatch.delenv("NEMOTEL_ENV_FILE", raising=False)
     assert modulo.fichero_env() is None
@@ -248,4 +195,3 @@ def test_el_ejemplo_de_nemotel_env_documenta_cada_variable_de_los_ajustes():
     usadas = set(re.findall(r'"(NEMOTEL_[A-Z_]+)"', codigo)) - {"NEMOTEL_ENV_FILE"}
     faltan = sorted(v for v in usadas if v not in texto)
     assert not faltan, f"nemotel.env.example no documenta: {faltan}"
-    assert os.access(Path(modulo.__file__).with_name("lab.sh"), os.X_OK)

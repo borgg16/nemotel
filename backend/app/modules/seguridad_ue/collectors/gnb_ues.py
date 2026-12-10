@@ -26,6 +26,8 @@ class TraficoUE:
     ul_mbps: float                             # media de los últimos segundos
     dl_mbps: float
     serie_ul: list[tuple[float, float]]        # (marca de inicio del intervalo, Mb/s medios), de antigua a reciente
+    muestra: str | None = None                 # la última entrada del UE en el mensaje del gNB, tal cual (evidencia)
+    muestra_ts: float | None = None            # cuándo llegó
 
 
 def _conectar_por_defecto(url: str, **opciones):
@@ -62,6 +64,7 @@ class ColectorUEs:
         self._hueco_s = hueco_s
         self._cerrojo = threading.Lock()
         self._muestras: dict[str, deque[tuple[float, float, float]]] = {}  # rnti → (marca, ul, dl)
+        self._ultima: dict[str, tuple[float, str]] = {}  # rnti → (marca, su entrada del mensaje en JSON)
         self._ultimo_mensaje: float | None = None
         self._conectado = False
         self._parar = threading.Event()
@@ -109,6 +112,7 @@ class ColectorUEs:
                     # sesión nueva, así que su línea base no debe heredar el tráfico de la anterior
                     cola.clear()
                 cola.append((ahora, ul, dl))
+                self._ultima[rnti] = (ahora, json.dumps(ue, ensure_ascii=False, sort_keys=True))
             limite = ahora - self._historial_s
             for rnti in list(self._muestras):
                 cola = self._muestras[rnti]
@@ -116,6 +120,7 @@ class ColectorUEs:
                     cola.popleft()
                 if not cola:
                     del self._muestras[rnti]
+                    self._ultima.pop(rnti, None)
 
     # --- lectura (segura entre hilos) ---
 
@@ -124,6 +129,7 @@ class ColectorUEs:
         ahora = self._reloj()
         with self._cerrojo:
             copia = {r: list(c) for r, c in self._muestras.items()}
+            ultimas = dict(self._ultima)
         resultado = []
         for rnti, muestras in sorted(copia.items()):
             if not muestras or ahora - muestras[-1][0] > max_edad_s:
@@ -135,6 +141,8 @@ class ColectorUEs:
                     ul_mbps=round(sum(m[1] for m in recientes) / len(recientes), 3),
                     dl_mbps=round(sum(m[2] for m in recientes) / len(recientes), 3),
                     serie_ul=self._serie(muestras),
+                    muestra=ultimas.get(rnti, (None, None))[1],
+                    muestra_ts=ultimas.get(rnti, (None, None))[0],
                 )
             )
         return resultado

@@ -12,6 +12,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from ...core.estado import Estado  # los seis estados comunes (ok, warning, serious, critical, nodata, na)
+from ...core.evidencia import Evidencia  # de dónde sale cada dato (línea de log, muestra del gNB u orden)
 
 
 class Modo(str, Enum):
@@ -64,8 +65,12 @@ class Observacion(BaseModel):
     registros_ultimo_min: int | None = None   # intentos de registro en el último minuto
     fallos_registro_ultimo_min: int | None = None  # intentos fallidos en el último minuto
     bloqueado: bool = False                   # bloqueado desde este módulo (historial.py)
-    limitado: bool = False                    # con la subida limitada desde este módulo (laboratorio.py)
+    limitado: bool = False                    # con la subida limitada desde este módulo (acciones.py)
     controlable: bool = False                 # el módulo puede actuar sobre él (el UE que lanza el laboratorio)
+    # Evidencias: la muestra del WebSocket del gNB del tráfico actual y las líneas de ue.log contadas
+    evidencias_ul: list[Evidencia] = Field(default_factory=list)
+    evidencias_registros: list[Evidencia] = Field(default_factory=list)
+    evidencias_fallos: list[Evidencia] = Field(default_factory=list)
 
 
 class Factor(BaseModel):
@@ -76,6 +81,7 @@ class Factor(BaseModel):
     detalle: str
     puntos: int       # lo que suma a la puntuación de riesgo
     estado: Estado    # gravedad de este factor por sí solo
+    evidencias: list[Evidencia] = Field(default_factory=list)  # de dónde sale (muestra del gNB, líneas de ue.log)
 
 
 class Recomendacion(BaseModel):
@@ -149,25 +155,7 @@ class EstadoModo(BaseModel):
     descripcion: str
 
 
-# --- Laboratorio: control, simulador de ataques y acciones --------------------------------------
-
-
-class AccionLab(str, Enum):
-    """Acciones de control del laboratorio (la secuencia del portal de Edison)."""
-
-    preparar_red = "preparar_red"    # ruta del equipo a los UEs y espacio de nombres del UE
-    iniciar_core = "iniciar_core"
-    parar_core = "parar_core"
-    iniciar_gnb = "iniciar_gnb"
-    parar_gnb = "parar_gnb"          # para también el UE
-    reiniciar_gnb = "reiniciar_gnb"  # y vuelve a lanzar el UE si estaba en marcha
-    iniciar_ue = "iniciar_ue"        # reinicia el gNB si hace falta (con ZMQ el UE necesita un gNB recién arrancado)
-    parar_ue = "parar_ue"
-    reiniciar_ue = "reiniciar_ue"
-    # T15: todo de una vez (lo que hace lab.sh start / stop)
-    levantar_todo = "levantar_todo"              # core si hace falta, red de métricas, gNB, UE, túnel y NAT
-    detener_todo = "detener_todo"                # simulador, UE y gNB, y guarda los logs de la sesión
-    detener_todo_y_core = "detener_todo_y_core"  # lo anterior y además core, Grafana, rutas, netns y NAT
+# --- Acciones sobre el UE y simulador de ataques (acciones.py) ----------------------------------
 
 
 class Direccion(str, Enum):
@@ -180,40 +168,10 @@ class Protocolo(str, Enum):
     tcp = "tcp"   # se adapta a la celda
 
 
-class PasoSecuencia(BaseModel):
-    """Un paso de la secuencia de arranque (T24)."""
-
-    id: str
-    nombre: str
-    estado: str                      # pendiente | en_curso | ok | aviso | error | omitido
-    inicio: datetime | None = None
-    fin: datetime | None = None
-    duracion_s: float | None = None  # lo que tardó (o lleva, si está en curso)
-    desde_inicio_s: float | None = None  # cuándo terminó, contado desde el inicio de la secuencia
-    detalle: str | None = None
-
-
-class Secuencia(BaseModel):
-    """La secuencia de arranque del laboratorio: gNB → «gNB started» → N2 → UE → IP → túnel."""
-
-    accion: str                      # iniciar_ue, reiniciar_gnb…
-    inicio: datetime
-    fin: datetime | None = None
-    estado: str                      # en_curso | ok | error
-    total_s: float                   # tiempo total (o el que lleva)
-    mensaje: str | None = None
-    pasos: list[PasoSecuencia]
-
-
-class Secuencias(BaseModel):
-    """Respuesta de GET /api/seguridad_ue/secuencias: los últimos arranques con su tiempo."""
-
-    disponible: bool
-    secuencias: list[Secuencia] = Field(default_factory=list)
-
-
 class EstadoControl(BaseModel):
-    """Respuesta de GET /api/seguridad_ue/control. Lo que no se puede comprobar llega como None."""
+    """Respuesta de GET /api/seguridad_ue/control: si se pueden ejecutar acciones sobre el UE y el simulador, y
+    qué está en marcha (solo lectura; arrancar y parar el laboratorio es del módulo Laboratorio). Lo que no se
+    puede comprobar llega como None."""
 
     habilitado: bool
     motivo: str | None = None           # por qué está desactivado
@@ -227,7 +185,7 @@ class EstadoControl(BaseModel):
     ue_ip: str | None = None
     simulador_activo: bool = False
     simulador_mensaje: str | None = None
-    secuencia: Secuencia | None = None  # la secuencia de arranque en curso o la última (T24)
+    limitado: bool = False              # el UE del laboratorio tiene la subida limitada
 
 
 class Respuesta(BaseModel):
@@ -249,6 +207,7 @@ class RegistroHist(BaseModel):
     imsi: str | None = None
     duracion_s: float
     fases: list[FaseRegistro]
+    evidencias: list[Evidencia] = Field(default_factory=list)  # la línea de ue.log de cada hito del intento
 
 
 class EventoHist(BaseModel):
@@ -257,6 +216,7 @@ class EventoHist(BaseModel):
     ue: str | None = None
     detalle: str
     resultado: str            # ok | error | info
+    evidencias: list[Evidencia] = Field(default_factory=list)  # lo que lo provocó: factores, órdenes y su salida
 
 
 class Historial(BaseModel):
@@ -266,40 +226,6 @@ class Historial(BaseModel):
     motivo: str | None = None
     registros: list[RegistroHist] = Field(default_factory=list)
     eventos: list[EventoHist] = Field(default_factory=list)
-
-
-class FicheroSesion(BaseModel):
-    nombre: str
-    bytes: int
-
-
-class SesionGuardada(BaseModel):
-    """Una sesión del laboratorio guardada por lab.sh (archivo.py)."""
-
-    id: str                    # «2026-12-03_203612»: fecha y hora local en que terminó
-    fin: datetime
-    ficheros: list[FicheroSesion]
-    registros: int             # intentos de registro en su ue.log
-    fallos: int
-    problemas: int             # líneas de ue.log con errores o avisos
-
-
-class SesionesGuardadas(BaseModel):
-    """Respuesta de GET /api/seguridad_ue/sesiones."""
-
-    carpeta: str
-    existe: bool
-    sesiones: list[SesionGuardada] = Field(default_factory=list)
-
-
-class LineasFichero(BaseModel):
-    """Respuesta de GET /api/seguridad_ue/sesiones/{sesion}/{fichero}: las últimas líneas que
-    cumplen el filtro."""
-
-    sesion: str
-    fichero: str
-    total: int                 # cuántas líneas cumplen el filtro
-    lineas: list[str]          # las últimas `limite` de ellas
 
 
 class AjusteLab(BaseModel):

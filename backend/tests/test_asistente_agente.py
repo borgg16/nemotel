@@ -240,7 +240,7 @@ def test_aprobar_exige_este_equipo_la_cabecera_y_el_id_correcto(montar, ejecucio
 
 
 def test_aprobar_con_datos_de_ejemplo_llega_a_seguridad_ue_y_falla_con_su_motivo(montar):
-    # Sin sustituir ejecutar(): la llamada real a /api/seguridad_ue/control responde 403 en mock
+    # Sin sustituir ejecutar(): la llamada real a /api/laboratorio/acciones responde 403 en mock
     cliente, _modelo, ev = _proponer_parar_gnb(montar, AIMessage(content="No se pudo."))
     hilo = ev[-1]["hilo_id"]
     ev2 = eventos(cliente.post(f"/api/asistente/hilos/{hilo}/aprobar", json={"propuesta_id": "accion-1"}))
@@ -339,15 +339,15 @@ def seguridad(monkeypatch):
         def estado(self):
             return EstadoControl(habilitado=True)
 
-        def bloquear(self, ue, imsi, rnti, motivo):
+        def bloquear(self, ue, imsi, rnti, motivo, motivos=None):
             self.hechas.append(("bloquear", ue, motivo))
             return f"UE {ue} bloqueado"
 
-        def limitar(self, ue, imsi):
+        def limitar(self, ue, imsi, motivos=None):
             self.hechas.append(("limitar", ue, ""))
             return f"UE {ue} limitado"
 
-        def liberar(self, ue, imsi):
+        def liberar(self, ue, imsi, motivos=None):
             self.hechas.append(("liberar", ue, ""))
             return f"UE {ue} liberado"
 

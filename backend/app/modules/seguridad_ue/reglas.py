@@ -172,6 +172,7 @@ def _regla_exceso_ul(obs: Observacion, base: float | None) -> Factor | None:
         ),
         puntos=puntos,
         estado=_estado_por_riesgo(puntos),
+        evidencias=obs.evidencias_ul,
     )
 
 
@@ -186,6 +187,7 @@ def _regla_tormenta_registros(obs: Observacion) -> Factor | None:
         detalle=f"{n} intentos de registro en el último minuto (aviso desde {REGISTROS_AVISO}).",
         puntos=puntos,
         estado=_estado_por_riesgo(puntos),
+        evidencias=obs.evidencias_registros,
     )
 
 
@@ -200,6 +202,7 @@ def _regla_fallos_registro(obs: Observacion) -> Factor | None:
         detalle=f"{n} intentos de registro fallidos en el último minuto (aviso desde {FALLOS_AVISO}).",
         puntos=puntos,
         estado=_estado_por_riesgo(puntos),
+        evidencias=obs.evidencias_fallos,
     )
 
 

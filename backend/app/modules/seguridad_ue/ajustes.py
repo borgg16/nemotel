@@ -2,7 +2,7 @@
 
 Viven aquí y no en app/core/config.py porque solo los usa este módulo. Todos se pueden fijar en
 `nemotel.env` (copia de `nemotel.env.example`, en la raíz del repositorio), que cargan
-`scripts/arrancar.sh` y `lab.sh`. Lo que no se fija se busca en los sitios habituales, dentro de
+`scripts/arrancar.sh` y `scripts/lab.sh`. Lo que no se fija se busca en los sitios habituales, dentro de
 la carpeta personal de quien lanzó el backend (NEMOTEL_USER, o SUDO_USER si se usó sudo; nunca la
 de root):
 
@@ -234,7 +234,7 @@ class AjustesSeguridad:
 
     @property
     def archivo(self) -> Path:
-        """Sesiones guardadas por lab.sh (una carpeta por sesión): NEMOTEL_LAB_ARCHIVO o Logs/old."""
+        """Sesiones guardadas por scripts/lab.sh (una carpeta por sesión): NEMOTEL_LAB_ARCHIVO o Logs/old."""
         return _expandir(self.archivo_env) if self.archivo_env else self.logs / "old"
 
 
@@ -306,7 +306,7 @@ def diagnostico(a: AjustesSeguridad) -> list[dict]:
         fila("archivo", "Sesiones guardadas", a.archivo, "NEMOTEL_LAB_ARCHIVO", Estado.ok)
     else:
         fila("archivo", "Sesiones guardadas", a.archivo, "NEMOTEL_LAB_ARCHIVO", Estado.warning,
-             "Aún no hay ninguna: se guardan al detener el laboratorio (lab.sh stop o «Detener todo»).")
+             "Aún no hay ninguna: se guardan al parar el gNB o todo el laboratorio (scripts/lab.sh).")
 
     compose = a.ocudu_docker / "docker-compose.yml"
     if compose.is_file():

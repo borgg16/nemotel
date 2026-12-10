@@ -443,7 +443,6 @@ def local():
 @pytest.mark.parametrize(
     "ruta",
     [
-        "/api/seguridad_ue/control/iniciar_ue",
         "/api/seguridad_ue/simulador?mbps=20&segundos=60",
         "/api/seguridad_ue/simulador/parar",
         "/api/seguridad_ue/acciones/bloquear?ue=ue-4603",
@@ -458,39 +457,30 @@ def test_las_rutas_con_efecto_exigen_este_equipo_y_la_cabecera(client, local, ru
     assert r.status_code == 403 and "NEMOTEL_SOURCE=real" in r.json()["detail"]
 
 
-def test_una_accion_de_control_desconocida_se_rechaza(local):
-    assert local.post("/api/seguridad_ue/control/formatear").status_code == 422
+def test_arrancar_y_parar_el_laboratorio_ya_no_es_de_este_modulo(local):
+    # Es del módulo Laboratorio (/api/laboratorio/acciones/...): aquí solo queda leer el estado
+    assert local.post("/api/seguridad_ue/control/iniciar_ue").status_code in (404, 405)
+    assert local.get("/api/seguridad_ue/sesiones").status_code == 404  # las sesiones guardadas, en Logs
 
 
-def test_las_sesiones_guardadas_se_listan_y_se_leen(client, monkeypatch, tmp_path):
-    import gzip
-
-    from app.modules.seguridad_ue import router
-    from app.modules.seguridad_ue.archivo import Archivo
-
-    sesion = tmp_path / "2026-12-03_203612"
-    sesion.mkdir()
-    (sesion / "ue.log.gz").write_bytes(gzip.compress(b"linea normal\n[E] Registration Reject\n"))
-    monkeypatch.setattr(router.contexto(), "archivo", Archivo(tmp_path))
-
-    lista = client.get("/api/seguridad_ue/sesiones").json()
-    assert lista["existe"] is True
-    [s] = lista["sesiones"]
-    assert (s["id"], s["problemas"], s["ficheros"]) == ("2026-12-03_203612", 1, [{"nombre": "ue.log.gz", "bytes": s["ficheros"][0]["bytes"]}])
-    r = client.get("/api/seguridad_ue/sesiones/2026-12-03_203612/ue.log.gz", params={"problemas": "true"})
-    assert r.status_code == 200 and r.json()["lineas"] == ["[E] Registration Reject"] and r.json()["total"] == 1
-    assert client.get("/api/seguridad_ue/sesiones/2026-12-03_203612/otro.log").status_code == 404
+def test_cada_factor_lleva_sus_evidencias(client):
+    p = client.get("/api/seguridad_ue/panorama").json()
+    por_id = {u["id"]: u for u in p["ues"]}
+    exceso = next(f for f in por_id["ue-4601"]["factores"] if f["id"] == "exceso_ul")
+    [muestra] = exceso["evidencias"]
+    assert muestra["tipo"] == "metrica" and '"ul_brate"' in muestra["texto"] and muestra["ts"]
+    fallos = next(f for f in por_id["ue-4603"]["factores"] if f["id"] == "fallos_registro")
+    assert len(fallos["evidencias"]) == 9
+    assert all(e["tipo"] == "log" and e["linea"] and e["ruta"].endswith("ue.log") for e in fallos["evidencias"])
+    assert all("Registration Reject" in e["texto"] for e in fallos["evidencias"])
 
 
-def test_con_datos_de_ejemplo_hay_una_secuencia_de_arranque_y_sus_anteriores(client):
-    control = client.get("/api/seguridad_ue/control").json()
-    sec = control["secuencia"]
-    assert sec["estado"] == "ok" and [p["id"] for p in sec["pasos"]][:4] == ["parar", "gnb", "gnb_started", "n2"]
-    assert all(p["duracion_s"] is not None for p in sec["pasos"])
-    lista = client.get("/api/seguridad_ue/secuencias", params={"limite": 10}).json()
-    assert lista["disponible"] is True
-    assert lista["secuencias"][0] == sec  # la primera es la que enseña el panel
-    assert [s["estado"] for s in lista["secuencias"]] == ["ok", "error", "ok", "ok"]
+def test_el_historial_guarda_las_evidencias_de_los_registros_y_de_los_cambios(client):
+    client.get("/api/seguridad_ue/panorama")  # anota los cambios de clasificación
+    h = client.get("/api/seguridad_ue/historial").json()
+    assert all(r["evidencias"] and r["evidencias"][0]["tipo"] == "log" for r in h["registros"])
+    cambio = next(e for e in h["eventos"] if e["tipo"] == "estado" and e["ue"] == "ue-4603")
+    assert any(ev["tipo"] == "log" and "Registration" in ev["texto"] for ev in cambio["evidencias"])
 
 
 def test_la_configuracion_dice_que_falta_y_que_variable_fijar(client, monkeypatch, tmp_path):
@@ -547,15 +537,16 @@ class LabFalso:
     def motivo_desactivado(self):
         return None
 
-    def limitar(self, ue, imsi):
+    def limitar(self, ue, imsi, motivos=None):
         self.hechas.append(("limitar", ue))
         return f"{ue} limitado"
 
-    def bloquear(self, ue, imsi, rnti, motivo):
+    def bloquear(self, ue, imsi, rnti, motivo, motivos=None):
         self.hechas.append(("bloquear", ue, motivo))
+        self.motivos = motivos
         return f"{ue} bloqueado"
 
-    def liberar(self, ue, imsi):
+    def liberar(self, ue, imsi, motivos=None):
         self.hechas.append(("liberar", ue))
         return f"{ue} liberado"
 
@@ -596,6 +587,8 @@ def test_la_accion_recomendada_se_ejecuta_sin_forzar(local, control):
     assert r.status_code == 200 and r.json()["ok"] is True
     assert control.lab.hechas[0][:2] == ("bloquear", "ue-4603")
     assert "forzado" not in control.lab.hechas[0][2]
+    # lo que motivó la acción viaja con ella como evidencia: las líneas de ue.log de los fallos
+    assert control.lab.motivos and all(e.tipo == "log" for e in control.lab.motivos)
 
 
 def test_una_accion_no_recomendada_se_rechaza_sin_forzar_y_se_ejecuta_forzandola(local, control):

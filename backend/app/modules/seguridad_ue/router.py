@@ -3,13 +3,20 @@
 De dónde salen los datos lo decide NEMOTEL_SOURCE, como en Salud:
   - «mock»: collectors/mock.py (no necesita laboratorio). El historial vive solo en memoria.
   - «real»: collectors/real.py: tráfico por UE del WebSocket del gNB, registros de ue.log e
-    historial en SQLite (historial.py). Las sesiones que guarda lab.sh (archivo.py) también
-    pasan al historial, y sus ficheros se pueden leer desde la pantalla.
+    historial en SQLite (historial.py). Las sesiones que guarda scripts/lab.sh (archivo.py) también
+    pasan al historial; sus ficheros se leen en la pestaña Logs.
 El juicio (riesgo, estado, recomendación) lo hace siempre reglas.py.
 
-Las rutas con efecto real (control del laboratorio, simulador y acciones sobre un UE) además:
+Arrancar y parar el laboratorio es del módulo Laboratorio (/api/laboratorio). Aquí, GET /control solo dice
+qué está en marcha y si se pueden ejecutar acciones.
+
+Trazabilidad: cada factor de riesgo lleva sus evidencias (la muestra del gNB o las líneas de ue.log, con
+fichero y número de línea); los cambios de clasificación y las acciones las guardan en el historial, junto
+con cada orden ejecutada y su salida.
+
+Las rutas con efecto real (simulador y acciones sobre un UE) además:
   - solo funcionan con datos reales, NEMOTEL_SEGURIDAD_CONTROL=1 y el backend con sudo
-    (laboratorio.py); si no, responden 403 con el motivo;
+    (acciones.py); si no, responden 403 con el motivo;
   - solo se aceptan desde este mismo equipo (127.0.0.1, localhost o ::1) y con la cabecera
     `X-Nemotel: 1`, que una web ajena no puede enviar sin permiso (CORS). Así ninguna página
     abierta en el navegador puede parar el gNB por su cuenta;
@@ -24,15 +31,14 @@ from fastapi import APIRouter, HTTPException, Request
 from ...core.config import get_settings
 from ...core.seguridad import _nombre_host, proteger  # noqa: F401  (_nombre_host: lo usan las pruebas)
 from . import reglas
+from .acciones import Acciones, NoPermitido, NoPosible, Ocupado
 from .ajustes import diagnostico, fichero_env, get_ajustes
-from .archivo import Archivo, fin_de_sesion
+from .archivo import Archivo
 from .collectors import mock
 from .historial import Historial as BaseDeDatos
-from .laboratorio import Laboratorio, NoPermitido, NoPosible, Ocupado
 from .schemas import (
     UE,
     Accion,
-    AccionLab,
     AjusteLab,
     ConfiguracionLab,
     Direccion,
@@ -40,16 +46,12 @@ from .schemas import (
     EstadoModo,
     EstadoSeguridad,
     Historial,
-    LineasFichero,
     Modo,
     Observacion,
     Panorama,
     Protocolo,
     Regla,
     Respuesta,
-    Secuencias,
-    SesionesGuardadas,
-    SesionGuardada,
 )
 
 router = APIRouter()
@@ -96,7 +98,7 @@ class Contexto:
         self.historial = BaseDeDatos(ajustes.db if self.real else None)
         self.archivo = Archivo(ajustes.archivo)
         self._importadas: dict[str, int] = {}  # sesión guardada → intentos ya pasados al historial
-        self.lab = Laboratorio(ajustes, self.historial, datos_reales=self.real)
+        self.lab = Acciones(ajustes, self.historial, datos_reales=self.real)
         self.colector = None
         self.fuente = None
         if self.real:
@@ -109,8 +111,6 @@ class Contexto:
         else:
             for imsi, intento in mock.intentos_ejemplo():
                 self.historial.guardar_intentos([intento], imsi)
-            for secuencia in mock.secuencias_ejemplo():
-                self.historial.guardar_secuencia(secuencia)
         self._cerrojo_fuente = threading.Lock()
         self._cerrojo_estados = threading.Lock()
         self._ultimo_estado: dict[str, EstadoSeguridad] = {}
@@ -139,7 +139,8 @@ class Contexto:
                     continue
                 motivos = "; ".join(f.titulo for f in ue.factores)
                 detalle = f"{ETIQUETA[antes] if antes else 'aparece'} → {ETIQUETA[ue.seguridad]}"
-                self.historial.evento("estado", detalle + (f" ({motivos})" if motivos else ""), ue=ue.id)
+                self.historial.evento("estado", detalle + (f" ({motivos})" if motivos else ""), ue=ue.id,
+                                      evidencias=evidencias_de(ue))
 
     def importar_sesiones(self) -> None:
         """Pasa al historial los intentos de registro de las sesiones guardadas (solo con datos
@@ -157,6 +158,18 @@ class Contexto:
             self.colector.detener()
 
 
+def evidencias_de(ue: UE) -> list:
+    """Las evidencias de los factores de un UE, sin repetir (lo que motivó su clasificación)."""
+    vistas, resultado = set(), []
+    for f in ue.factores:
+        for e in f.evidencias:
+            clave = (e.tipo, e.ruta, e.linea, e.ts, e.texto)
+            if clave not in vistas:
+                vistas.add(clave)
+                resultado.append(e)
+    return resultado
+
+
 _contexto: dict[str, Contexto | None] = {"actual": None}
 _cerrojo_contexto = threading.Lock()
 
@@ -169,7 +182,7 @@ def contexto() -> Contexto:
 
 
 def reiniciar_contexto() -> None:
-    """Olvida fuente, historial y laboratorio: el siguiente uso los crea con los ajustes de entonces."""
+    """Olvida fuente, historial y acciones: el siguiente uso los crea con los ajustes de entonces."""
     with _cerrojo_contexto:
         if _contexto["actual"] is not None:
             _contexto["actual"].cerrar()
@@ -257,44 +270,7 @@ def historial(limite: int = 50) -> Historial:
     return Historial(disponible=True, registros=datos.registros(limite), eventos=datos.eventos(limite))
 
 
-# --- Sesiones guardadas por lab.sh --------------------------------------------------------------
-
-
-@router.get("/sesiones", response_model=SesionesGuardadas)
-def sesiones() -> SesionesGuardadas:
-    """Las sesiones del laboratorio que guardó lab.sh, de la más reciente a la más antigua, con
-    sus ficheros y un resumen de su ue.log."""
-    archivo = contexto().archivo
-    lista = []
-    for sesion in archivo.ids():
-        resumen = archivo.resumen(sesion)
-        lista.append(
-            SesionGuardada(
-                id=sesion,
-                fin=fin_de_sesion(sesion),
-                ficheros=[{"nombre": n, "bytes": b} for n, b in archivo.ficheros(sesion)],
-                registros=len(resumen.intentos),
-                fallos=sum(1 for i in resumen.intentos if not i.ok),
-                problemas=resumen.problemas,
-            )
-        )
-    return SesionesGuardadas(carpeta=str(archivo.carpeta), existe=archivo.carpeta.is_dir(), sesiones=lista)
-
-
-@router.get("/sesiones/{sesion}/{fichero}", response_model=LineasFichero)
-def lineas_fichero(
-    sesion: str, fichero: str, buscar: str = "", problemas: bool = False, limite: int = 500
-) -> LineasFichero:
-    """Las últimas líneas de un fichero de una sesión guardada: todas, las que contienen
-    `buscar` o solo errores y avisos (`problemas=true`)."""
-    resultado = contexto().archivo.lineas(sesion, fichero, buscar, problemas, max(1, min(limite, 5000)))
-    if resultado is None:
-        raise HTTPException(status_code=404, detail=f"Fichero '{fichero}' de la sesión '{sesion}' no encontrado")
-    lineas, total = resultado
-    return LineasFichero(sesion=sesion, fichero=fichero, total=total, lineas=lineas)
-
-
-# --- Laboratorio: configuración, control, simulador y acciones ---------------------------------
+# --- Laboratorio: configuración, estado, simulador y acciones -----------------------------------
 
 
 @router.get("/configuracion", response_model=ConfiguracionLab)
@@ -309,26 +285,9 @@ def configuracion() -> ConfiguracionLab:
 
 @router.get("/control", response_model=EstadoControl)
 def estado_control() -> EstadoControl:
-    """Si el control está activado y, con datos reales, qué está en marcha (core, gNB, N2, UE)."""
+    """Si se pueden ejecutar acciones y, con datos reales, qué está en marcha (core, gNB, N2, UE). Solo
+    lectura: arrancar y parar el laboratorio es de /api/laboratorio."""
     return contexto().lab.estado()
-
-
-@router.get("/secuencias", response_model=Secuencias)
-def secuencias(limite: int = 10) -> Secuencias:
-    """Las últimas secuencias de arranque con el tiempo de cada paso y el total (T24), de la más
-    reciente a la más antigua. La primera es la que enseña el panel hasta el siguiente intento."""
-    datos = contexto().historial
-    if not datos.disponible:
-        return Secuencias(disponible=False)
-    return Secuencias(disponible=True, secuencias=datos.secuencias(max(1, min(limite, 100))))
-
-
-@router.post("/control/{accion}", response_model=Respuesta)
-def controlar(accion: AccionLab, request: Request) -> Respuesta:
-    """Arranca, para o reinicia una pieza del laboratorio, en segundo plano (ver GET /control)."""
-    proteger(request)
-    lab = contexto().lab
-    return _ejecutar(lambda: lab.controlar(accion))
 
 
 @router.post("/simulador", response_model=Respuesta)
@@ -374,9 +333,11 @@ def accionar(accion: Accion, ue: str, request: Request, forzar: bool = False) ->
     recomendada = _admitir_accion(accion, forzar, obs, rec, actual)
 
     motivo = _motivo_de_la_accion(evaluado, rec, recomendada, actual)
+    pruebas = evidencias_de(evaluado)
     if not recomendada:
-        c.historial.evento("accion", f"{accion.value} forzado por el operador (recomendación: {actual})", ue=ue)
-    return _aplicar_accion(c, accion, ue, obs, motivo)
+        c.historial.evento("accion", f"{accion.value} forzado por el operador (recomendación: {actual})", ue=ue,
+                           evidencias=pruebas)
+    return _aplicar_accion(c, accion, ue, obs, motivo, pruebas)
 
 
 def _comprobar_que_se_puede_actuar(c: Contexto) -> Modo:
@@ -425,9 +386,9 @@ def _motivo_de_la_accion(evaluado, rec, recomendada: bool, actual: str) -> str:
     return f"forzado por el operador; las reglas recomendaban: {actual}" + (f" ({motivo})" if motivo else "")
 
 
-def _aplicar_accion(c: Contexto, accion: Accion, ue: str, obs, motivo: str) -> Respuesta:
+def _aplicar_accion(c: Contexto, accion: Accion, ue: str, obs, motivo: str, pruebas: list) -> Respuesta:
     if accion is Accion.limitar:
-        return _ejecutar(lambda: c.lab.limitar(ue, obs.imsi))
+        return _ejecutar(lambda: c.lab.limitar(ue, obs.imsi, pruebas))
     if accion is Accion.bloquear:
-        return _ejecutar(lambda: c.lab.bloquear(ue, obs.imsi, obs.rnti, motivo))
-    return _ejecutar(lambda: c.lab.liberar(ue, obs.imsi))
+        return _ejecutar(lambda: c.lab.bloquear(ue, obs.imsi, obs.rnti, motivo, pruebas))
+    return _ejecutar(lambda: c.lab.liberar(ue, obs.imsi, pruebas))

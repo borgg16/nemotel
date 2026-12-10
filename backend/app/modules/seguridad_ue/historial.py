@@ -6,8 +6,11 @@ Cuatro tablas:
   - eventos: cambios de clasificación de un UE (normal → sospechoso…) y toda acción ejecutada
     desde el módulo (registro de auditoría: qué, sobre quién, cuándo y con qué resultado).
   - bloqueados: UEs bloqueados, por IMSI, para que sigan apareciendo aunque ya no estén en la celda.
-  - secuencias: cada secuencia de arranque (T24) con el tiempo de cada paso; la última se enseña
-    hasta el siguiente intento, también después de reiniciar el backend.
+
+Trazabilidad: cada intento de registro guarda las líneas de ue.log de sus hitos, y cada evento sus
+evidencias (los factores que cambiaron la clasificación, con sus líneas o muestras, o las órdenes que
+ejecutó una acción y lo que respondieron). Se guardan al ocurrir, así que siguen valiendo aunque el log
+se sobrescriba. Las secuencias de arranque (T24) las lleva el módulo Laboratorio.
 
 Con datos de ejemplo (mock) el historial vive solo en memoria (ruta None), para no mezclarlo
 con el del laboratorio.
@@ -32,7 +35,8 @@ CREATE TABLE IF NOT EXISTS registros (
     ip TEXT,
     imsi TEXT,
     duracion_s REAL NOT NULL,
-    fases TEXT NOT NULL        -- JSON [[nombre, segundos], ...]
+    fases TEXT NOT NULL,       -- JSON [[nombre, segundos], ...]
+    evidencias TEXT NOT NULL DEFAULT '[]'  -- JSON [Evidencia, ...] (core/evidencia.py)
 );
 CREATE TABLE IF NOT EXISTS eventos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,14 +44,8 @@ CREATE TABLE IF NOT EXISTS eventos (
     tipo TEXT NOT NULL,        -- estado | accion | simulador | control
     ue TEXT,
     detalle TEXT NOT NULL,
-    resultado TEXT NOT NULL    -- ok | error | info
-);
-CREATE TABLE IF NOT EXISTS secuencias (
-    inicio TEXT PRIMARY KEY,   -- UTC ISO con Z
-    accion TEXT NOT NULL,
-    estado TEXT NOT NULL,      -- ok | error
-    total_s REAL NOT NULL,
-    datos TEXT NOT NULL        -- JSON: la secuencia completa con sus pasos (secuencia.py)
+    resultado TEXT NOT NULL,   -- ok | error | info
+    evidencias TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS bloqueados (
     imsi TEXT PRIMARY KEY,
@@ -62,6 +60,18 @@ def _iso(momento: datetime) -> str:
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=timezone.utc)
     return momento.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _migrar(conexion: sqlite3.Connection) -> None:
+    """Una base de datos de antes de la trazabilidad: se le añade la columna de evidencias (vacía)."""
+    for tabla in ("registros", "eventos"):
+        columnas = {f[1] for f in conexion.execute(f"PRAGMA table_info({tabla})")}
+        if "evidencias" not in columnas:
+            conexion.execute(f"ALTER TABLE {tabla} ADD COLUMN evidencias TEXT NOT NULL DEFAULT '[]'")
+
+
+def _json_evidencias(evidencias) -> str:
+    return json.dumps([e.model_dump(mode="json", exclude_none=True) if hasattr(e, "model_dump") else e for e in evidencias or []])
 
 
 class Historial:
@@ -84,6 +94,7 @@ class Historial:
                 self._ruta.parent.mkdir(parents=True, exist_ok=True)
                 conexion = sqlite3.connect(self._ruta, check_same_thread=False)
             conexion.executescript(ESQUEMA)
+            _migrar(conexion)
             conexion.commit()
             self._conexion = conexion
             self._devolver_al_usuario()
@@ -127,12 +138,16 @@ class Historial:
         for i in intentos:
             duracion = round(sum(s for _n, s in i.fases), 2)
             self._ejecutar(
-                "INSERT OR IGNORE INTO registros VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (_iso(i.inicio), int(i.ok), i.causa, i.rnti, i.ip, imsi, duracion, json.dumps(i.fases)),
+                "INSERT OR IGNORE INTO registros (inicio, ok, causa, rnti, ip, imsi, duracion_s, fases, evidencias) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (_iso(i.inicio), int(i.ok), i.causa, i.rnti, i.ip, imsi, duracion, json.dumps(i.fases),
+                 _json_evidencias(getattr(i, "evidencias", []))),
             )
 
     def registros(self, limite: int = 50) -> list[dict]:
-        filas = self._ejecutar("SELECT * FROM registros ORDER BY inicio DESC LIMIT ?", (limite,))
+        filas = self._ejecutar(
+            "SELECT inicio, ok, causa, rnti, ip, imsi, duracion_s, fases, evidencias FROM registros "
+            "ORDER BY inicio DESC LIMIT ?", (limite,))
         return [
             {
                 "inicio": f[0],
@@ -143,40 +158,25 @@ class Historial:
                 "imsi": f[5],
                 "duracion_s": f[6],
                 "fases": [{"nombre": n, "segundos": s} for n, s in json.loads(f[7])],
+                "evidencias": json.loads(f[8] or "[]"),
             }
             for f in filas
         ]
 
     # --- eventos (cambios de estado y auditoría de acciones) ---
 
-    def evento(self, tipo: str, detalle: str, ue: str | None = None, resultado: str = "info") -> None:
+    def evento(self, tipo: str, detalle: str, ue: str | None = None, resultado: str = "info", evidencias=()) -> None:
         self._ejecutar(
-            "INSERT INTO eventos (ts, tipo, ue, detalle, resultado) VALUES (?, ?, ?, ?, ?)",
-            (_iso(self._reloj()), tipo, ue, detalle, resultado),
+            "INSERT INTO eventos (ts, tipo, ue, detalle, resultado, evidencias) VALUES (?, ?, ?, ?, ?, ?)",
+            (_iso(self._reloj()), tipo, ue, detalle, resultado, _json_evidencias(evidencias)),
         )
 
     def eventos(self, limite: int = 50) -> list[dict]:
         filas = self._ejecutar(
-            "SELECT ts, tipo, ue, detalle, resultado FROM eventos ORDER BY id DESC LIMIT ?", (limite,)
+            "SELECT ts, tipo, ue, detalle, resultado, evidencias FROM eventos ORDER BY id DESC LIMIT ?", (limite,)
         )
-        return [{"ts": f[0], "tipo": f[1], "ue": f[2], "detalle": f[3], "resultado": f[4]} for f in filas]
-
-    # --- secuencias de arranque (T24) ---
-
-    def guardar_secuencia(self, secuencia: dict) -> None:
-        self._ejecutar(
-            "INSERT OR REPLACE INTO secuencias VALUES (?, ?, ?, ?, ?)",
-            (secuencia["inicio"], secuencia["accion"], secuencia["estado"], secuencia["total_s"], json.dumps(secuencia)),
-        )
-
-    def secuencias(self, limite: int = 10) -> list[dict]:
-        """Las últimas secuencias de arranque, de la más reciente a la más antigua."""
-        filas = self._ejecutar("SELECT datos FROM secuencias ORDER BY inicio DESC LIMIT ?", (limite,))
-        return [json.loads(f[0]) for f in filas]
-
-    def ultima_secuencia(self) -> dict | None:
-        ultimas = self.secuencias(1)
-        return ultimas[0] if ultimas else None
+        return [{"ts": f[0], "tipo": f[1], "ue": f[2], "detalle": f[3], "resultado": f[4],
+                 "evidencias": json.loads(f[5] or "[]")} for f in filas]
 
     # --- UEs bloqueados ---
 

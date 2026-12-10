@@ -2,8 +2,11 @@
 
 Detecta UEs maliciosos con reglas (exceso de subida, tormenta de señalización, fallos de
 registro), explica por qué se marcó cada uno y recomienda qué hacer. Con el laboratorio en
-marcha también lo controla: la secuencia del portal de Edison, su simulador de ataques y las
-acciones sobre el UE (limitar, bloquear, liberar), todo con historial.
+marcha ejecuta las acciones sobre el UE (limitar, bloquear, liberar) y el simulador de ataques,
+todo con historial y con la **evidencia** de cada dato.
+
+Arrancar y parar el laboratorio es del módulo Laboratorio (`scripts/lab.sh`, Salud → «Control del
+laboratorio»), con su secuencia de arranque (T24). Las sesiones guardadas se leen en la pestaña Logs.
 
 ## Qué hace cada fichero
 
@@ -15,11 +18,9 @@ acciones sobre el UE (limitar, bloquear, liberar), todo con historial.
 | `collectors/gnb_ues.py` | Tráfico por UE del WebSocket de métricas del gNB |
 | `collectors/registros_ue.py` | Intentos de registro leídos de `ue.log` (patrones del portal de Edison) |
 | `collectors/real.py` | Junta lo anterior en la fuente real (`NEMOTEL_SOURCE=real`) |
-| `historial.py` | SQLite: registros del UE, eventos (auditoría) y UEs bloqueados |
-| `archivo.py` | Sesiones guardadas por `lab.sh` (solo lectura): sus registros pasan al historial y sus ficheros se leen desde la pantalla |
-| `lab.sh` | Arranca, para y consulta todo el laboratorio, y guarda los logs de cada sesión |
-| `laboratorio.py` | Control del laboratorio, simulador y acciones; solo con sudo y el control activado |
-| `secuencia.py` | Secuencia de arranque (T24): cada paso con su marca de tiempo, su duración y el total |
+| `historial.py` | SQLite: registros del UE, eventos (auditoría) y UEs bloqueados, con sus evidencias |
+| `archivo.py` | Sesiones guardadas por `scripts/lab.sh` (solo lectura): sus registros pasan al historial |
+| `acciones.py` | Limitar, bloquear y liberar el UE, y el simulador; solo con sudo y el control activado |
 | `ajustes.py` | Rutas y opciones (`NEMOTEL_*`): las busca en los sitios habituales y dice qué falta |
 | `datos/` | La base de datos del historial (no se sube al repositorio) |
 
@@ -32,11 +33,7 @@ Lo que no se fija se busca solo (`ajustes.py`): `~/ARM` o la carpeta personal, `
 La guía completa, con los comandos para nativo y para VM, está en [`docs/INSTALAR.md`](../../../../docs/INSTALAR.md).
 
 El panel «Configuración del laboratorio» (y `GET /api/seguridad_ue/configuracion`) enseña cada
-ajuste, de dónde sale y, si falta, dónde se ha buscado y qué variable poner. Lo mismo en terminal:
-
-```bash
-backend/app/modules/seguridad_ue/lab.sh config
-```
+ajuste, de dónde sale y, si falta, dónde se ha buscado y qué variable poner.
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
@@ -56,68 +53,22 @@ backend/app/modules/seguridad_ue/lab.sh config
 | `NEMOTEL_SEGURIDAD_DB` | `datos/seguridad_ue.db` | Base de datos del historial |
 | `NEMOTEL_SEGURIDAD_CONTROL` | `0` | `1` activa el control (con el portal lanzado con `sudo`) |
 
-## Tres formas de arrancarlo
+## Trazabilidad: la evidencia de cada dato
 
-```bash
-scripts/arrancar.sh --mock      # 1. datos de ejemplo: no necesita laboratorio
-scripts/arrancar.sh             # 2. datos reales, solo lectura: el laboratorio ya en marcha
-sudo scripts/arrancar.sh        # 3. datos reales y control (NEMOTEL_SEGURIDAD_CONTROL=1 en nemotel.env)
-```
+Cada dato que enseña el módulo dice de dónde sale (`app/core/evidencia.py`), y la pantalla lo abre con
+el botón «Evidencia»:
 
-Después: `http://127.0.0.1:8000/#seguridad-ue`.
+| Dato | Evidencia |
+|---|---|
+| Exceso de subida | La última muestra del WebSocket de métricas del gNB para ese UE (`ul_brate`, `dl_brate`), con su hora |
+| Tormenta de señalización, fallos de registro | Las líneas de `ue.log` contadas en el último minuto, con fichero, número de línea y hora |
+| Intento de registro (historial) | La línea de cada hito: Registration Request, acceso aleatorio, RRC, sesión PDU o el fallo |
+| Cambio de clasificación (historial) | Las evidencias de los factores que lo provocaron |
+| Acción ejecutada (historial) | Lo que la motivó y cada orden ejecutada (`tc`, `scripts/lab.sh parar_ue`…) con su salida y su código |
+| Simulación | La orden de iperf3 y su resultado |
 
-## lab.sh: el laboratorio con una orden
-
-Se ejecuta como usuario normal (pide la contraseña de sudo una vez). Mejor enlazarlo que copiarlo,
-para que siga leyendo el `nemotel.env` del repositorio:
-
-```bash
-ln -sf ~/nemotel/backend/app/modules/seguridad_ue/lab.sh ~/ARM/lab.sh
-cd ~/ARM
-./lab.sh config    # qué rutas, ejecutables y nombres usará, y dónde ha buscado lo que falta
-./lab.sh start     # core, Grafana, ruta, espacio de nombres, gNB, UE, ruta del UE y NAT
-./lab.sh status
-./lab.sh stop      # lo para todo y guarda los logs de la sesión
-./lab.sh core      # solo core y Grafana: el gNB y el UE los arranca NEMOTEL (modo 3)
-```
-
-Cada sesión se guarda comprimida en `<Logs>/old/<fecha_hora>/` (`ue.log`, el log del gNB, las dos
-consolas y una copia de `ue_zmq.conf` y `gnb_zmq.yaml`); se conservan las 50 últimas
-(`NEMOTEL_LAB_KEEP`). NEMOTEL lee esa carpeta: los registros de cada sesión pasan al historial aunque
-NEMOTEL no estuviera abierto, y en «Sesiones guardadas» se pueden leer los ficheros, buscar en ellos
-o ver solo los errores y avisos. Los nombres cortos de antes (`ARM=`, `OCUDU=`, `LOGS=`…) siguen
-valiendo: `OCUDU=~/ocudu/docker ./lab.sh start`.
-
-## Levantar todo y detener todo (T15)
-
-Los botones de «Todo» en el panel «Laboratorio» hacen desde el portal lo mismo que `lab.sh start` y
-`lab.sh stop`:
-
-- **Levantar todo**: inicia el core si está parado (`docker compose up -d <servicio>` en la carpeta
-  de OCUDU, y 10 s para que el AMF abra N2), la red de métricas de Grafana si el gNB la usa y no está
-  (`docker compose -f docker-compose.ui.yml up -d`), la secuencia del UE (gNB recién arrancado, N2,
-  UE, IP, túnel y ping), reinicia Telegraf para que Grafana vea el gNB nuevo y pone el NAT para que
-  el UE salga a Internet. Lo que ya estaba en marcha no se toca. Todo queda en la secuencia de arranque.
-- **Detener todo**: para el simulador, el UE y el gNB, guarda los logs de la sesión en
-  `<Logs>/old/<fecha_hora>/` (mismo formato y misma marca `.last_saved` que `lab.sh`, así que nunca
-  se guarda dos veces) y quita el NAT que puso «Levantar todo». El core y Grafana siguen en marcha,
-  como supone el plan (el core se levanta a mano).
-- **Detener todo y el core**: lo anterior y además `docker compose down` de Grafana y del core, la
-  ruta a los UEs y el espacio de nombres, como `lab.sh stop`.
-
-Los dos «Detener» piden una segunda pulsación.
-
-## Secuencia de arranque (T24)
-
-Al iniciar o reiniciar el gNB o el UE, el control apunta cada paso con su marca de tiempo: parar lo
-anterior → lanzar el gNB → «gNB started» → N2 con el AMF (SCTP 38412) → ruta y espacio de nombres →
-lanzar el UE → IP del UE → túnel (ruta por defecto por 10.45.1.1) → ping del UE al core. El panel
-«Secuencia de arranque» la pinta como una lista con el tiempo de cada paso, cuándo terminó desde el
-inicio y el total; se ve en vivo mientras se ejecuta y la última se conserva hasta el siguiente
-intento, también tras reiniciar el backend (tabla `secuencias` del historial). Si falla, el paso que
-falló queda en rojo con su motivo y los siguientes como «pendiente». Debajo, los arranques
-anteriores con su total y la media de los correctos (`GET /secuencias`). Cada paso también va al log
-del portal (`nemotel.seguridad_ue`).
+Se guardan al ocurrir, así que valen aunque el log se sobrescriba. Si la línea sigue en su fichero, el
+visor enseña además las de alrededor (`GET /api/logs/fragmento`) y un enlace a la pestaña Logs.
 
 ## Seguridad de las acciones
 
@@ -131,11 +82,9 @@ del portal (`nemotel.seguridad_ue`).
 - Cada acción se ejecuta al pulsar su botón (la aprobación del operador); parar y bloquear piden
   una segunda pulsación. Todo queda en el historial con su resultado.
 - Solo se actúa sobre el UE que lanza el laboratorio (el de `ue_zmq.conf`). Limitar pone una cola
-  de 1 Mb/s en su subida (`tc` en `tun_srsue`); bloquear lo para y no deja iniciarlo hasta liberarlo.
-- Con ZMQ el UE solo se registra contra un gNB recién arrancado, así que «Iniciar UE» reinicia el
-  gNB si hace falta (también uno arrancado a mano en otra terminal).
-- El gNB y el UE lanzados desde aquí escriben su consola en `Logs/gnb_consola.log` y
-  `Logs/ue_consola.log`. Si se para el backend, pueden pararse con él: páralos antes desde la pantalla.
+  de 1 Mb/s en su subida (`tc` en `tun_srsue`); bloquear lo para con `scripts/lab.sh parar_ue` y lo
+  deja marcado hasta liberarlo; liberar lo vuelve a iniciar con `scripts/lab.sh iniciar_ue` (con ZMQ,
+  reinicia el gNB si hace falta). Así solo hay una forma de arrancar el UE, con su secuencia.
 
 Cuando exista el servicio compartido de acciones (`docs/MODULOS.md`, sección 10), las acciones
 pasarán por él.

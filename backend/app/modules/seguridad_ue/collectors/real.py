@@ -6,7 +6,10 @@ Junta tres cosas por UE y devuelve los mismos `Observacion` que el mock:
     escribe un solo log, así que esos datos se asignan al UE del laboratorio: el que tiene el
     mismo C-RNTI que el último acceso aleatorio del log. Su IMSI y su DNN salen de ue_zmq.conf;
   - bloqueos: los UEs bloqueados desde el módulo (historial.py), aunque ya no estén en la celda;
-  - límite: si el UE del laboratorio tiene la subida limitada (laboratorio.py, solo con sudo).
+  - límite: si el UE del laboratorio tiene la subida limitada (acciones.py, solo con sudo).
+
+Cada dato lleva su evidencia: la última muestra del gNB de cada UE y las líneas de ue.log (fichero y
+número de línea) de los intentos y fallos contados.
 
 Solo el UE del laboratorio (y los bloqueados, para liberarlos) es `controlable`: es el único
 srsue que lanza el módulo, así que es el único sobre el que puede actuar.
@@ -18,6 +21,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from ....core.evidencia import Evidencia
 from ..ajustes import AjustesSeguridad
 from ..historial import Historial
 from ..schemas import Observacion, Punto
@@ -116,6 +120,16 @@ class FuenteReal:
             recuento=registros_ue.contar(lineas, ahora),
         )
 
+    @staticmethod
+    def _evidencia_trafico(t) -> list[Evidencia]:
+        """La última muestra del gNB para ese UE: de ahí salen ul_brate y dl_brate (bit/s)."""
+        if not t.muestra:
+            return []
+        ts = datetime.fromtimestamp(t.muestra_ts, timezone.utc) if t.muestra_ts else None
+        return [Evidencia.de_metrica(t.muestra, ts=ts, nota=(
+            f"Última muestra del WebSocket de métricas del gNB para {t.rnti}: ul_brate y dl_brate en bit/s "
+            f"(la subida actual, {t.ul_mbps} Mb/s, es la media de los últimos segundos)"))]
+
     def _observacion_en_celda(self, t, lab: _UELab) -> Observacion:
         """Un UE de la celda. Solo el del laboratorio (mismo C-RNTI) lleva registros, bloqueo y control."""
         es_lab = lab.rnti is not None and t.rnti == lab.rnti
@@ -124,6 +138,7 @@ class FuenteReal:
             ul_mbps=t.ul_mbps,
             dl_mbps=t.dl_mbps,
             serie_ul=[Punto(ts=datetime.fromtimestamp(ts, timezone.utc), value=v) for ts, v in t.serie_ul],
+            evidencias_ul=self._evidencia_trafico(t),
         )
         if not es_lab:
             return Observacion(id=f"rnti-{t.rnti}", **comunes)
@@ -137,6 +152,8 @@ class FuenteReal:
             bloqueado=lab.bloqueado,
             limitado=self._limitado(),
             controlable=lab.imsi is not None,
+            evidencias_registros=lab.recuento.evidencias_intentos,
+            evidencias_fallos=lab.recuento.evidencias_fallos,
             **comunes,
         )
 
@@ -155,6 +172,8 @@ class FuenteReal:
             fallos_registro_ultimo_min=lab.recuento.fallos,
             bloqueado=lab.bloqueado,
             controlable=lab.imsi is not None,
+            evidencias_registros=lab.recuento.evidencias_intentos,
+            evidencias_fallos=lab.recuento.evidencias_fallos,
         )
 
     def _bloqueados_ausentes(self, presentes: set[str]) -> list[Observacion]:

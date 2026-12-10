@@ -24,7 +24,8 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
 from ...core.seguridad import token_actual
-from ..seguridad_ue.schemas import AccionLab, Direccion, Protocolo
+from ..laboratorio.schemas import Accion as AccionLab  # arrancar y parar: el módulo Laboratorio (scripts/lab.sh)
+from ..seguridad_ue.schemas import Direccion, Protocolo
 from .schemas import Propuesta, Riesgo
 
 # --- Argumentos -----------------------------------------------------------------------------------
@@ -57,7 +58,7 @@ class ArgsUE(_Args):
 class ArgsControl(_Args):
     accion: Literal[tuple(a.value for a in AccionLab)] = Field(  # type: ignore[valid-type]
         validation_alias=_ACCION,
-        description="Qué hacer: preparar_red, iniciar/parar/reiniciar el core, el gNB o el UE.",
+        description="Qué hacer: iniciar/parar/reiniciar el core, el gNB, el UE o todo (iniciar_todo, parar_todo).",
     )
 
 
@@ -110,15 +111,20 @@ def _q(texto: str) -> str:
 
 
 TITULOS_LAB = {
-    "preparar_red": "Preparar la red del laboratorio (rutas y espacio de nombres del UE)",
     "iniciar_core": "Iniciar el core 5G",
-    "parar_core": "Parar el core 5G",
+    "parar_core": "Parar el core 5G (para antes el gNB y los UEs)",
+    "reiniciar_core": "Reiniciar el core 5G",
     "iniciar_gnb": "Iniciar el gNB",
     "parar_gnb": "Parar el gNB (para también el UE)",
     "reiniciar_gnb": "Reiniciar el gNB",
     "iniciar_ue": "Iniciar el UE",
     "parar_ue": "Parar el UE",
     "reiniciar_ue": "Reiniciar el UE",
+    "iniciar_ues": "Iniciar todos los UEs",
+    "parar_ues": "Parar todos los UEs",
+    "iniciar_todo": "Iniciar todo el laboratorio (core, gNB y UEs)",
+    "parar_todo": "Parar todo el laboratorio (UEs, gNB y core)",
+    "reiniciar_todo": "Reiniciar todo el laboratorio",
 }
 
 TITULOS_UE = {"limitar": "Limitar la subida del UE", "bloquear": "Bloquear el UE", "liberar": "Liberar el UE"}
@@ -193,10 +199,11 @@ HERRAMIENTAS: list[Herramienta] = [
     Herramienta(
         "controlar_laboratorio",
         "accion",
-        "PROPONE arrancar, parar, detener o reiniciar el core, el gNB o el UE del laboratorio. Úsala siempre que el "
-        "operador lo pida. No lo ejecuta: muestra una tarjeta para que el operador lo apruebe.",
+        "PROPONE arrancar, parar o reiniciar el core, el gNB, el UE o todo el laboratorio. Úsala siempre que el "
+        "operador lo pida. No lo ejecuta: muestra una tarjeta para que el operador lo apruebe; al aprobarla se abre "
+        "una terminal en el equipo donde el operador escribe su contraseña de sudo (módulo Laboratorio).",
         ArgsControl,
-        lambda a: f"/api/seguridad_ue/control/{_q(a.accion)}",
+        lambda a: f"/api/laboratorio/acciones/{_q(a.accion)}",
         titulo=lambda a: TITULOS_LAB[a.accion],
         riesgo=_riesgo_lab,
         revertible=True,

@@ -86,9 +86,9 @@ def test_las_rutas_de_seguridad_ue_piden_el_token():
         con_token = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 1), headers=PANTALLA)
     except TypeError:
         pytest.skip("este Starlette no permite fijar la IP del cliente de pruebas")
-    r = sin_token.post("/api/seguridad_ue/control/iniciar_ue")
+    r = sin_token.post("/api/seguridad_ue/simulador/parar")
     assert r.status_code == 403 and "token" in r.json()["detail"]
-    r = con_token.post("/api/seguridad_ue/control/iniciar_ue")
+    r = con_token.post("/api/seguridad_ue/simulador/parar")
     assert r.status_code == 403 and "NEMOTEL_SOURCE=real" in r.json()["detail"]  # pasa al siguiente filtro
 
 
@@ -96,6 +96,8 @@ def test_la_interfaz_recoge_el_token_antes_de_enrutar_y_lo_envia_en_las_acciones
     js = RAIZ / "frontend" / "js"
     main = (js / "main.js").read_text(encoding="utf-8")
     assert main.index("capturarToken();") < main.index("navigate();")
-    for modulo in ("seguridad-ue/laboratorio.js", "asistente/api.js"):
-        codigo = (js / "modules" / modulo).read_text(encoding="utf-8")
-        assert "cabecerasAccion(" in codigo and '"X-Nemotel": "1"' not in codigo, modulo
+    # Seguridad UE y Salud usan postAccion de core/api.js; el Asistente, sus propias cabeceras
+    for fichero in ("core/api.js", "modules/asistente/api.js"):
+        codigo = (js / fichero).read_text(encoding="utf-8")
+        assert "cabecerasAccion(" in codigo and '"X-Nemotel": "1"' not in codigo, fichero
+    assert "postAccion as postAccionApi" in (js / "modules" / "seguridad-ue" / "laboratorio.js").read_text(encoding="utf-8")
