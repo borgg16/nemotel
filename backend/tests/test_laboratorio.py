@@ -10,14 +10,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.conftest import PANTALLA
 from app.modules.laboratorio import lectura, progreso, router as ruta, terminal, ues as descubrimiento
 from app.modules.laboratorio.schemas import Accion, Progreso
 
 
 @pytest.fixture()
 def local():
-    """Cliente como lo hace la pantalla: desde este equipo y con la cabecera X-Nemotel."""
-    return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers={"X-Nemotel": "1"})
+    """Cliente como lo hace la pantalla: desde este equipo, con la cabecera X-Nemotel y el token de acciones."""
+    return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers=PANTALLA)
 
 
 @pytest.fixture()
