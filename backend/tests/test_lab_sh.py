@@ -561,7 +561,8 @@ def test_la_secuencia_apunta_cada_paso_con_su_hora_y_sus_evidencias(e):
     # cada paso que empieza termina, con su hora, y en orden
     fines = {x["n"]: x for x in eventos if x["evento"] == "fin"}
     assert set(fines) == {x["n"] for x in inicios}
-    assert all(fines[x["n"]]["ts"] >= x["ts"] for x in inicios)
+    malos = [(x["n"], x["ts"], fines[x["n"]]["ts"]) for x in inicios if fines[x["n"]]["ts"] < x["ts"]]
+    assert not malos, f"pasos que terminan antes de empezar: {malos}\n{eventos}"
     # «gNB started» con su fichero y su número de línea, y la asociación N2 con la orden que la comprobó
     log = next(x for x in eventos if x["evento"] == "evidencia" and x["tipo"] == "log")
     assert log["ruta"].endswith("gnb_consola.log") and log["linea"] == 1 and "gNB started" in log["texto"]
