@@ -7,6 +7,7 @@ operaciones, que la contraseña se pide siempre, el cerrojo y el estado que lee 
 
 import fcntl
 import json
+from datetime import datetime, timedelta
 import os
 import subprocess
 from pathlib import Path
@@ -561,7 +562,11 @@ def test_la_secuencia_apunta_cada_paso_con_su_hora_y_sus_evidencias(e):
     # cada paso que empieza termina, con su hora, y en orden
     fines = {x["n"]: x for x in eventos if x["evento"] == "fin"}
     assert set(fines) == {x["n"] for x in inicios}
-    malos = [(x["n"], x["ts"], fines[x["n"]]["ts"]) for x in inicios if fines[x["n"]]["ts"] < x["ts"]]
+    # `date` no es monótono (el reloj del equipo se puede ajustar): se admite medio segundo hacia atrás
+    def t(ts: str) -> datetime:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+    malos = [(x["n"], x["ts"], fines[x["n"]]["ts"]) for x in inicios if t(fines[x["n"]]["ts"]) < t(x["ts"]) - timedelta(seconds=0.5)]
     assert not malos, f"pasos que terminan antes de empezar: {malos}\n{eventos}"
     # «gNB started» con su fichero y su número de línea, y la asociación N2 con la orden que la comprobó
     log = next(x for x in eventos if x["evento"] == "evidencia" and x["tipo"] == "log")
