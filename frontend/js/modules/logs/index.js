@@ -16,6 +16,7 @@ import { stateMessage } from "../../shared/state-message.js";
 import { vistaCapturas } from "./capturas.js";
 import { iconoLocal, logsApi } from "./comun.js";
 import { vistaRegistros } from "./registros.js";
+import { vistaSesiones } from "./sesiones.js";
 
 const GRUPOS = [
   { id: "diagnostico", label: "Diagnóstico" },
@@ -29,7 +30,7 @@ export default {
   title: "Logs",
   styles: ["css/logs.css"],
 
-  mount(container, { store, toast }) {
+  mount(container, { store, toast, params }) {
     const estado = { filtro: null, fuentes: null, filtros: [], vista: "registros" };
     const cleanups = [];
 
@@ -39,20 +40,24 @@ export default {
     const irACaptura = (ue) => { capturas.verCapturaDe(ue); cambiarVista("capturas"); capturas.enfocarTitulo(); };
     const registros = vistaRegistros({ estado, toast, alVerCaptura: irACaptura, alVerUE: irACaptura });
     const capturas = vistaCapturas({ estado, toast });
+    const sesiones = vistaSesiones({ toast });
     estado.quitarFiltroRapido = () => elegirFiltro(null, { silencioso: true });
 
     // --- Cabecera ---------------------------------------------------------------------------------
+    const VISTAS = ["registros", "capturas", "sesiones"];
     const tabs = [
       { id: "registros", label: "Registros", iconName: "terminal" },
       { id: "capturas", label: "Capturas · Wireshark", iconName: "network" },
+      { id: "sesiones", label: "Sesiones guardadas", iconName: "clock" },
     ].map((t) => h("button", {
       type: "button", role: "tab", id: `lg-tab-${t.id}`, "aria-controls": `lg-vista-${t.id}`,
       "aria-selected": String(t.id === estado.vista), tabindex: t.id === estado.vista ? "0" : "-1",
       onClick: () => cambiarVista(t.id),
       onKeydown: (e) => {
-        // ←/→ alternan; Inicio y Fin van a la primera y a la última (patrón de pestañas de WAI-ARIA)
-        const destino = { ArrowRight: t.id === "registros" ? "capturas" : "registros", ArrowLeft: t.id === "registros" ? "capturas" : "registros",
-          Home: "registros", End: "capturas" }[e.key];
+        // ←/→ pasan a la siguiente o la anterior; Inicio y Fin, a la primera y a la última (WAI-ARIA)
+        const i = VISTAS.indexOf(t.id);
+        const destino = { ArrowRight: VISTAS[(i + 1) % VISTAS.length], ArrowLeft: VISTAS[(i + VISTAS.length - 1) % VISTAS.length],
+          Home: VISTAS[0], End: VISTAS.at(-1) }[e.key];
         if (destino) {
           e.preventDefault();
           cambiarVista(destino);
@@ -146,6 +151,7 @@ export default {
     // --- Vistas y cambio entre ellas --------------------------------------------------------------
     const vistaReg = h("div", { id: "lg-vista-registros", role: "tabpanel", "aria-labelledby": "lg-tab-registros" }, registros.el);
     const vistaCap = h("div", { id: "lg-vista-capturas", role: "tabpanel", "aria-labelledby": "lg-tab-capturas", hidden: true }, capturas.el);
+    const vistaSes = h("div", { id: "lg-vista-sesiones", role: "tabpanel", "aria-labelledby": "lg-tab-sesiones", hidden: true }, sesiones.el);
 
     function cambiarVista(id) {
       estado.vista = id;
@@ -156,13 +162,16 @@ export default {
       });
       vistaReg.hidden = id !== "registros";
       vistaCap.hidden = id !== "capturas";
+      vistaSes.hidden = id !== "sesiones";
+      rapidos.hidden = id === "sesiones"; // los filtros rápidos no se aplican a las sesiones guardadas
       // un filtro que solo vale para la otra vista se quita
       if (estado.filtro && !aplica(estado.filtro)) elegirFiltro(null);
       else pintarFiltros();
       capturas.mostrar(id === "capturas");
+      sesiones.mostrar(id === "sesiones");
     }
 
-    const raiz = h("div", { class: "lg" }, cabecera, rapidos, vistaReg, vistaCap);
+    const raiz = h("div", { class: "lg" }, cabecera, rapidos, vistaReg, vistaCap, vistaSes);
     container.append(raiz);
 
     // --- Datos comunes ------------------------------------------------------------------------------
@@ -185,6 +194,9 @@ export default {
       }
       pintarFiltros();
       await cargarFuentes();
+      // #logs?fuente=…&q=… (desde una evidencia) o #logs?vista=sesiones
+      if (params?.get("vista") && VISTAS.includes(params.get("vista"))) cambiarVista(params.get("vista"));
+      if (params?.has("fuente") || params?.has("q")) registros.ir({ fuente: params.get("fuente"), q: params.get("q") });
       registros.iniciar();
       registros.pausar(store.get().paused);
       capturas.pausar(store.get().paused);
@@ -207,7 +219,7 @@ export default {
       const t = e.target;
       if (t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName))) return;
       e.preventDefault();
-      (estado.vista === "registros" ? registros : capturas).enfocarBusqueda();
+      ({ registros, capturas, sesiones })[estado.vista].enfocarBusqueda();
     };
     window.addEventListener("keydown", alTeclear);
     cleanups.push(() => window.removeEventListener("keydown", alTeclear));
@@ -216,6 +228,7 @@ export default {
       unmount() {
         registros.destruir();
         capturas.destruir();
+        sesiones.destruir();
         cleanups.forEach((fn) => fn());
       },
     };

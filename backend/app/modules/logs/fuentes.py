@@ -240,4 +240,27 @@ def descubrir(env: dict[str, str] | None = None) -> tuple[list[Definicion], list
         _fichero("control", "Control de NEMOTEL", "control", "log", control, ausente="Todavía no se ha hecho ninguna acción desde NEMOTEL"),
         "control", ruta=control,
     ))
+    # El log del propio portal (portal.py lo escribe con el formato de srsRAN)
+    from . import portal  # aquí para no crear un import circular (portal usa rutas())
+
+    del_portal = portal.ruta(env)
+    registros.append(Definicion(
+        _fichero("portal", "Portal NEMOTEL", "control", "log", del_portal, ausente="El portal todavía no ha escrito nada"),
+        "srsran", ruta=del_portal,
+    ))
     return registros, capturas, lista_ues
+
+
+def archivo(env: dict[str, str] | None = None) -> Path:
+    """Carpeta de las sesiones guardadas (scripts/lab.sh las deja ahí al parar el gNB o todo)."""
+    env = os.environ if env is None else env
+    if env.get("NEMOTEL_LAB_ARCHIVO"):
+        return Path(os.path.expanduser(env["NEMOTEL_LAB_ARCHIVO"]))
+    return rutas(env).logs / "old"
+
+
+def raices(env: dict[str, str] | None = None) -> list[Path]:
+    """De dónde se puede leer un fragmento: la carpeta de logs del laboratorio (con las sesiones guardadas) y
+    cada registro conocido aunque esté en otra carpeta (el gNB puede escribir en /tmp, por ejemplo)."""
+    registros, _capturas, _ues = descubrir(env)
+    return [rutas(env).logs, archivo(env), *(d.ruta for d in registros if d.ruta is not None)]

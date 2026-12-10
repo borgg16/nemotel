@@ -242,7 +242,7 @@ def test_descubre_los_registros_las_capturas_y_los_ues_de_la_configuracion(lab):
     _tmp, env = lab
     registros, capturas, ues = fu.descubrir(env)
     ids = [d.fuente.id for d in registros]
-    assert ids == ["gnb", "gnb.consola", "core", "ue.ue1", "ue.ue1.consola", "ue.ue2", "ue.ue2.consola", "control"]
+    assert ids == ["gnb", "gnb.consola", "core", "ue.ue1", "ue.ue1.consola", "ue.ue2", "ue.ue2.consola", "control", "portal"]
     assert [u.id for u in ues] == ["ue1", "ue2"]  # ue;3 se ignora
     estados = {d.fuente.id: d.fuente.estado.value for d in registros}
     assert estados["gnb"] == "ok" and estados["ue.ue2"] == "nodata" and estados["gnb.consola"] == "nodata"

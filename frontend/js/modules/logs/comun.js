@@ -9,6 +9,9 @@ export const API = "/api/logs";
 export const logsApi = {
   fuentes: () => getJSON(`${API}/fuentes`),
   filtros: () => getJSON(`${API}/filtros`),
+  sesiones: () => getJSON(`${API}/sesiones`),
+  lineasSesion: (sesion, fichero, params) =>
+    getJSON(`${API}/sesiones/${encodeURIComponent(sesion)}/${encodeURIComponent(fichero)}?${new URLSearchParams(params)}`, { timeoutMs: 15000 }),
   eventos: (params) => getJSON(`${API}/eventos?${new URLSearchParams(params)}`, { timeoutMs: 15000 }),
   paquetes: (params) => getJSON(`${API}/paquetes?${new URLSearchParams(params)}`, { timeoutMs: 25000 }),
   paquete: (captura, numero) =>

@@ -421,6 +421,17 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
     filtroCambiado() { local.seleccion = null; refrescar(); },
     fuentesCambiadas() { pintarFuentes(); pintarUEs(); },
     enfocarBusqueda() { buscador.focus(); buscador.select(); },
+    // Llega desde un enlace (#logs?fuente=…&q=…), por ejemplo desde una evidencia de otra pestaña
+    ir({ fuente, q }) {
+      if (fuente) {
+        local.fuente = fuente;
+        if (![...selFuente.options].some((o) => o.value === fuente)) selFuente.append(h("option", { value: fuente }, nombres()[fuente] ?? fuente));
+        selFuente.value = fuente;
+      }
+      if (q != null) { buscador.value = q; local.q = q; }
+      local.seleccion = null;
+      refrescar();
+    },
     destruir() { stream.stop(); clearTimeout(espera); },
   };
 }

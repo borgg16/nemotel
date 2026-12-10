@@ -21,9 +21,15 @@ function go(id) {
   location.hash = id;
 }
 
+// El hash es «#<pestaña>» o «#<pestaña>?a=1&b=2»: los parámetros llegan al módulo (p. ej. #logs?fuente=gnb&q=…)
+function leerHash() {
+  const [id, consulta = ""] = location.hash.slice(1).split("?");
+  return { id: id || MODULES[0].id, params: new URLSearchParams(consulta) };
+}
+
 async function navigate() {
   const token = ++navigationToken;
-  const id = location.hash.slice(1) || MODULES[0].id;
+  const { id, params } = leerHash();
   const entry = MODULES.find((m) => m.id === id) ?? MODULES[0];
 
   current?.unmount?.();
@@ -36,7 +42,7 @@ async function navigate() {
     const module = (await entry.loader()).default;
     await Promise.all((module.styles ?? []).map(loadStyles)); // hojas de estilo propias del módulo
     if (token !== navigationToken) return; // el usuario ya se fue a otra pestaña
-    current = module.mount(outlet, { store, toast }) ?? null;
+    current = module.mount(outlet, { store, toast, params }) ?? null;
   } catch (error) {
     console.error(error);
     outlet.append(

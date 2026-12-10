@@ -12,7 +12,7 @@ paquetes). Para cada filtro rápido se guardan los paquetes que tshark devolvió
 from datetime import datetime, timedelta, timezone
 
 from ....core.estado import Estado
-from .. import parsers
+from .. import lectura, parsers, portal
 from ..fuentes import Desconocida
 from ..filtros import Criterio
 from ..motor import componer
@@ -152,6 +152,9 @@ def _registros(ahora):
         _fuente("ue.ue1", "UE ue1 · registro", "ue", "log", "ue.log", ue="ue1", tamano=5_226_496, ahora=ahora),
         _fuente("ue.ue1.consola", "UE ue1 · consola", "ue", "consola", "ue_ue1_consola.log", ue="ue1", tamano=4_353, ahora=ahora),
         _fuente("control", "Control de NEMOTEL", "control", "log", "nemotel_control.log", tamano=904, ahora=ahora),
+        # El log del portal es el de verdad también con datos de ejemplo (portal.py)
+        _fuente("portal", "Portal NEMOTEL", "control", "log", detalle="El log real del portal", ahora=ahora).model_copy(
+            update={"ruta": str(portal.ruta())}),
     ]
 
 
@@ -193,6 +196,12 @@ def _eventos_de(fuente_id: str, ahora: datetime):
         return parsers.eventos_control(_control(ahora))
     if fuente_id == "ue.ue1.consola":
         return parsers.eventos_consola(_CONSOLA_UE, "ue.ue1.consola", "ue")
+    if fuente_id == "portal":
+        try:
+            lineas = lectura.leer_cola(portal.ruta(), 256 * 1024).lineas
+        except OSError:
+            lineas = []
+        return parsers.eventos_srsran(lineas, "portal", "control")
     if fuente_id == "gnb.consola":
         return parsers.eventos_consola(["--== OCUDU gNB ==--", "Connecting to AMF on 10.53.1.2:38412", "==== gNB started ==="], "gnb.consola", "gnb")
     raise Desconocida(fuente_id)

@@ -457,3 +457,37 @@ dialog td {
   padding: 6px 0;
   border-bottom: 1px solid var(--grid);
 }
+
+/* --- Evidencias (shared/evidencia.js): de dónde sale cada evento ------------------------------------- */
+
+.btn--sm { height: 24px; padding: 0 8px; gap: 4px; }
+
+.ev {
+  width: min(860px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--text);
+}
+.ev::backdrop { background: rgba(0, 0, 0, 0.55); }
+.ev__cabecera {
+  position: sticky; top: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.ev__titulo { margin: 0; font-size: 1rem; }
+.ev__cuerpo { display: grid; gap: 12px; padding: 16px; }
+.ev__item { display: grid; gap: 6px; padding: 12px; border-radius: var(--r-ctl); background: var(--tile); }
+.ev__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ev__nota, .ev__donde { margin: 0; color: var(--text-2); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.ev__pre {
+  margin: 0; padding: 8px; overflow-x: auto; border-radius: var(--r-chip);
+  background: var(--canvas); font-size: 0.75rem; line-height: 1.45; white-space: pre;
+}
+.ev__linea { display: block; }
+.ev__linea--marcada { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.ev__n { display: inline-block; min-width: 5ch; margin-right: 1ch; color: var(--text-3); text-align: right; user-select: none; }
+.ev__enlace { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; color: var(--accent); }
+.ev__contexto { font-size: 0.8125rem; }

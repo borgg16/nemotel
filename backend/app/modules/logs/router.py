@@ -5,6 +5,9 @@
   GET /eventos                       eventos de los registros, filtrados y agrupados
   GET /paquetes                      paquetes de una captura, decodificados con tshark
   GET /paquetes/{captura}/{numero}   árbol de protocolos de un paquete
+  GET /sesiones                      sesiones guardadas al parar el laboratorio
+  GET /sesiones/{sesion}/{fichero}   líneas de un fichero de una sesión (con su número de línea)
+  GET /fragmento?ruta=&linea=        las líneas alrededor de una evidencia (core/evidencia.py)
 
 Solo lectura: ninguna ruta cambia nada en el laboratorio. Los datos salen de la fuente de ejemplo o de la
 real según NEMOTEL_SOURCE, como en Salud.
@@ -14,13 +17,22 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
+from pathlib import Path as Ruta
+
 from ...core.config import get_settings
+from ...core.evidencia import Fragmento, dentro_de, fragmento as leer_fragmento
 from ...core.seguridad import HOSTS_LOCALES, _nombre_host
 from . import capturas as cap
 from . import filtros as fl
+from . import fuentes as fu
+from . import portal
 from .collectors import mock, real
 from .fuentes import Desconocida
-from .schemas import DetallePaquete, Eventos, Filtros, Fuentes, Nivel, Paquetes
+from .schemas import (
+    DetallePaquete, Eventos, FicheroSesion, Filtros, Fuentes, LineaSesion, LineasSesion, Nivel, Paquetes,
+    SesionesGuardadas, SesionGuardada,
+)
+from .sesiones import Sesiones, fin_de_sesion
 
 
 
@@ -33,6 +45,7 @@ def _solo_local(request: Request) -> None:
 
 
 router = APIRouter(dependencies=[Depends(_solo_local)])
+portal.instalar()  # el log del portal empieza a escribirse en cuanto arranca el backend
 
 MB = 1024 * 1024
 PROFUNDIDADES = (8, 16, 32, 48, 64)  # MB: valores fijos, para no crear un estado de lectura por cada número
@@ -130,3 +143,54 @@ def paquete(captura: str, numero: Annotated[int, Path(ge=1)]) -> DetallePaquete:
         raise HTTPException(status_code=404, detail=f"No existe el paquete {numero} en {captura}") from None
     except cap.ErrorCaptura as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
+
+
+@router.get("/sesiones", response_model=SesionesGuardadas)
+def sesiones() -> SesionesGuardadas:
+    """Las sesiones guardadas, de la más reciente a la más antigua."""
+    s = Sesiones(fu.archivo())
+    lista = [
+        SesionGuardada(
+            id=sesion,
+            fin=fin_de_sesion(sesion),
+            ficheros=[FicheroSesion(nombre=n, bytes=b) for n, b in s.ficheros(sesion)],
+            problemas=s.problemas(sesion),
+        )
+        for sesion in s.ids()
+    ]
+    return SesionesGuardadas(carpeta=str(s.carpeta), existe=s.carpeta.is_dir(), sesiones=lista)
+
+
+@router.get("/sesiones/{sesion}/{fichero}", response_model=LineasSesion)
+def lineas_sesion(
+    sesion: str,
+    fichero: str,
+    buscar: Annotated[str, Query(max_length=200)] = "",
+    problemas: bool = False,
+    limite: Annotated[int, Query(ge=1, le=5000)] = 500,
+) -> LineasSesion:
+    """Las últimas líneas de un fichero de una sesión: todas, las que contienen `buscar` o solo errores y avisos."""
+    resultado = Sesiones(fu.archivo()).lineas(sesion, fichero, buscar, problemas, limite)
+    if resultado is None:
+        raise HTTPException(status_code=404, detail=f"No existe el fichero «{fichero}» en la sesión «{sesion}»")
+    lineas, total = resultado
+    return LineasSesion(sesion=sesion, fichero=fichero, total=total, lineas=[LineaSesion(n=n, texto=t) for n, t in lineas])
+
+
+@router.get("/fragmento", response_model=Fragmento)
+def fragmento(
+    ruta: Annotated[str, Query(max_length=1024)],
+    linea: Annotated[int, Query(ge=1)],
+    contexto: Annotated[int, Query(ge=0, le=50)] = 5,
+) -> Fragmento:
+    """Las líneas alrededor de la línea de una evidencia. Solo ficheros del laboratorio: la carpeta de logs,
+    las sesiones guardadas y los registros conocidos (nunca cualquier fichero del equipo)."""
+    destino = Ruta(ruta)
+    if not destino.is_absolute() or not dentro_de(destino, fu.raices()):
+        raise HTTPException(status_code=404, detail="Ese fichero no es un log del laboratorio o ya no existe")
+    try:
+        return leer_fragmento(destino.resolve(), linea, antes=contexto, despues=contexto)
+    except PermissionError:
+        raise HTTPException(status_code=403, detail=f"Sin permiso para leer {ruta}: lo escribe root") from None
+    except OSError as exc:
+        raise HTTPException(status_code=404, detail=f"No se pudo leer {ruta}: {exc.strerror or exc}") from None

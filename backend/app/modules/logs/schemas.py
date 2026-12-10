@@ -151,3 +151,33 @@ class FiltroRapido(BaseModel):
 
 class Filtros(BaseModel):
     filtros: list[FiltroRapido]
+
+
+class FicheroSesion(BaseModel):
+    nombre: str
+    bytes: int
+
+
+class SesionGuardada(BaseModel):
+    id: str                # 2026-12-10_183012
+    fin: datetime          # cuándo se guardó (hora local con zona)
+    ficheros: list[FicheroSesion]
+    problemas: int         # líneas con errores o avisos en sus logs
+
+
+class SesionesGuardadas(BaseModel):
+    carpeta: str
+    existe: bool
+    sesiones: list[SesionGuardada]
+
+
+class LineaSesion(BaseModel):
+    n: int                 # número de línea en el fichero (desde 1)
+    texto: str
+
+
+class LineasSesion(BaseModel):
+    sesion: str
+    fichero: str
+    total: int             # líneas que cumplen el filtro (se devuelven las últimas `limite`)
+    lineas: list[LineaSesion]

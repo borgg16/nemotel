@@ -760,3 +760,26 @@
   .lg-fila .lg-capa { display: none; }
   .lg-fila .lg-msg { grid-area: msg; white-space: normal; }
 }
+
+/* --- Sesiones guardadas (sesiones.js) ------------------------------------------------------------- */
+
+.lg-ses__cuerpo { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 16px; margin-top: 12px; }
+.lg-ses__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.lg-ses__item {
+  display: grid; gap: 4px; width: 100%; padding: 8px 10px; text-align: left; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--tile); color: var(--text);
+}
+.lg-ses__item:hover { background: var(--hover); }
+.lg-ses__item[aria-current="true"] { border-color: var(--accent); }
+.lg-ses__item .chip--warning { justify-self: start; gap: 4px; color: var(--t-warning); border-color: var(--t-warning); }
+.lg-ses__visor { display: grid; gap: 8px; min-width: 0; }
+.lg-ses__barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lg-ses__barra .input {
+  flex: 1 1 200px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-ctl);
+  background: var(--tile); color: var(--text);
+}
+.lg-ses__lineas {
+  margin: 0; padding: 8px; max-height: 60vh; overflow: auto; border-radius: var(--r-ctl);
+  background: var(--canvas); font-size: 0.75rem; line-height: 1.45; white-space: pre;
+}
+@media (max-width: 720px) { .lg-ses__cuerpo { grid-template-columns: minmax(0, 1fr); } }
