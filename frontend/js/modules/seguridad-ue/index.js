@@ -23,7 +23,17 @@ import { bar } from "../../shared/bar.js";
 import { panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
 import { trafficChart } from "./chart.js";
-import { confirmar, panelControl, panelHistorial, panelSimulador, esperaConfirmacion, postAccion } from "./laboratorio.js";
+import {
+  confirmar,
+  esperaConfirmacion,
+  panelConfiguracion,
+  panelControl,
+  panelHistorial,
+  panelSecuencia,
+  panelSesiones,
+  panelSimulador,
+  postAccion,
+} from "./laboratorio.js";
 
 const API = "/api/seguridad_ue";
 
@@ -99,6 +109,9 @@ export default {
     const lab = panelControl({ api: API, toast, refrescar });
     const sim = panelSimulador({ api: API, toast, refrescar });
     const hist = panelHistorial();
+    const ses = panelSesiones({ api: API, toast });
+    const conf = panelConfiguracion({ api: API, toast });
+    const seq = panelSecuencia({ api: API });
 
     const root = h(
       "div",
@@ -106,11 +119,16 @@ export default {
       modePanel,
       tablePanel,
       h("div", { class: "su__detail" }, chartPanel, whyPanel),
+      conf.panel,
       h("div", { class: "su__lab" }, lab.panel, sim.panel),
+      seq.panel,
       hist.panel,
+      ses.panel,
       rulesPanel,
     );
     container.append(root);
+    ses.cargar();
+    conf.cargar();
     tablePanel.append(h("div", { class: "skeleton", "aria-hidden": "true" }));
 
     // --- Política de mitigación ---------------------------------------------------------------
@@ -522,6 +540,7 @@ export default {
       if (!p.ues.some((u) => u.id === local.selected)) local.selected = p.ues[0]?.id ?? null;
       renderMode(data.modo, p, data.control);
       lab.update(data.control);
+      seq.update(data.control);
       sim.update(data.control);
       hist.update(data.historial, p.source);
       renderTable(p);

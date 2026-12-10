@@ -1,11 +1,13 @@
 """Historial del módulo en SQLite: registros del UE, eventos y UEs bloqueados.
 
-Tres tablas:
+Cuatro tablas:
   - registros: cada intento de registro leído de ue.log. Así no se pierden cuando srsue
     vuelve a arrancar y sobrescribe su log.
   - eventos: cambios de clasificación de un UE (normal → sospechoso…) y toda acción ejecutada
     desde el módulo (registro de auditoría: qué, sobre quién, cuándo y con qué resultado).
   - bloqueados: UEs bloqueados, por IMSI, para que sigan apareciendo aunque ya no estén en la celda.
+  - secuencias: cada secuencia de arranque (T24) con el tiempo de cada paso; la última se enseña
+    hasta el siguiente intento, también después de reiniciar el backend.
 
 Con datos de ejemplo (mock) el historial vive solo en memoria (ruta None), para no mezclarlo
 con el del laboratorio.
@@ -39,6 +41,13 @@ CREATE TABLE IF NOT EXISTS eventos (
     ue TEXT,
     detalle TEXT NOT NULL,
     resultado TEXT NOT NULL    -- ok | error | info
+);
+CREATE TABLE IF NOT EXISTS secuencias (
+    inicio TEXT PRIMARY KEY,   -- UTC ISO con Z
+    accion TEXT NOT NULL,
+    estado TEXT NOT NULL,      -- ok | error
+    total_s REAL NOT NULL,
+    datos TEXT NOT NULL        -- JSON: la secuencia completa con sus pasos (secuencia.py)
 );
 CREATE TABLE IF NOT EXISTS bloqueados (
     imsi TEXT PRIMARY KEY,
@@ -151,6 +160,23 @@ class Historial:
             "SELECT ts, tipo, ue, detalle, resultado FROM eventos ORDER BY id DESC LIMIT ?", (limite,)
         )
         return [{"ts": f[0], "tipo": f[1], "ue": f[2], "detalle": f[3], "resultado": f[4]} for f in filas]
+
+    # --- secuencias de arranque (T24) ---
+
+    def guardar_secuencia(self, secuencia: dict) -> None:
+        self._ejecutar(
+            "INSERT OR REPLACE INTO secuencias VALUES (?, ?, ?, ?, ?)",
+            (secuencia["inicio"], secuencia["accion"], secuencia["estado"], secuencia["total_s"], json.dumps(secuencia)),
+        )
+
+    def secuencias(self, limite: int = 10) -> list[dict]:
+        """Las últimas secuencias de arranque, de la más reciente a la más antigua."""
+        filas = self._ejecutar("SELECT datos FROM secuencias ORDER BY inicio DESC LIMIT ?", (limite,))
+        return [json.loads(f[0]) for f in filas]
+
+    def ultima_secuencia(self) -> dict | None:
+        ultimas = self.secuencias(1)
+        return ultimas[0] if ultimas else None
 
     # --- UEs bloqueados ---
 

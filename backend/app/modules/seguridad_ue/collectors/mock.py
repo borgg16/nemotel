@@ -130,3 +130,37 @@ def intentos_ejemplo(ahora: datetime | None = None) -> list[tuple[str, Intento]]
         ("001010123456781", intento(840, True, "0x4602", "10.45.1.3")),
         *[("001010123456782", intento(55 - 6 * i, False, "0x4603", causa=rechazo)) for i in range(9)],
     ]
+
+
+def secuencias_ejemplo(ahora: datetime | None = None) -> list[dict]:
+    """Secuencias de arranque de ejemplo (T24), de la más antigua a la más reciente: tres que salieron
+    bien y una que falló porque el UE no obtuvo IP. Los tiempos son los típicos del laboratorio con ZMQ."""
+    from ..secuencia import PLAN_UE, Secuencia
+
+    ahora = (ahora or datetime.now(timezone.utc)).astimezone(timezone.utc)
+
+    def una(hace_s: float, pasos: list[tuple[str, float, str]], fallo: str | None = None) -> dict:
+        reloj = {"t": ahora - timedelta(seconds=hace_s)}
+        sec = Secuencia("iniciar_ue", PLAN_UE, reloj=lambda: reloj["t"])
+        for id_, segundos, estado in pasos:
+            sec.empezar(id_)
+            reloj["t"] += timedelta(seconds=segundos)
+            sec.terminar(id_, estado, "responde 10.53.1.2" if id_ == "ping" else None)
+        if fallo:
+            sec.empezar("ip")
+            reloj["t"] += timedelta(seconds=90)
+        sec.cerrar(fallo is None, f"error: {fallo}" if fallo else "UE registrado con IP 10.45.1.2 y ruta por defecto creada")
+        return sec.como_dict()
+
+    def bien(parar: float, started: float, n2: float, ip: float) -> list[tuple[str, float, str]]:
+        return [
+            ("parar", parar, "ok"), ("gnb", 0.21, "ok"), ("gnb_started", started, "ok"), ("n2", n2, "ok"),
+            ("red", 0.08, "ok"), ("ue", 0.19, "ok"), ("ip", ip, "ok"), ("tunel", 0.04, "ok"), ("ping", 0.03, "ok"),
+        ]
+
+    return [
+        una(5400, bien(1.62, 4.85, 1.12, 6.41)),
+        una(3600, bien(1.55, 5.02, 0.98, 7.20)),
+        una(1800, bien(1.70, 4.71, 1.05, 0.0)[:6], fallo="el UE no obtuvo IP en 90 s"),
+        una(300, bien(1.58, 4.93, 1.07, 6.12)),
+    ]

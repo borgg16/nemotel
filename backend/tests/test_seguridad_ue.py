@@ -462,6 +462,50 @@ def test_una_accion_de_control_desconocida_se_rechaza(local):
     assert local.post("/api/seguridad_ue/control/formatear").status_code == 422
 
 
+def test_las_sesiones_guardadas_se_listan_y_se_leen(client, monkeypatch, tmp_path):
+    import gzip
+
+    from app.modules.seguridad_ue import router
+    from app.modules.seguridad_ue.archivo import Archivo
+
+    sesion = tmp_path / "2026-12-03_203612"
+    sesion.mkdir()
+    (sesion / "ue.log.gz").write_bytes(gzip.compress(b"linea normal\n[E] Registration Reject\n"))
+    monkeypatch.setattr(router.contexto(), "archivo", Archivo(tmp_path))
+
+    lista = client.get("/api/seguridad_ue/sesiones").json()
+    assert lista["existe"] is True
+    [s] = lista["sesiones"]
+    assert (s["id"], s["problemas"], s["ficheros"]) == ("2026-12-03_203612", 1, [{"nombre": "ue.log.gz", "bytes": s["ficheros"][0]["bytes"]}])
+    r = client.get("/api/seguridad_ue/sesiones/2026-12-03_203612/ue.log.gz", params={"problemas": "true"})
+    assert r.status_code == 200 and r.json()["lineas"] == ["[E] Registration Reject"] and r.json()["total"] == 1
+    assert client.get("/api/seguridad_ue/sesiones/2026-12-03_203612/otro.log").status_code == 404
+
+
+def test_con_datos_de_ejemplo_hay_una_secuencia_de_arranque_y_sus_anteriores(client):
+    control = client.get("/api/seguridad_ue/control").json()
+    sec = control["secuencia"]
+    assert sec["estado"] == "ok" and [p["id"] for p in sec["pasos"]][:4] == ["parar", "gnb", "gnb_started", "n2"]
+    assert all(p["duracion_s"] is not None for p in sec["pasos"])
+    lista = client.get("/api/seguridad_ue/secuencias", params={"limite": 10}).json()
+    assert lista["disponible"] is True
+    assert lista["secuencias"][0] == sec  # la primera es la que enseña el panel
+    assert [s["estado"] for s in lista["secuencias"]] == ["ok", "error", "ok", "ok"]
+
+
+def test_la_configuracion_dice_que_falta_y_que_variable_fijar(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("NEMOTEL_GNB_CONFIG", str(tmp_path / "no-existe.yaml"))
+    monkeypatch.setenv("NEMOTEL_ENV_FILE", "/opt/lab/nemotel.env")
+    r = client.get("/api/seguridad_ue/configuracion")
+    assert r.status_code == 200
+    datos = r.json()
+    assert datos["fichero_env"] == "/opt/lab/nemotel.env"
+    gnb = next(a for a in datos["ajustes"] if a["clave"] == "gnb_config")
+    assert gnb["estado"] == "critical" and gnb["origen"] == "nemotel.env o variable"
+    assert "NEMOTEL_GNB_CONFIG" in gnb["mensaje"] and "no-existe.yaml" in gnb["mensaje"]
+    assert datos["faltan"] == sum(1 for a in datos["ajustes"] if a["estado"] == "critical") >= 1
+
+
 def test_el_host_se_compara_sin_puerto():
     pytest.importorskip("fastapi")
     from app.modules.seguridad_ue.router import _nombre_host

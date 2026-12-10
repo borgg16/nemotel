@@ -22,14 +22,18 @@ laboratorio para probarse.
 
 import os
 import re
+import shlex
 import subprocess
 import threading
 import time
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .ajustes import AjustesSeguridad
 from .historial import Historial
-from .schemas import AccionLab, Direccion, EstadoControl, Protocolo
+from .schemas import AccionLab, Direccion, EstadoControl, Protocolo, Secuencia as SecuenciaApi
+from .secuencia import PLAN_GNB, PLAN_TODO, PLAN_UE, Secuencia
 
 
 class NoPermitido(Exception):
@@ -84,6 +88,7 @@ class Laboratorio:
         dormir=time.sleep,
         es_root=lambda: os.geteuid() == 0,
         en_segundo_plano: bool = True,
+        reloj=lambda: datetime.now(timezone.utc),
     ):
         self._a = ajustes
         self._historial = historial
@@ -102,6 +107,11 @@ class Laboratorio:
         self._gnb_usado = False  # con ZMQ, un gNB al que ya se conectó un UE debe reiniciarse
         self._simulador_activo = False
         self._simulador_mensaje: str | None = None
+        self._reloj = reloj
+        # T24: la secuencia en curso (si la hay) y la última, que se enseña hasta el siguiente intento
+        self._sec_activa: Secuencia | None = None
+        self._sec_ultima: dict | None = None
+        self._nat_if: str | None = None  # interfaz en la que «Levantar todo» puso el NAT (para quitarlo)
 
     # --- permisos y estado ------------------------------------------------------------------
 
@@ -145,8 +155,8 @@ class Laboratorio:
     def estado(self) -> EstadoControl:
         motivo = self.motivo_desactivado()
         if not self._reales:
-            # Con datos de ejemplo no se consulta nada del equipo
-            return EstadoControl(habilitado=False, motivo=motivo)
+            # Con datos de ejemplo no se consulta nada del equipo (la secuencia es la de ejemplo)
+            return EstadoControl(habilitado=False, motivo=motivo, secuencia=self.secuencia())
         gnb, ue = self._vivo(self._gnb), self._vivo(self._ue)
         return EstadoControl(
             habilitado=motivo is None,
@@ -161,7 +171,62 @@ class Laboratorio:
             ue_ip=self._ue_ip() if ue and self._es_root() else None,
             simulador_activo=self._simulador_activo,
             simulador_mensaje=self._simulador_mensaje,
+            secuencia=self.secuencia(),
         )
+
+    # --- secuencia de arranque (T24) ------------------------------------------------------------
+
+    def secuencia(self) -> SecuenciaApi | None:
+        """La secuencia en curso o, si no hay, la última (también la de antes de reiniciar el backend)."""
+        if self._sec_activa is not None:
+            return SecuenciaApi(**self._sec_activa.como_dict())
+        if self._sec_ultima is None:
+            self._sec_ultima = self._historial.ultima_secuencia()
+        return SecuenciaApi(**self._sec_ultima) if self._sec_ultima else None
+
+    def _con_secuencia(self, accion: str, plan: list[str], trabajo) -> str:
+        """Ejecuta `trabajo` apuntando sus pasos en una secuencia nueva, que sustituye a la anterior."""
+        self._sec_activa = Secuencia(accion, plan, self._reloj)
+        try:
+            resultado = trabajo()
+        except Exception as error:
+            self._cerrar_secuencia(False, f"error: {error}")
+            raise
+        self._cerrar_secuencia(True, resultado)
+        return resultado
+
+    def _cerrar_secuencia(self, ok: bool, mensaje: str) -> None:
+        sec = self._sec_activa
+        sec.cerrar(ok, mensaje)
+        self._sec_ultima = sec.como_dict()
+        self._sec_activa = None
+        self._historial.guardar_secuencia(self._sec_ultima)
+
+    @contextmanager
+    def _fase(self, id_: str, texto: str | None = None):
+        """Un paso de la secuencia: se marca al empezar y al terminar (o al fallar). Sin secuencia
+        en curso (p. ej. al liberar un UE) solo actualiza el mensaje de progreso."""
+        if texto:
+            self._paso(texto)
+        sec = self._sec_activa
+        if sec is not None:
+            sec.empezar(id_)
+        try:
+            yield
+        except Exception as error:
+            if sec is not None:
+                sec.terminar(id_, "error", str(error))
+            raise
+        if sec is not None:
+            sec.terminar(id_)
+
+    def _omitir(self, id_: str, detalle: str) -> None:
+        if self._sec_activa is not None:
+            self._sec_activa.omitir(id_, detalle)
+
+    def _marcar(self, id_: str, estado: str, detalle: str | None = None) -> None:
+        if self._sec_activa is not None:
+            self._sec_activa.terminar(id_, estado, detalle)
 
     # --- ejecución de una acción, una cada vez ------------------------------------------------
 
@@ -226,31 +291,61 @@ class Laboratorio:
     def _consola(self, clave: str) -> Path:
         return self._a.logs / f"{clave}_consola.log"
 
+    # --- comprobaciones previas: si falta algo, un mensaje que diga dónde se buscó y qué fijar ---
+
+    @staticmethod
+    def _exigir_fichero(ruta: Path, que: str, variable: str) -> None:
+        if not Path(ruta).is_file():
+            raise RuntimeError(f"no encuentro {que} en {ruta}: pon su ruta en {variable} (nemotel.env)")
+
+    def _exigir_ejecutable(self, ejecutable: str, variable: str) -> None:
+        if self._sh(f"command -v {shlex.quote(ejecutable)}", 10)[0] != 0:
+            raise RuntimeError(
+                f"no encuentro el ejecutable «{ejecutable}» (ni en el PATH de root): "
+                f"pon su ruta completa en {variable} (nemotel.env)"
+            )
+
     def _iniciar_gnb(self) -> None:
         if self._core_ok() is not True:
             raise RuntimeError("el core no está en marcha: inícialo primero")
+        self._exigir_fichero(self._a.gnb_config, "la configuración del gNB", "NEMOTEL_GNB_CONFIG")
+        self._exigir_ejecutable(self._a.gnb_bin, "NEMOTEL_GNB_BIN")
         # Si el gNB publica sus métricas en el puente de Grafana (172.19.1.1), ese puente debe existir
         try:
             config = self._a.gnb_config.read_text(encoding="utf-8", errors="replace")
         except OSError as error:
             raise RuntimeError(f"no se puede leer {self._a.gnb_config}: {error}") from error
-        if "172.19.1.1" in config and self._sh("ip -4 -o addr show | grep -qw 172.19.1.1", 10)[0] != 0:
+        metricas = self._a.metricas_ip
+        if metricas in config and self._sh(f"ip -4 -o addr show | grep -qw {shlex.quote(metricas)}", 10)[0] != 0:
             raise RuntimeError(
-                "falta la red de métricas 172.19.1.1: levanta Grafana como en la guía del laboratorio y vuelve a intentarlo"
+                f"falta la red de métricas {metricas}: levanta Grafana como en la guía del laboratorio y vuelve a intentarlo"
             )
-        self._paso("iniciando el gNB…")
         consola = self._consola("gnb")
         inicio = consola.stat().st_size if consola.exists() else 0
-        self._procesos["gnb"] = self._lanzar(f"{self._a.gnb_bin} -c {self._a.gnb_config}", consola)
-        self._gnb_usado = False
-        for _ in range(90):  # espera a "gNB started" y a la asociación N2 con el AMF
-            if self._arrancado(consola, inicio) and self._n2_ok():
-                self._dormir(2)
-                return
-            if not self._vivo(self._gnb):
-                raise RuntimeError(f"el gNB se cerró al arrancar (revisa {consola})")
-            self._dormir(1)
-        raise RuntimeError("el gNB no conectó con el AMF en 90 s")
+        with self._fase("gnb", "iniciando el gNB…"):
+            self._procesos["gnb"] = self._lanzar(
+                f"{shlex.quote(self._a.gnb_bin)} -c {shlex.quote(str(self._a.gnb_config))}", consola
+            )
+            self._gnb_usado = False
+        # Espera a "gNB started" y después a la asociación N2 con el AMF: 90 s entre las dos
+        restantes = 90
+        with self._fase("gnb_started", "esperando «gNB started»…"):
+            while not self._arrancado(consola, inicio):
+                if not self._vivo(self._gnb):
+                    raise RuntimeError(f"el gNB se cerró al arrancar (revisa {consola})")
+                restantes -= 1
+                if restantes <= 0:
+                    raise RuntimeError("el gNB no escribió «gNB started» en 90 s")
+                self._dormir(1)
+        with self._fase("n2", "esperando la conexión N2 con el AMF…"):
+            while not self._n2_ok():
+                if not self._vivo(self._gnb):
+                    raise RuntimeError(f"el gNB se cerró al conectar con el AMF (revisa {consola})")
+                restantes -= 1
+                if restantes <= 0:
+                    raise RuntimeError("el gNB no conectó con el AMF en 90 s")
+                self._dormir(1)
+        self._dormir(2)
 
     @staticmethod
     def _arrancado(consola: Path, desde: int) -> bool:
@@ -260,6 +355,15 @@ class Laboratorio:
                 return b"gNB started" in f.read()
         except OSError:
             return False
+
+    def _iniciar_core(self) -> None:
+        a = self._a
+        if not (Path(a.ocudu_docker) / "docker-compose.yml").is_file():
+            raise RuntimeError(
+                f"no encuentro docker-compose.yml en {a.ocudu_docker}: pon la carpeta docker de OCUDU "
+                "en NEMOTEL_OCUDU_DOCKER (nemotel.env)"
+            )
+        self._comprobar(f"cd {shlex.quote(str(a.ocudu_docker))} && docker compose up -d {shlex.quote(a.core_servicio)}", 300)
 
     def _parar_gnb(self) -> None:
         if self._vivo(self._ue):
@@ -281,29 +385,60 @@ class Laboratorio:
         imsi = self._imsi_lab()
         if self._historial.esta_bloqueado(imsi):
             raise RuntimeError(f"el UE {imsi} está bloqueado: libéralo antes de iniciarlo")
-        if self._vivo(self._ue):
-            self._paso("parando el UE…")
-            self._parar(self._ue)
+        self._exigir_fichero(self._a.ue_config, "la configuración del UE", "NEMOTEL_UE_CONFIG")
+        self._exigir_ejecutable(self._a.ue_bin, "NEMOTEL_SRSUE_BIN")
         # Con ZMQ el UE solo se registra contra un gNB recién arrancado: si no lo es, se reinicia
-        if not self._vivo(self._gnb) or not self._gnb_propio() or self._gnb_usado or not self._n2_ok():
-            self._parar_gnb()
+        ue_vivo, gnb_vivo = self._vivo(self._ue), self._vivo(self._gnb)
+        reiniciar_gnb = not gnb_vivo or not self._gnb_propio() or self._gnb_usado or not self._n2_ok()
+        if ue_vivo or (reiniciar_gnb and gnb_vivo):
+            with self._fase("parar", "parando el UE…"):
+                if ue_vivo:
+                    self._parar(self._ue)
+                if reiniciar_gnb:
+                    self._parar_gnb()
+        else:
+            self._omitir("parar", "no había nada en marcha")
+        if reiniciar_gnb:
             self._iniciar_gnb()
-        self._netns()
-        self._ruta_ues()
-        self._paso("iniciando el UE…")
-        self._procesos["ue"] = self._lanzar(f"{self._a.ue_bin} {self._a.ue_config}", self._consola("ue"))
-        self._gnb_usado = True
-        for _ in range(90):  # espera la IP del UE y crea su ruta por defecto
-            ip = self._ue_ip()
-            if ip:
-                self._comprobar(
-                    f"ip netns exec {self._a.netns} ip route replace default via {self._a.ue_gateway} dev tun_srsue"
-                )
-                return f"UE registrado con IP {ip} y ruta por defecto creada"
-            if not self._vivo(self._ue):
-                raise RuntimeError(f"el UE se cerró (revisa {self._a.ue_log})")
-            self._dormir(1)
-        raise RuntimeError("el UE no obtuvo IP en 90 s")
+        else:
+            for id_ in PLAN_GNB:
+                self._omitir(id_, "el gNB ya estaba recién arrancado")
+        with self._fase("red", "preparando la ruta y el espacio de nombres…"):
+            self._netns()
+            self._ruta_ues()
+        with self._fase("ue", "iniciando el UE…"):
+            self._procesos["ue"] = self._lanzar(
+                f"{shlex.quote(self._a.ue_bin)} {shlex.quote(str(self._a.ue_config))}", self._consola("ue")
+            )
+            self._gnb_usado = True
+        with self._fase("ip", "esperando la IP del UE…"):
+            for _ in range(90):
+                ip = self._ue_ip()
+                if ip:
+                    break
+                if not self._vivo(self._ue):
+                    raise RuntimeError(f"el UE se cerró (revisa {self._a.ue_log})")
+                self._dormir(1)
+            else:
+                raise RuntimeError("el UE no obtuvo IP en 90 s")
+        with self._fase("tunel", "creando la ruta por defecto del UE…"):
+            self._comprobar(
+                f"ip netns exec {self._a.netns} ip route replace default via {self._a.ue_gateway} dev tun_srsue"
+            )
+        self._comprobar_ping()
+        return f"UE registrado con IP {ip} y ruta por defecto creada"
+
+    def _comprobar_ping(self) -> None:
+        """Un ping del UE al core por el túnel. Si falla es un aviso: el UE ya está registrado."""
+        if self._sec_activa is None:
+            return
+        self._sec_activa.empezar("ping")
+        self._paso("comprobando el túnel con un ping al core…")
+        rc, _salida = self._sh(f"ip netns exec {self._a.netns} ping -c 1 -W 2 {self._a.core_ip}", 10)
+        if rc == 0:
+            self._marcar("ping", "ok", f"responde {self._a.core_ip}")
+        else:
+            self._marcar("ping", "aviso", f"{self._a.core_ip} no responde al ping")
 
     # --- acciones de control -----------------------------------------------------------------
 
@@ -316,32 +451,164 @@ class Laboratorio:
                 self._netns()
                 return f"ruta a {a.ue_subred} vía {a.core_ip} y espacio de nombres {a.netns} listos"
             if accion is AccionLab.iniciar_core:
-                self._comprobar(f"cd {a.ocudu_docker} && docker compose up -d 5gc", 300)
+                self._iniciar_core()
                 return "core iniciado"
             if accion is AccionLab.parar_core:
-                self._comprobar(f"docker stop {a.core_contenedor}", 120)
+                self._comprobar(f"docker stop {shlex.quote(a.core_contenedor)}", 120)
                 return "core detenido"
             if accion is AccionLab.iniciar_gnb:
                 if self._vivo(self._gnb):
                     return "el gNB ya estaba en marcha"
-                self._iniciar_gnb()
-                return "gNB iniciado y conectado al AMF"
+
+                def solo_gnb() -> str:
+                    self._iniciar_gnb()
+                    return "gNB iniciado y conectado al AMF"
+
+                return self._con_secuencia(accion.value, PLAN_GNB, solo_gnb)
             if accion is AccionLab.parar_gnb:
                 self._parar_gnb()
                 return "gNB detenido (y el UE, si estaba en marcha)"
             if accion is AccionLab.reiniciar_gnb:
                 con_ue = self._vivo(self._ue)
-                self._parar_gnb()
-                self._iniciar_gnb()
-                return self._iniciar_ue() if con_ue else "gNB reiniciado"
+
+                def reiniciar() -> str:
+                    with self._fase("parar", "parando el gNB…"):
+                        self._parar_gnb()
+                    self._iniciar_gnb()
+                    return self._iniciar_ue() if con_ue else "gNB reiniciado"
+
+                return self._con_secuencia(accion.value, PLAN_UE if con_ue else ["parar", *PLAN_GNB], reiniciar)
             if accion in (AccionLab.iniciar_ue, AccionLab.reiniciar_ue):
-                return self._iniciar_ue()
+                return self._con_secuencia(accion.value, PLAN_UE, self._iniciar_ue)
             if accion is AccionLab.parar_ue:
                 self._parar(self._ue)
                 return "UE detenido"
+            if accion is AccionLab.levantar_todo:
+                return self._con_secuencia(accion.value, PLAN_TODO, self._levantar_todo)
+            if accion in (AccionLab.detener_todo, AccionLab.detener_todo_y_core):
+                return self._detener_todo(con_core=accion is AccionLab.detener_todo_y_core)
             raise RuntimeError(f"acción desconocida: {accion}")
 
         return self._ejecutar(accion.value, None, trabajo)
+
+    # --- T15: levantar y detener todo (lo que hacen lab.sh start y lab.sh stop) -----------------
+
+    def _esperar(self, comprobar, segundos: int) -> bool:
+        for _ in range(segundos):
+            if comprobar():
+                return True
+            self._dormir(1)
+        return comprobar()
+
+    def _red_metricas_ok(self) -> bool:
+        return self._sh(f"ip -4 -o addr show | grep -qw {shlex.quote(self._a.metricas_ip)}", 10)[0] == 0
+
+    def _levantar_todo(self) -> str:
+        """Core (si está parado), red de métricas de Grafana, la secuencia del UE (gNB recién arrancado,
+        N2, UE, IP, túnel y ping), Telegraf y salida a Internet. Cada paso queda en la secuencia."""
+        a = self._a
+        if self._core_ok() is True:
+            self._omitir("core", "ya estaba en marcha")
+        else:
+            with self._fase("core", "iniciando el core…"):
+                self._iniciar_core()
+                if not self._esperar(lambda: self._core_ok() is True, 30):
+                    raise RuntimeError(f"el contenedor {a.core_contenedor} no está en marcha tras 30 s")
+                self._dormir(10)  # el AMF tarda en abrir N2 (38412); como lab.sh
+
+        try:
+            config = Path(a.gnb_config).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            config = ""
+        if a.metricas_ip not in config:
+            self._omitir("monitorizacion", f"el gNB no publica métricas en {a.metricas_ip}")
+        elif self._red_metricas_ok():
+            self._omitir("monitorizacion", "ya estaba en marcha")
+        else:
+            with self._fase("monitorizacion", "levantando Telegraf, InfluxDB y Grafana…"):
+                ui = Path(a.ocudu_docker) / a.compose_ui
+                if not ui.is_file():
+                    raise RuntimeError(f"no encuentro {ui}: pon su nombre en NEMOTEL_UI_COMPOSE (nemotel.env)")
+                self._comprobar(f"cd {shlex.quote(str(a.ocudu_docker))} && docker compose -f {shlex.quote(a.compose_ui)} up -d", 300)
+                if not self._esperar(self._red_metricas_ok, 30):
+                    raise RuntimeError(f"la red de métricas {a.metricas_ip} no apareció en 30 s")
+
+        resultado = self._iniciar_ue()
+
+        # Telegraf no se reconecta solo al WebSocket de un gNB nuevo: se reinicia (si no, solo Grafana lo nota)
+        self._sec_activa.empezar("telegraf")
+        _rc, nombres = self._sh("docker ps --format '{{.Names}}'", 15)
+        telegraf = next((n for n in nombres.split() if "telegraf" in n.lower()), None)
+        if telegraf is None:
+            self._marcar("telegraf", "omitido", "no hay contenedor de Telegraf")
+        elif self._sh(f"docker restart {shlex.quote(telegraf)}", 60)[0] == 0:
+            self._marcar("telegraf", "ok", telegraf)
+        else:
+            self._marcar("telegraf", "aviso", f"no se pudo reiniciar {telegraf}: Grafana puede no ver el gNB")
+
+        # Salida a Internet del UE (NAT por la interfaz de la ruta por defecto); si falla, es un aviso
+        self._sec_activa.empezar("nat")
+        _rc, ruta = self._sh("ip route show default", 10)
+        m = re.search(r"\bdev (\S+)", ruta)
+        if not m:
+            self._marcar("nat", "aviso", "el equipo no tiene ruta por defecto: el UE no saldrá a Internet")
+        else:
+            wan = m.group(1)
+            regla = f"POSTROUTING -o {shlex.quote(wan)} -j MASQUERADE"
+            self._sh("sysctl -qw net.ipv4.ip_forward=1", 10)
+            if self._sh(f"iptables -t nat -C {regla}", 10)[0] == 0:
+                self._marcar("nat", "ok", f"ya estaba, por {wan}")
+            elif self._sh(f"iptables -t nat -A {regla}", 10)[0] == 0:
+                self._nat_if = wan
+                self._marcar("nat", "ok", f"por {wan}")
+            else:
+                self._marcar("nat", "aviso", "iptables no pudo añadir la regla: el UE no saldrá a Internet")
+        return f"laboratorio levantado; {resultado}"
+
+    def _guardar_sesion(self) -> str:
+        from .archivo import guardar_sesion
+
+        a = self._a
+        destino = guardar_sesion(
+            a.archivo,
+            logs=a.logs,
+            ficheros=[(a.ue_log, "ue.log"), (a.gnb_log, "gnb.log"), (self._consola("gnb"), "gnb_consola.log"), (self._consola("ue"), "ue_consola.log")],
+            configs=[Path(a.ue_config), Path(a.gnb_config)],
+        )
+        return f"logs guardados en {destino}" if destino else "no había logs nuevos que guardar"
+
+    def _detener_todo(self, con_core: bool) -> str:
+        """Simulador, UE y gNB, y guarda los logs de la sesión (lo que hace lab.sh stop). Con
+        `con_core`, además el core, Grafana, la ruta a los UEs, el espacio de nombres y el NAT."""
+        a = self._a
+        partes = []
+        if self._simulador_activo or self._sh(f"pgrep -f '[i]perf3 .*-p {a.puerto_iperf}'", 10)[0] == 0:
+            self._paso("parando el simulador…")
+            self._sh(f"pkill -f '[i]perf3 .*-p {a.puerto_iperf}'", 10)
+            partes.append("simulador parado")
+        self._parar_gnb()
+        partes.append("UE y gNB parados")
+        self._paso("guardando los logs de la sesión…")
+        partes.append(self._guardar_sesion())
+        if self._nat_if or con_core:
+            wan = self._nat_if
+            if wan and self._sh(f"iptables -t nat -D POSTROUTING -o {shlex.quote(wan)} -j MASQUERADE", 10)[0] == 0:
+                partes.append(f"NAT por {wan} quitado")
+            self._nat_if = None
+        if con_core:
+            self._paso("parando el core y Grafana…")
+            ocudu = Path(a.ocudu_docker)
+            if (ocudu / a.compose_ui).is_file():
+                self._sh(f"cd {shlex.quote(str(ocudu))} && docker compose -f {shlex.quote(a.compose_ui)} down", 300)
+            if (ocudu / "docker-compose.yml").is_file():
+                self._comprobar(f"cd {shlex.quote(str(ocudu))} && docker compose down", 300)
+            else:
+                self._comprobar(f"docker stop {shlex.quote(a.core_contenedor)}", 120)
+            partes.append("core y Grafana parados")
+            self._sh(f"ip netns del {shlex.quote(a.netns)}", 10)
+            self._sh(f"ip route del {a.ue_subred}", 10)
+            partes.append(f"ruta {a.ue_subred} y espacio de nombres {a.netns} quitados")
+        return "; ".join(partes)
 
     # --- acciones sobre el UE: limitar, bloquear y liberar ------------------------------------
 

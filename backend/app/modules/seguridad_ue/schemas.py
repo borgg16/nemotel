@@ -164,6 +164,10 @@ class AccionLab(str, Enum):
     iniciar_ue = "iniciar_ue"        # reinicia el gNB si hace falta (con ZMQ el UE necesita un gNB recién arrancado)
     parar_ue = "parar_ue"
     reiniciar_ue = "reiniciar_ue"
+    # T15: todo de una vez (lo que hace lab.sh start / stop)
+    levantar_todo = "levantar_todo"              # core si hace falta, red de métricas, gNB, UE, túnel y NAT
+    detener_todo = "detener_todo"                # simulador, UE y gNB, y guarda los logs de la sesión
+    detener_todo_y_core = "detener_todo_y_core"  # lo anterior y además core, Grafana, rutas, netns y NAT
 
 
 class Direccion(str, Enum):
@@ -174,6 +178,38 @@ class Direccion(str, Enum):
 class Protocolo(str, Enum):
     udp = "udp"   # caudal fijo: inunda aunque la celda no dé más
     tcp = "tcp"   # se adapta a la celda
+
+
+class PasoSecuencia(BaseModel):
+    """Un paso de la secuencia de arranque (T24)."""
+
+    id: str
+    nombre: str
+    estado: str                      # pendiente | en_curso | ok | aviso | error | omitido
+    inicio: datetime | None = None
+    fin: datetime | None = None
+    duracion_s: float | None = None  # lo que tardó (o lleva, si está en curso)
+    desde_inicio_s: float | None = None  # cuándo terminó, contado desde el inicio de la secuencia
+    detalle: str | None = None
+
+
+class Secuencia(BaseModel):
+    """La secuencia de arranque del laboratorio: gNB → «gNB started» → N2 → UE → IP → túnel."""
+
+    accion: str                      # iniciar_ue, reiniciar_gnb…
+    inicio: datetime
+    fin: datetime | None = None
+    estado: str                      # en_curso | ok | error
+    total_s: float                   # tiempo total (o el que lleva)
+    mensaje: str | None = None
+    pasos: list[PasoSecuencia]
+
+
+class Secuencias(BaseModel):
+    """Respuesta de GET /api/seguridad_ue/secuencias: los últimos arranques con su tiempo."""
+
+    disponible: bool
+    secuencias: list[Secuencia] = Field(default_factory=list)
 
 
 class EstadoControl(BaseModel):
@@ -191,6 +227,7 @@ class EstadoControl(BaseModel):
     ue_ip: str | None = None
     simulador_activo: bool = False
     simulador_mensaje: str | None = None
+    secuencia: Secuencia | None = None  # la secuencia de arranque en curso o la última (T24)
 
 
 class Respuesta(BaseModel):
@@ -229,3 +266,57 @@ class Historial(BaseModel):
     motivo: str | None = None
     registros: list[RegistroHist] = Field(default_factory=list)
     eventos: list[EventoHist] = Field(default_factory=list)
+
+
+class FicheroSesion(BaseModel):
+    nombre: str
+    bytes: int
+
+
+class SesionGuardada(BaseModel):
+    """Una sesión del laboratorio guardada por lab.sh (archivo.py)."""
+
+    id: str                    # «2026-12-03_203612»: fecha y hora local en que terminó
+    fin: datetime
+    ficheros: list[FicheroSesion]
+    registros: int             # intentos de registro en su ue.log
+    fallos: int
+    problemas: int             # líneas de ue.log con errores o avisos
+
+
+class SesionesGuardadas(BaseModel):
+    """Respuesta de GET /api/seguridad_ue/sesiones."""
+
+    carpeta: str
+    existe: bool
+    sesiones: list[SesionGuardada] = Field(default_factory=list)
+
+
+class LineasFichero(BaseModel):
+    """Respuesta de GET /api/seguridad_ue/sesiones/{sesion}/{fichero}: las últimas líneas que
+    cumplen el filtro."""
+
+    sesion: str
+    fichero: str
+    total: int                 # cuántas líneas cumplen el filtro
+    lineas: list[str]          # las últimas `limite` de ellas
+
+
+class AjusteLab(BaseModel):
+    """Un ajuste del laboratorio: su valor, de dónde sale y, si falta, qué hacer."""
+
+    clave: str
+    titulo: str
+    valor: str
+    variable: str | None = None    # la variable NEMOTEL_* que lo fija
+    origen: str                    # «nemotel.env o variable», «buscado» o «fijo»
+    estado: Estado                 # ok, warning (aún no existe), critical (falta) o na (no se comprueba)
+    mensaje: str | None = None     # dónde se buscó y qué variable fijar
+
+
+class ConfiguracionLab(BaseModel):
+    """Respuesta de GET /api/seguridad_ue/configuracion."""
+
+    fichero_env: str | None        # el nemotel.env que cargó el script de arranque, si cargó alguno
+    faltan: int                    # ajustes en rojo
+    ajustes: list[AjusteLab]
