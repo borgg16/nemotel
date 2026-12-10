@@ -2,6 +2,7 @@
 // si mañana cambian las rutas o llega el WebSocket, se toca aquí y en stream.js.
 
 import { CONFIG } from "../config.js";
+import { cabecerasAccion } from "../shared/token.js";
 
 export class ApiError extends Error {
   constructor(message, { status = null, cause = null, detail = "" } = {}) {
@@ -64,7 +65,7 @@ export function postJSON(path, opciones) {
  * enviarla sin permiso (CORS), así que ninguna otra página puede pedir estas acciones.
  */
 export function postAccion(path, opciones) {
-  return requestJSON(path, { timeoutMs: 15000, ...opciones, method: "POST", headers: { "X-Nemotel": "1" } });
+  return requestJSON(path, { timeoutMs: 15000, ...opciones, method: "POST", headers: cabecerasAccion() });
 }
 
 /** Rutas del módulo Salud (backend: /api/salud/...). */

@@ -23,6 +23,7 @@ from urllib.parse import quote, urlencode
 import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
+from ...core.seguridad import token_actual
 from ..seguridad_ue.schemas import AccionLab, Direccion, Protocolo
 from .schemas import Propuesta, Riesgo
 
@@ -361,10 +362,12 @@ def _compactar_lista(valor: list) -> list:
 
 
 def cliente_interno(app) -> httpx.AsyncClient:
-    """Cliente que llama a la propia app en proceso, como si fuera la interfaz desde este equipo."""
+    """Cliente que llama a la propia app en proceso, como si fuera la interfaz desde este equipo (con la cabecera
+    X-Nemotel y el token de acciones: las acciones aprobadas por el operador pasan por las mismas comprobaciones)."""
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, client=("127.0.0.1", 0)),
         base_url="http://127.0.0.1",
+        headers={"X-Nemotel": "1", "X-Nemotel-Token": token_actual()},
         timeout=30,
     )
 

@@ -174,8 +174,11 @@ def test_el_atributo_hidden_oculta_aunque_la_clase_tenga_display():
 def test_el_panel_de_control_usa_la_api_de_laboratorio_y_la_cabecera_de_seguridad():
     control = codigo(JS_DIR / "modules" / "salud" / "control.js")
     api = codigo(JS_DIR / "core" / "api.js")
+    token = codigo(JS_DIR / "shared" / "token.js")
     assert 'const API = "/api/laboratorio"' in control and "postAccion(" in control
-    assert '"X-Nemotel": "1"' in api  # sin esa cabecera el backend rechaza las acciones
+    # sin la cabecera X-Nemotel y el token de acciones el backend rechaza las acciones
+    assert "headers: cabecerasAccion()" in api
+    assert '"X-Nemotel": "1"' in token and '"X-Nemotel-Token": t' in token
 
 
 def test_las_acciones_de_la_interfaz_son_exactamente_las_de_la_api():
