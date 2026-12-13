@@ -9,8 +9,8 @@
 #
 # Requisitos: Node.js y la herramienta Archify (por defecto, ~/.claude/skills/archify; otra ruta con
 # ARCHIFY_DIR=/ruta/a/archify). El análisis usa el código de la rama que tengas activa y el
-# diagrama describe el proyecto con los tres módulos (Salud, Seguridad UE y Asistente), así que
-# hay que tenerlos fusionados en esa rama.
+# diagrama describe el proyecto completo de la rama proyecto-unificado (siete módulos, núcleo
+# común y scripts/lab.sh). El análisis ya hecho está guardado en architecture/nemotel-analisis.html.
 #
 # Los diagramas guardados (architecture/nemotel-*.html) se abren con doble clic y no necesitan esto: solo
 # el botón de análisis necesita un servidor. La navegación a las vistas de detalle de cada módulo

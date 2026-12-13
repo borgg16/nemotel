@@ -2,458 +2,314 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "NEMOTEL · Arquitectura de la consola NOC",
+    "title": "NEMOTEL · Arquitectura completa (rama proyecto-unificado)",
     "locale": "es",
     "output": "architecture/nemotel-arquitectura.html",
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/borgg16/nemotel.git",
       "link_mode": "local-only",
-      "revision": "e8e417d4ff4b576c136a0b0462da3f74f6024f6e"
+      "revision": "3de0594ebf3bb90f07cf45d7d87470868a3f6fd6"
     },
     "feedback_links": false
   },
   "layout": {
     "mode": "grid",
     "cols": 5,
-    "cellW": 196,
+    "cellW": 172,
     "cellH": 64,
-    "gapX": 60,
+    "gapX": 74,
     "gapY": 88
   },
   "components": [
     {
-      "id": "web",
-      "type": "frontend",
-      "label": "Interfaz web",
-      "sublabel": "Navegador del operador · JS nativo",
-      "sources": [
-        {
-          "path": "frontend/js/main.js",
-          "line": 53,
-          "end_line": 56,
-          "label": "monta cabecera, barra y rutas"
-        },
-        {
-          "path": "frontend/js/modules/registry.js",
-          "line": 11,
-          "end_line": 16,
-          "label": "una pestaña por módulo, Logs incluido"
-        },
-        {
-          "path": "frontend/js/core/stream.js",
-          "line": 10,
-          "end_line": 20,
-          "label": "sondeo con pausa y reintentos"
-        }
-      ],
+      "id": "operador",
+      "type": "external",
+      "label": "Operador del NOC",
+      "sublabel": "navegador local",
+      "explanation": "Abre la consola en http://127.0.0.1:8000. El token de acciones llega en el fragmento #token= y la pantalla lo guarda para las peticiones con efecto.",
       "row": 0,
-      "col": 2,
+      "col": 0,
       "size": [
-        196,
+        172,
         60
       ]
     },
     {
-      "id": "app",
-      "type": "backend",
-      "label": "FastAPI",
-      "sublabel": "main.py · monta módulos y sirve la web",
-      "tag": "uvicorn",
+      "id": "web",
+      "type": "frontend",
+      "label": "Interfaz web",
+      "sublabel": "6 pestañas · ES/EN",
+      "tag": "sin build",
+      "explanation": "Resumen, Salud, Mapa, Seguridad UE, Logs y Asistente. Cada pestaña se carga bajo demanda desde registry.js; las peticiones con efecto llevan X-Nemotel y el token (postAccion).",
       "sources": [
         {
-          "path": "backend/app/main.py",
-          "line": 29,
-          "end_line": 41,
-          "label": "autodescubre modules/*/router.py"
+          "path": "frontend/js/modules/registry.js",
+          "line": 11,
+          "end_line": 18,
+          "label": "pestañas registradas"
         },
         {
-          "path": "backend/app/main.py",
-          "line": 74,
-          "end_line": 75,
-          "label": "sirve frontend/ en /"
+          "path": "frontend/js/core/api.js",
+          "line": 22,
+          "end_line": 22,
+          "label": "fetch a /api"
         },
         {
-          "path": "scripts/arrancar.sh",
-          "line": 26,
-          "end_line": 31,
-          "label": "arranque en el puerto 8000"
+          "path": "frontend/js/core/api.js",
+          "line": 67,
+          "end_line": 69,
+          "label": "postAccion con cabeceras"
         }
       ],
       "row": 1,
-      "col": 2,
+      "col": 0,
       "size": [
-        196,
+        172,
+        60
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI",
+      "sublabel": "127.0.0.1:8000 · sin root",
+      "tag": "autodescubre módulos",
+      "explanation": "main.py recorre backend/app/modules, monta el router.py de cada carpeta en /api/<carpeta> (ignora las que empiezan por _) y sirve el frontend como estático.",
+      "sources": [
+        {
+          "path": "backend/app/main.py",
+          "line": 30,
+          "end_line": 41,
+          "label": "módulos en /api/<carpeta>"
+        },
+        {
+          "path": "backend/app/main.py",
+          "line": 75,
+          "end_line": 75,
+          "label": "sirve el frontend"
+        }
+      ],
+      "row": 1,
+      "col": 1,
+      "size": [
+        172,
         60
       ]
     },
     {
       "id": "nucleo",
-      "type": "backend",
-      "label": "Núcleo común",
-      "sublabel": "config · Estado · proteger()",
+      "type": "security",
+      "label": "Núcleo core/",
+      "sublabel": "proteger · gnb_ws",
+      "explanation": "proteger(): cliente y Host locales, cabecera X-Nemotel y token comparado en tiempo constante. dentro_de(): solo ficheros del laboratorio y sin enlaces simbólicos. compartido(): un único cliente del WebSocket del gNB para todos los módulos.",
       "sources": [
         {
-          "path": "backend/app/core/config.py",
-          "line": 14,
-          "end_line": 36,
-          "label": "ajustes NEMOTEL_*"
-        },
-        {
-          "path": "backend/app/core/estado.py",
-          "line": 1,
-          "end_line": 17,
-          "label": "los seis estados"
-        },
-        {
           "path": "backend/app/core/seguridad.py",
-          "line": 25,
-          "end_line": 33,
-          "label": "proteger(request)"
+          "line": 131,
+          "end_line": 151,
+          "label": "proteger()"
+        },
+        {
+          "path": "backend/app/core/gnb_ws.py",
+          "line": 125,
+          "end_line": 130,
+          "label": "cliente compartido"
+        },
+        {
+          "path": "backend/app/core/evidencia.py",
+          "line": 84,
+          "end_line": 106,
+          "label": "dentro_de()"
         }
       ],
       "row": 1,
-      "col": 4,
+      "col": 2,
       "size": [
-        196,
+        172,
+        60
+      ]
+    },
+    {
+      "id": "resumen",
+      "type": "backend",
+      "label": "Resumen",
+      "sublabel": "/api/resumen · N2/N3/N6",
+      "explanation": "Solo /direcciones es propio (lee la configuración del gNB y de los UEs); el resto de la pestaña reutiliza las rutas de Laboratorio, Seguridad UE y Logs.",
+      "sources": [
+        {
+          "path": "backend/app/modules/resumen/router.py",
+          "line": 67,
+          "end_line": 105,
+          "label": "GET /direcciones"
+        }
+      ],
+      "row": 0,
+      "col": 1,
+      "size": [
+        172,
         60
       ]
     },
     {
       "id": "salud",
       "type": "backend",
-      "label": "Módulo Salud",
-      "sublabel": "estados calculados en el servidor",
-      "tag": "/api/salud",
+      "label": "Salud",
+      "sublabel": "/api/salud · IPs (T21)",
+      "explanation": "Junta Prometheus, el WebSocket del gNB, el SMF del core (docker exec) y /proc. Direcciones comprueba IPs y puertos con docker e ip cada 10 s, sin bloquear Salud.",
+      "href": "nemotel-salud.html",
       "sources": [
         {
-          "path": "backend/app/modules/salud/evaluador.py",
-          "line": 25,
-          "end_line": 61,
-          "label": "evaluar, peor, recuento"
-        },
-        {
           "path": "backend/app/modules/salud/collectors/real.py",
-          "line": 690,
-          "end_line": 700,
-          "label": "construir_todo lee una vez"
+          "line": 755,
+          "end_line": 770,
+          "label": "fuentes reales"
         },
         {
-          "path": "backend/app/modules/salud/collectors/gnb_ws.py",
-          "line": 102,
-          "end_line": 109,
-          "label": "hilo con metrics_subscribe"
+          "path": "backend/app/modules/salud/collectors/direcciones.py",
+          "line": 68,
+          "end_line": 92,
+          "label": "Comprobador (docker, ip)"
+        },
+        {
+          "path": "backend/app/modules/salud/collectors/core_metricas.py",
+          "line": 48,
+          "end_line": 72,
+          "label": "docker exec al SMF"
         }
       ],
-      "href": "nemotel-salud.html",
-      "row": 2,
-      "col": 0,
+      "row": 0,
+      "col": 3,
       "size": [
-        196,
+        172,
+        60
+      ]
+    },
+    {
+      "id": "mapa",
+      "type": "backend",
+      "label": "Mapa",
+      "sublabel": "/api/mapa · T23, T35",
+      "explanation": "Plano y ruta del UE desde escenario.yaml (o NEMOTEL_MAPA). La posición depende solo del reloj: es visual, no cambia la radio.",
+      "sources": [
+        {
+          "path": "backend/app/modules/mapa/router.py",
+          "line": 26,
+          "end_line": 41,
+          "label": "rutas"
+        },
+        {
+          "path": "backend/app/modules/mapa/escenario.py",
+          "line": 17,
+          "end_line": 35,
+          "label": "escenario.yaml"
+        }
+      ],
+      "row": 0,
+      "col": 2,
+      "size": [
+        172,
         60
       ]
     },
     {
       "id": "seg",
       "type": "backend",
-      "label": "Módulo Seguridad UE",
-      "sublabel": "reglas explicables · riesgo 0-100",
-      "tag": "/api/seguridad_ue",
+      "label": "Seguridad UE",
+      "sublabel": "/api/seguridad_ue · reglas",
+      "explanation": "Detecta UEs anómalos con reglas (exceso de subida, tormenta de registros, fallos), recomienda según la política y, con proteger(), limita (tc) o bloquea el UE del laboratorio.",
+      "href": "nemotel-seguridad-ue.html",
       "sources": [
         {
-          "path": "backend/app/modules/seguridad_ue/router.py",
-          "line": 86,
-          "end_line": 100,
-          "label": "crea recolector, fuente e historial"
-        },
-        {
           "path": "backend/app/modules/seguridad_ue/reglas.py",
-          "line": 159,
-          "end_line": 206,
-          "label": "reglas de detección"
+          "line": 269,
+          "end_line": 340,
+          "label": "evaluar()"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/acciones.py",
+          "line": 179,
+          "end_line": 182,
+          "label": "lab.sh parar/iniciar UE"
         },
         {
           "path": "backend/app/modules/seguridad_ue/router.py",
-          "line": 274,
-          "end_line": 297,
-          "label": "acción sobre un UE"
+          "line": 210,
+          "end_line": 211,
+          "label": "GET /panorama"
         }
       ],
-      "href": "nemotel-seguridad-ue.html",
+      "row": 1,
+      "col": 3,
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "logs",
+      "type": "backend",
+      "label": "Logs",
+      "sublabel": "/api/logs · Host local",
+      "explanation": "Registros del gNB, del core (docker logs) y de cada UE, capturas PCAP decodificadas con tshark (sin shell) y el visor de evidencias.",
+      "href": "nemotel-logs.html",
+      "sources": [
+        {
+          "path": "backend/app/modules/logs/router.py",
+          "line": 39,
+          "end_line": 47,
+          "label": "_solo_local"
+        },
+        {
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 71,
+          "end_line": 79,
+          "label": "rutas del laboratorio"
+        },
+        {
+          "path": "backend/app/modules/logs/capturas.py",
+          "line": 57,
+          "end_line": 60,
+          "label": "tshark"
+        }
+      ],
       "row": 2,
       "col": 1,
       "size": [
-        196,
+        172,
         60
       ]
     },
     {
       "id": "lab",
-      "type": "security",
-      "label": "Control desde Seguridad UE",
-      "sublabel": "sudo y control activado",
-      "tag": "efecto real",
-      "sources": [
-        {
-          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
-          "line": 108,
-          "end_line": 115,
-          "label": "exige datos reales, control y root"
-        },
-        {
-          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
-          "line": 229,
-          "end_line": 244,
-          "label": "arranca el gNB"
-        },
-        {
-          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
-          "line": 357,
-          "end_line": 372,
-          "label": "limita el UE (tc)"
-        }
-      ],
-      "row": 3,
-      "col": 0,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "historial",
-      "type": "database",
-      "label": "Historial",
-      "sublabel": "SQLite · registros y eventos",
-      "sources": [
-        {
-          "path": "backend/app/modules/seguridad_ue/historial.py",
-          "line": 25,
-          "end_line": 48,
-          "label": "tablas"
-        },
-        {
-          "path": "backend/app/modules/seguridad_ue/historial.py",
-          "line": 58,
-          "end_line": 62,
-          "label": "Historial"
-        }
-      ],
-      "row": 3,
-      "col": 1,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "asistente",
       "type": "backend",
-      "label": "Módulo Asistente",
-      "sublabel": "agente LangGraph con aprobación",
-      "tag": "/api/asistente",
-      "sources": [
-        {
-          "path": "backend/app/modules/asistente/agente.py",
-          "line": 155,
-          "end_line": 166,
-          "label": "grafo: filtro, modelo, herramientas"
-        },
-        {
-          "path": "backend/app/modules/asistente/herramientas.py",
-          "line": 363,
-          "end_line": 369,
-          "label": "lee la API propia en proceso"
-        },
-        {
-          "path": "backend/app/modules/asistente/router.py",
-          "line": 190,
-          "end_line": 216,
-          "label": "aprobar ejecuta la acción"
-        }
-      ],
-      "href": "nemotel-asistente.html",
-      "row": 2,
-      "col": 2,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "auditoria",
-      "type": "database",
-      "label": "Auditoría",
-      "sublabel": "SQLite · propuestas y decisiones",
-      "sources": [
-        {
-          "path": "backend/app/modules/asistente/auditoria.py",
-          "line": 17,
-          "end_line": 34,
-          "label": "tabla propuestas"
-        },
-        {
-          "path": "backend/app/modules/asistente/auditoria.py",
-          "line": 35,
-          "end_line": 40,
-          "label": "Auditoria"
-        }
-      ],
-      "row": 3,
-      "col": 2,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "ollama",
-      "type": "external",
-      "label": "Ollama",
-      "sublabel": "LLM local · :11434",
-      "sources": [
-        {
-          "path": "backend/app/modules/asistente/ajustes.py",
-          "line": 44,
-          "end_line": 47,
-          "label": "NEMOTEL_OLLAMA_URL"
-        },
-        {
-          "path": "backend/app/modules/asistente/agente.py",
-          "line": 112,
-          "end_line": 118,
-          "label": "ChatOllama"
-        }
-      ],
-      "row": 0,
-      "col": 3,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "prom",
-      "type": "cloud",
-      "label": "Prometheus y exporters",
-      "sublabel": "Docker · :9091 · retención 24 h",
-      "sources": [
-        {
-          "path": "deploy/compose.monitoring.yml",
-          "line": 15,
-          "end_line": 40,
-          "label": "Prometheus y node-exporter"
-        },
-        {
-          "path": "deploy/prometheus/prometheus.yml",
-          "line": 1,
-          "end_line": 29,
-          "label": "qué raspa y cada cuánto"
-        }
-      ],
-      "row": 0,
-      "col": 0,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "gnb",
-      "type": "external",
-      "label": "gNB OCUDU",
-      "sublabel": "WebSocket de métricas :8001",
-      "sources": [
-        {
-          "path": "backend/app/core/config.py",
-          "line": 30,
-          "end_line": 30,
-          "label": "NEMOTEL_GNB_WS_URL"
-        },
-        {
-          "path": "backend/app/modules/seguridad_ue/collectors/gnb_ues.py",
-          "line": 150,
-          "end_line": 160,
-          "label": "se conecta y se suscribe"
-        }
-      ],
-      "row": 4,
-      "col": 1,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "open5gs",
-      "type": "external",
-      "label": "Core Open5GS",
-      "sublabel": "contenedor open5gs_5gc",
-      "sources": [
-        {
-          "path": "backend/app/modules/salud/collectors/core_metricas.py",
-          "line": 48,
-          "end_line": 70,
-          "label": "docker exec al SMF"
-        }
-      ],
-      "row": 4,
-      "col": 2,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "ue",
-      "type": "external",
-      "label": "srsUE",
-      "sublabel": "ue.log · espacio de red ue1",
-      "sources": [
-        {
-          "path": "backend/app/modules/seguridad_ue/collectors/registros_ue.py",
-          "line": 60,
-          "end_line": 70,
-          "label": "lee su log"
-        },
-        {
-          "path": "backend/app/modules/seguridad_ue/laboratorio.py",
-          "line": 134,
-          "end_line": 142,
-          "label": "ip netns exec ue1"
-        }
-      ],
-      "row": 4,
-      "col": 0,
-      "size": [
-        196,
-        60
-      ]
-    },
-    {
-      "id": "labmod",
-      "type": "backend",
-      "label": "Módulo Laboratorio",
-      "sublabel": "abre una terminal · sin privilegios",
-      "tag": "/api/laboratorio",
+      "label": "Laboratorio",
+      "sublabel": "/api/laboratorio",
+      "explanation": "Lee el estado (docker inspect, pgrep, ss) y, tras proteger(), abre una terminal del equipo con scripts/lab.sh. La API nunca tiene privilegios.",
       "sources": [
         {
           "path": "backend/app/modules/laboratorio/router.py",
-          "line": 114,
-          "end_line": 136,
-          "label": "acción: abre la terminal"
+          "line": 133,
+          "end_line": 155,
+          "label": "POST /acciones"
         },
         {
           "path": "backend/app/modules/laboratorio/terminal.py",
-          "line": 67,
-          "end_line": 109,
-          "label": "lanza scripts/lab.sh en una terminal"
+          "line": 25,
+          "end_line": 35,
+          "label": "abre la terminal"
+        },
+        {
+          "path": "backend/app/modules/laboratorio/lectura.py",
+          "line": 21,
+          "end_line": 25,
+          "label": "solo lee"
         }
       ],
       "row": 2,
-      "col": 3,
+      "col": 2,
       "size": [
-        196,
+        172,
         60
       ]
     },
@@ -461,150 +317,330 @@
       "id": "labsh",
       "type": "security",
       "label": "scripts/lab.sh",
-      "sublabel": "pide la contraseña de sudo",
-      "tag": "efecto real",
+      "sublabel": "contraseña de sudo",
+      "tag": "root solo aquí",
+      "explanation": "Arranca y para el core (docker), el gNB y cada srsUE en sesiones de tmux de root; guarda la secuencia con tiempos, la auditoría y las sesiones de logs.",
       "sources": [
         {
           "path": "scripts/lab.sh",
-          "line": 313,
-          "end_line": 313,
-          "label": "sudo -v"
+          "line": 266,
+          "end_line": 279,
+          "label": "tmux y docker stop"
         },
         {
           "path": "scripts/lab.sh",
-          "line": 178,
-          "end_line": 190,
-          "label": "tmux para gNB y UE; docker compose para el core"
+          "line": 293,
+          "end_line": 293,
+          "label": "lanza el gNB"
         },
         {
           "path": "scripts/lab.sh",
-          "line": 88,
-          "end_line": 88,
-          "label": "registra cada acción"
+          "line": 389,
+          "end_line": 389,
+          "label": "lanza cada srsUE"
         }
       ],
-      "row": 4,
-      "col": 3,
+      "row": 3,
+      "col": 2,
       "size": [
-        196,
+        172,
         60
       ]
     },
     {
-      "id": "logs",
+      "id": "asistente",
       "type": "backend",
-      "label": "Módulo Logs",
-      "sublabel": "registros y capturas · solo lectura",
-      "tag": "/api/logs",
-      "href": "nemotel-logs.html",
+      "label": "Asistente",
+      "sublabel": "/api/asistente · LangGraph",
+      "tag": "propone, no ejecuta",
+      "explanation": "Agente LangGraph: lecturas con herramientas sobre la propia API (en proceso). Las acciones quedan como propuesta y solo se ejecutan cuando el operador aprueba (POST /aprobar, con proteger()).",
+      "href": "nemotel-asistente.html",
       "sources": [
         {
-          "path": "backend/app/modules/logs/router.py",
-          "line": 27,
-          "end_line": 35,
-          "label": "solo con Host local"
+          "path": "backend/app/modules/asistente/agente.py",
+          "line": 156,
+          "end_line": 175,
+          "label": "grafo del agente"
         },
         {
-          "path": "backend/app/modules/logs/collectors/real.py",
-          "line": 53,
-          "end_line": 78,
-          "label": "docker logs o lectura incremental"
+          "path": "backend/app/modules/asistente/herramientas.py",
+          "line": 375,
+          "end_line": 380,
+          "label": "cliente en proceso"
         },
         {
-          "path": "backend/app/modules/logs/capturas.py",
-          "line": 120,
-          "end_line": 148,
-          "label": "tshark acotado en streaming"
+          "path": "backend/app/modules/asistente/router.py",
+          "line": 233,
+          "end_line": 260,
+          "label": "aprobar"
+        }
+      ],
+      "row": 2,
+      "col": 3,
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "ollama",
+      "type": "external",
+      "label": "Ollama Cloud/Fog/Edge",
+      "sublabel": "continuo Edge-Cloud",
+      "explanation": "Cada llamada usa el nivel disponible más potente (Cloud, luego Fog, luego Edge local) y, si falla, el siguiente. Cloud y Fog solo existen si tienen URL.",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/continuum.py",
+          "line": 72,
+          "end_line": 104,
+          "label": "leer_niveles()"
+        },
+        {
+          "path": "backend/app/modules/asistente/continuum.py",
+          "line": 294,
+          "end_line": 349,
+          "label": "ModeloContinuo"
         }
       ],
       "row": 2,
       "col": 4,
       "size": [
-        196,
+        172,
+        60
+      ]
+    },
+    {
+      "id": "historial",
+      "type": "database",
+      "label": "Historial",
+      "sublabel": "SQLite",
+      "sources": [
+        {
+          "path": "backend/app/modules/seguridad_ue/historial.py",
+          "line": 77,
+          "end_line": 95,
+          "label": "SQLite"
+        },
+        {
+          "path": "backend/app/modules/seguridad_ue/ajustes.py",
+          "line": 156,
+          "end_line": 156,
+          "label": "ruta por defecto"
+        }
+      ],
+      "row": 1,
+      "col": 4,
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "auditoria",
+      "type": "database",
+      "label": "Auditoría",
+      "sublabel": "SQLite",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/auditoria.py",
+          "line": 35,
+          "end_line": 50,
+          "label": "SQLite"
+        },
+        {
+          "path": "backend/app/modules/asistente/ajustes.py",
+          "line": 39,
+          "end_line": 39,
+          "label": "ruta por defecto"
+        }
+      ],
+      "row": 3,
+      "col": 4,
+      "size": [
+        172,
         60
       ]
     },
     {
       "id": "ficheros",
       "type": "database",
-      "label": "Logs del laboratorio",
-      "sublabel": "~/arm/Logs · .log y .pcap",
+      "label": "Logs y configuración",
+      "sublabel": "~/arm: Logs y Config",
       "sources": [
         {
-          "path": "backend/app/modules/logs/fuentes.py",
-          "line": 187,
-          "end_line": 243,
-          "label": "descubre registros y capturas"
+          "path": "backend/app/core/rutas.py",
+          "line": 18,
+          "end_line": 33,
+          "label": "carpetas del laboratorio"
         },
         {
-          "path": "scripts/lab.sh",
-          "line": 71,
-          "end_line": 71,
-          "label": "nemotel_control.log"
+          "path": "backend/app/modules/logs/fuentes.py",
+          "line": 41,
+          "end_line": 79,
+          "label": "qué se lee"
+        }
+      ],
+      "row": 2,
+      "col": 0,
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "prom",
+      "type": "cloud",
+      "label": "Prometheus",
+      "sublabel": "node + process exporter",
+      "sources": [
+        {
+          "path": "deploy/prometheus/prometheus.yml",
+          "line": 1,
+          "end_line": 30,
+          "label": "scrape"
+        },
+        {
+          "path": "backend/app/modules/salud/collectors/prometheus.py",
+          "line": 19,
+          "end_line": 50,
+          "label": "cliente PromQL"
+        }
+      ],
+      "row": 0,
+      "col": 4,
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "gnb",
+      "type": "external",
+      "label": "gNB OCUDU",
+      "sublabel": "WebSocket :8001",
+      "sources": [
+        {
+          "path": "backend/app/core/config.py",
+          "line": 30,
+          "end_line": 30,
+          "label": "NEMOTEL_GNB_WS_URL"
         }
       ],
       "row": 4,
-      "col": 4,
+      "col": 2,
       "size": [
-        196,
+        172,
+        60
+      ]
+    },
+    {
+      "id": "core5g",
+      "type": "external",
+      "label": "Core Open5GS",
+      "sublabel": "Docker open5gs_5gc",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/core_metricas.py",
+          "line": 60,
+          "end_line": 70,
+          "label": "docker exec"
+        }
+      ],
+      "row": 4,
+      "col": 3,
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "ue",
+      "type": "external",
+      "label": "srsUE",
+      "sublabel": "ue_zmq*.conf · ZMQ",
+      "sources": [
+        {
+          "path": "scripts/lab.sh",
+          "line": 191,
+          "end_line": 207,
+          "label": "un UE por configuración"
+        }
+      ],
+      "row": 4,
+      "col": 1,
+      "size": [
+        172,
         60
       ]
     }
   ],
   "boundaries": [
     {
-      "kind": "region",
-      "label": "Backend: un único proceso en el equipo del laboratorio",
+      "kind": "security-group",
+      "label": "Proceso FastAPI sin root · módulos en /api/<carpeta>",
       "wraps": [
-        "app",
-        "nucleo",
+        "resumen",
+        "mapa",
         "salud",
+        "api",
+        "nucleo",
         "seg",
+        "logs",
         "lab",
-        "historial",
-        "asistente",
-        "auditoria",
-        "labmod",
-        "logs"
+        "asistente"
       ]
     },
     {
       "kind": "region",
-      "label": "Laboratorio 5G (este equipo)",
+      "label": "Laboratorio 5G",
       "wraps": [
-        "gnb",
-        "open5gs",
         "ue",
-        "labsh",
-        "ficheros"
+        "gnb",
+        "core5g"
       ]
     }
   ],
   "connections": [
     {
-      "id": "web-app",
-      "from": "web",
-      "to": "app",
-      "label": "fetch /api/* cada 1 s",
+      "id": "operador-web",
+      "from": "operador",
+      "to": "web",
+      "label": "HTTP local",
       "variant": "emphasis"
     },
     {
-      "id": "app-salud",
-      "from": "app",
-      "to": "salud",
-      "label": "monta /api/salud"
+      "id": "web-api",
+      "from": "web",
+      "to": "api",
+      "label": "/api · SSE",
+      "variant": "emphasis"
     },
     {
-      "id": "app-seg",
-      "from": "app",
-      "to": "seg",
-      "label": "monta /api/seguridad_ue"
+      "id": "lab-nucleo",
+      "from": "lab",
+      "to": "nucleo",
+      "label": "proteger()",
+      "variant": "security"
     },
     {
-      "id": "app-asistente",
-      "from": "app",
-      "to": "asistente",
-      "label": "monta /api/asistente"
+      "id": "seg-nucleo",
+      "from": "seg",
+      "to": "nucleo",
+      "label": "proteger()",
+      "variant": "security"
+    },
+    {
+      "id": "asistente-nucleo",
+      "from": "asistente",
+      "to": "nucleo",
+      "label": "proteger() al aprobar",
+      "variant": "security"
+    },
+    {
+      "id": "nucleo-gnb",
+      "from": "nucleo",
+      "to": "gnb",
+      "label": "WebSocket"
     },
     {
       "id": "salud-prom",
@@ -613,28 +649,48 @@
       "label": "PromQL"
     },
     {
-      "id": "salud-gnb",
+      "id": "salud-core5g",
       "from": "salud",
-      "to": "gnb",
-      "label": "WebSocket"
-    },
-    {
-      "id": "salud-core",
-      "from": "salud",
-      "to": "open5gs",
+      "to": "core5g",
       "label": "docker exec"
     },
     {
-      "id": "seg-gnb",
-      "from": "seg",
-      "to": "gnb",
-      "label": "WebSocket"
+      "id": "lab-labsh",
+      "from": "lab",
+      "to": "labsh",
+      "label": "terminal + sudo",
+      "variant": "security"
     },
     {
-      "id": "seg-ue",
+      "id": "seg-labsh",
       "from": "seg",
+      "to": "labsh",
+      "label": "bloquear / liberar UE",
+      "variant": "dashed"
+    },
+    {
+      "id": "labsh-core5g",
+      "from": "labsh",
+      "to": "core5g",
+      "label": "docker"
+    },
+    {
+      "id": "labsh-gnb",
+      "from": "labsh",
+      "to": "gnb",
+      "label": "tmux"
+    },
+    {
+      "id": "labsh-ue",
+      "from": "labsh",
       "to": "ue",
-      "label": "lee ue.log"
+      "label": "tmux"
+    },
+    {
+      "id": "labsh-ficheros",
+      "from": "labsh",
+      "to": "ficheros",
+      "label": "logs y sesiones"
     },
     {
       "id": "seg-historial",
@@ -643,51 +699,22 @@
       "label": "SQLite"
     },
     {
-      "id": "seg-lab",
-      "from": "seg",
-      "to": "lab",
-      "label": "acción del operador",
-      "variant": "security"
+      "id": "logs-ficheros",
+      "from": "logs",
+      "to": "ficheros",
+      "label": "lee · tshark"
     },
     {
-      "id": "seg-proteger",
-      "from": "seg",
-      "to": "nucleo",
-      "label": "proteger()",
-      "variant": "security"
-    },
-    {
-      "id": "lab-gnb",
-      "from": "lab",
-      "to": "gnb",
-      "label": "arranca y para",
-      "variant": "security"
-    },
-    {
-      "id": "lab-ue",
-      "from": "lab",
-      "to": "ue",
-      "label": "arranca, limita (tc)",
-      "variant": "security"
+      "id": "resumen-ficheros",
+      "from": "resumen",
+      "to": "ficheros",
+      "label": "configuración"
     },
     {
       "id": "asistente-ollama",
       "from": "asistente",
       "to": "ollama",
-      "label": "ChatOllama"
-    },
-    {
-      "id": "asistente-salud",
-      "from": "asistente",
-      "to": "salud",
-      "label": "GET en proceso"
-    },
-    {
-      "id": "asistente-seg",
-      "from": "asistente",
-      "to": "seg",
-      "label": "GET; POST si aprueba",
-      "variant": "security"
+      "label": "LLM"
     },
     {
       "id": "asistente-auditoria",
@@ -696,92 +723,44 @@
       "label": "propuestas"
     },
     {
-      "id": "asistente-proteger",
-      "from": "asistente",
-      "to": "nucleo",
-      "label": "proteger() al aprobar",
-      "variant": "security"
-    },
-    {
-      "id": "app-labmod",
-      "from": "app",
-      "to": "labmod",
-      "label": "monta /api/laboratorio"
-    },
-    {
-      "id": "app-logs",
-      "from": "app",
-      "to": "logs",
-      "label": "monta /api/logs"
-    },
-    {
-      "id": "labmod-proteger",
-      "from": "labmod",
-      "to": "nucleo",
-      "label": "proteger()",
-      "variant": "security"
-    },
-    {
-      "id": "labmod-labsh",
-      "from": "labmod",
-      "to": "labsh",
-      "label": "abre terminal",
-      "variant": "security"
-    },
-    {
-      "id": "labsh-gnb",
-      "from": "labsh",
+      "id": "ue-gnb",
+      "from": "ue",
       "to": "gnb",
-      "label": "tmux: arranca y para",
-      "variant": "security"
+      "label": "ZMQ"
     },
     {
-      "id": "labsh-core",
-      "from": "labsh",
-      "to": "open5gs",
-      "label": "docker compose",
-      "variant": "security"
-    },
-    {
-      "id": "logs-ficheros",
-      "from": "logs",
-      "to": "ficheros",
-      "label": "lectura incremental"
-    },
-    {
-      "id": "logs-core",
-      "from": "logs",
-      "to": "open5gs",
-      "label": "docker logs --tail"
+      "id": "gnb-core5g",
+      "from": "gnb",
+      "to": "core5g",
+      "label": "N2 / N3"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Cómo se monta",
+      "title": "Módulos autodescubiertos",
       "items": [
-        "main.py recorre modules/ y monta /api/<carpeta> si hay un router.py; las carpetas con _ se ignoran",
-        "La interfaz se sirve desde el mismo origen (sin CORS ni Node)",
-        "NEMOTEL_SOURCE (core/config.py): mock por defecto o real; cada módulo elige su fuente",
-        "Logs (/api/logs) solo lee: registros, docker logs del core y capturas con tshark, y solo responde a un Host local"
+        "main.py monta el router.py de cada carpeta de backend/app/modules en /api/<carpeta> (recuadro)",
+        "Todos los módulos corren en el mismo proceso, sin privilegios; Laboratorio es un panel dentro de Salud",
+        "Salud y Seguridad UE leen el gNB por un único cliente WebSocket (core/gnb_ws.py)",
+        "Las herramientas del Asistente llaman a la propia API en proceso (httpx + ASGITransport)"
       ]
     },
     {
       "dot": "rose",
-      "title": "Quién puede actuar",
+      "title": "Seguridad en capas",
       "items": [
-        "Una ruta con efecto exige proteger(): origen local y cabecera X-Nemotel",
-        "Laboratorio no tiene privilegios: abre una terminal con scripts/lab.sh, que pide la contraseña de sudo y registra cada acción",
-        "Seguridad UE además exige sudo y NEMOTEL_SEGURIDAD_CONTROL=1 (laboratorio.py)",
-        "El modelo del Asistente nunca ejecuta: propone, y solo aprobar (router.py) llama a la acción"
+        "Las acciones con efecto pasan por proteger(): equipo local, X-Nemotel y token",
+        "Solo scripts/lab.sh tiene root, tras la contraseña de sudo en una terminal",
+        "El Asistente solo propone: ejecuta tras la aprobación del operador"
       ]
     },
     {
-      "dot": "amber",
-      "title": "Puntos a vigilar en el código",
+      "dot": "emerald",
+      "title": "Continuo Edge-Cloud",
       "items": [
-        "asistente/herramientas.py importa de seguridad_ue.schemas, contra la regla de no importar de otros módulos (docs/MODULOS.md)",
-        "Salud (gnb_ws.py) y Seguridad UE (gnb_ues.py) tienen cada uno su cliente del mismo WebSocket del gNB"
+        "Cloud → Fog → Edge: el nivel disponible más potente y, si falla, el siguiente",
+        "La conversación vive en el grafo, así que cualquier nivel recibe el historial"
       ]
     }
   ]

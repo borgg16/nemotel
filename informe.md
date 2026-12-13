@@ -2083,6 +2083,21 @@ gitGraph
 
 **Lo que no se pudo probar en este equipo:** el Asistente con Ollama real (aquí no hay modelo; sus 130 pruebas usan un modelo falso) y las acciones reales con `sudo` sobre el laboratorio. Los hallazgos que no se han tocado, por ser de la parte de demostración o por decisión del equipo, están en la sección 11 («Pendiente: hallazgos de la verificación con ECC»).
 
+### 4.52 Arquitectura completa con Archify (rama `proyecto-unificado`, 2026-12-13)
+
+La vista general de la sección 4.34 se hizo el 2026-12-09, antes del módulo Laboratorio, de Resumen, del Mapa, de Direcciones y del continuo Edge-Cloud (todavía mostraba el control dentro de Seguridad UE). Se ha rehecho desde el código de `proyecto-unificado`, con referencias a líneas verificadas contra el commit `3de0594`:
+
+- **Diagrama:** `architecture/nemotel-arquitectura.html` (fuente: `architecture/nemotel.architecture.json`). Operador → interfaz web → FastAPI; los siete módulos dentro del proceso sin privilegios (montados en `/api/<carpeta>`); `proteger()` del núcleo en rojo para Laboratorio, Seguridad UE y la aprobación del Asistente; `scripts/lab.sh` como única pieza con root, que arranca el core, el gNB y cada srsUE; Ollama Cloud/Fog/Edge; almacenes SQLite y ficheros del laboratorio. Las cajas de Salud, Seguridad UE, Logs y Asistente enlazan a sus vistas de detalle (que siguen siendo las del 2026-12-09).
+- **Análisis de código:** `architecture/nemotel-analisis.html` (Code Analysis de Archify sobre el backend Python, 81 ficheros sin contar pruebas): **0 errores, 2 avisos y 13 notas**.
+
+| Hallazgo | Dónde | Lectura |
+|---|---|---|
+| Complejidad 28 | `ajustar_al_contexto` (`asistente/continuum.py:218`) | El recorte del historial para que quepa en el contexto de cada nivel: candidato a dividir |
+| Ciclo de imports (diferido) | `logs/fuentes.py` ↔ `logs/portal.py` | El import va dentro de una función: no falla al cargar, pero acopla los dos ficheros |
+| Complejidad 15-21 (13 funciones) | `Asistente.mensajes`, `componer` (Laboratorio), `paquetes` (tshark), `Criterio.admite`, `calcular` (Direcciones), `_recomendacion`… | Señales de mantenimiento, no defectos; ninguna supera la complejidad máxima tras el refactor de la sección 4.35 salvo la del recorte |
+
+Sin hallazgos de acoplamiento entre módulos (centros, concentración o fugas internas): los módulos solo se comunican por HTTP o por `core/`.
+
 ## 5. Cómo viaja una petición
 
 ```mermaid
