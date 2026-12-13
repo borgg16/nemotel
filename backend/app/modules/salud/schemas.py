@@ -58,6 +58,15 @@ class ResumenGlobal(BaseModel):
     counts: dict[Estado, int]
 
 
+class Direccion(BaseModel):
+    """Una dirección IP o puerto de un componente (T21), comprobada en vivo: ok si se ve, nodata si no."""
+
+    label: str                  # p. ej. «AMF · N2»
+    value: str                  # p. ej. «10.53.1.2:38412/SCTP»
+    state: Estado
+    detail: str | None = None   # interfaz, contenedor o por qué no se ve
+
+
 class Tarjeta(BaseModel):
     """Una de las cuatro tarjetas: gNB, Core, UEs y Host."""
 
@@ -67,6 +76,7 @@ class Tarjeta(BaseModel):
     state: Estado
     indicators: list[Indicador]
     trend: Serie | None = None
+    addresses: list[Direccion] | None = None  # T21: IPs y puertos del componente
 
 
 class Overview(BaseModel):

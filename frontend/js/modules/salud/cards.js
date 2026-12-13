@@ -37,7 +37,31 @@ function entityCard(card) {
     card.subtitle && h("p", { class: "entity-card__sub mono" }, card.subtitle),
     featured && featuredBlock(featured, extra),
     tiles.length > 0 && h("div", { class: "tiles" }, tiles.map(tile)),
+    card.addresses?.length > 0 && addressList(card.addresses),
     card.trend && trend(card.trend),
+  );
+}
+
+// T21: IPs y puertos del componente. Una dirección que no se ve lleva su insignia y el motivo.
+function addressList(addresses) {
+  return h(
+    "div",
+    { class: "addresses" },
+    h("span", { class: "label-caps muted" }, "Direcciones"),
+    h(
+      "ul",
+      { class: "addresses__list" },
+      addresses.map((a) =>
+        h(
+          "li",
+          { class: "addresses__row", title: a.detail ?? "" },
+          h("span", { class: "addresses__label" }, a.label),
+          h("span", { class: `addresses__value mono v-${a.state}` }, a.value),
+          a.state !== "ok" && badge(a.state, { compact: true }),
+          a.state !== "ok" && a.detail && h("span", { class: "addresses__detail cell-sub" }, a.detail),
+        ),
+      ),
+    ),
   );
 }
 

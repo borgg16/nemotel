@@ -27,6 +27,8 @@ from ..schemas import (
     UEConectado,
 )
 
+from .direcciones import ejemplo
+
 FUENTE = "mock"
 
 
@@ -193,4 +195,7 @@ def overview(ahora: datetime | None = None, ventana: str = "15m") -> Overview:
         total=14,
         counts={Estado.ok: 11, Estado.warning: 2, Estado.nodata: 1},
     )
+    direcciones = ejemplo()  # T21
+    for tarjeta in (gnb, core, ues_card, host):
+        tarjeta.addresses = direcciones[tarjeta.id]
     return Overview(ts=t, global_status=resumen, cards=[gnb, core, ues_card, host])

@@ -1,0 +1,194 @@
+"""Direcciones IP y puertos de cada componente (T21), para las tarjetas de Salud.
+
+Lo esperado sale de la configuración (las variables NEMOTEL_* de nemotel.env, con los valores de la
+guía del laboratorio por defecto) y cada dirección se comprueba en vivo:
+
+    gNB    10.53.1.1 (N2 y N3 hacia el core)     ¿la tiene alguna interfaz del equipo?
+           172.19.1.1:8001 (métricas, WebSocket)  ¿llegan mensajes del gNB?
+    Core   10.53.1.2: AMF N2 38412/SCTP, UPF N3 2152/UDP   ¿es la IP del contenedor del core?
+           10.45.1.1 (ogstun, N6)                  ¿la tiene ogstun dentro del contenedor?
+    UEs    10.45.1.2 (tun_srsue, espacio ue1)      ¿la tiene tun_srsue? (hace falta el portal con sudo)
+           10.45.0.0/16 vía 10.53.1.2              ¿está la ruta del equipo a los UEs?
+    Host   sus interfaces con IPv4 y Grafana 127.0.0.1:3300 (¿responde?)
+
+Lo que no se puede comprobar queda «sin datos», nunca «correcto». Como hay que lanzar docker e ip,
+el resultado se guarda unos segundos (la pantalla pregunta cada segundo).
+"""
+
+import ipaddress
+import os
+import re
+import socket
+import subprocess
+import threading
+import time
+from urllib.parse import urlparse
+
+import psutil
+
+from ..schemas import Direccion, Estado
+
+TTL_S = 10.0
+
+
+def _env(nombre: str, defecto: str) -> str:
+    return os.getenv(nombre) or defecto
+
+
+def _sh(orden: list[str], timeout: float = 3) -> str | None:
+    """Salida de una orden, o None si falla (no existe, sin permiso, tiempo agotado)."""
+    try:
+        r = subprocess.run(orden, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def _ipv4(texto: str | None) -> set[str]:
+    return set(re.findall(r"inet (\d+\.\d+\.\d+\.\d+)", texto or ""))
+
+
+def _puerto_abierto(host: str, puerto: int) -> bool:
+    try:
+        with socket.create_connection((host, puerto), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+class Comprobador:
+    """Mira el equipo (interfaces, contenedor del core, espacio de nombres del UE, rutas). Cada
+    comprobación se puede sustituir en las pruebas."""
+
+    def __init__(self, sh=_sh, interfaces=psutil.net_if_addrs, puerto_abierto=_puerto_abierto):
+        self.sh = sh
+        self.interfaces = interfaces
+        self.puerto_abierto = puerto_abierto
+
+    def ips_del_equipo(self) -> dict[str, str]:
+        """IPv4 → interfaz."""
+        salida = {}
+        for nombre, direcciones in self.interfaces().items():
+            for d in direcciones:
+                if d.family == socket.AF_INET:
+                    salida[d.address] = nombre
+        return salida
+
+    def ips_del_contenedor(self, contenedor: str) -> set[str]:
+        formato = "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"
+        salida = self.sh(["docker", "inspect", "-f", formato, contenedor])
+        return set(salida.split()) if salida else set()
+
+    def ips_de_interfaz_en_contenedor(self, contenedor: str, interfaz: str) -> set[str]:
+        return _ipv4(self.sh(["docker", "exec", contenedor, "ip", "-4", "-o", "addr", "show", interfaz]))
+
+    def ips_en_netns(self, netns: str, interfaz: str) -> set[str] | None:
+        """None si no se puede mirar (hace falta root)."""
+        if os.geteuid() != 0:
+            return None
+        return _ipv4(self.sh(["ip", "netns", "exec", netns, "ip", "-4", "-o", "addr", "show", interfaz]))
+
+    def hay_ruta(self, subred: str, via: str) -> bool | None:
+        salida = self.sh(["ip", "route", "show", subred])
+        return None if salida is None else via in salida
+
+
+def _d(etiqueta, valor, estado, detalle=None) -> Direccion:
+    return Direccion(label=etiqueta, value=valor, state=estado, detail=detalle)
+
+
+def _ok(condicion: bool | None) -> Estado:
+    return Estado.nodata if condicion is None else (Estado.ok if condicion else Estado.nodata)
+
+
+def calcular(gnb_fresco: bool, c: Comprobador | None = None, contenedor: str | None = None) -> dict[str, list[Direccion]]:
+    """Direcciones por tarjeta (gnb, core, ues, host), cada una con su estado comprobado."""
+    c = c or Comprobador()
+    host_ip = _env("NEMOTEL_HOST_IP", "10.53.1.1")
+    core_ip = _env("NEMOTEL_CORE_IP", "10.53.1.2")
+    ogstun = _env("NEMOTEL_UE_GATEWAY", "10.45.1.1")
+    subred = _env("NEMOTEL_UE_SUBNET", "10.45.0.0/16")
+    ue_ip = _env("NEMOTEL_UE_IP", "10.45.1.2")
+    netns = _env("NEMOTEL_UE_NETNS", "ue1")
+    contenedor = contenedor or _env("NEMOTEL_CORE_CONTAINER", "open5gs_5gc")
+    ws = urlparse(_env("NEMOTEL_GNB_WS_URL", "ws://172.19.1.1:8001"))
+    grafana = urlparse(_env("NEMOTEL_GRAFANA_URL", "http://127.0.0.1:3300"))
+
+    equipo = c.ips_del_equipo()
+    del_core = c.ips_del_contenedor(contenedor)
+    core_ok = core_ip in del_core if del_core else None
+    ogstun_ips = c.ips_de_interfaz_en_contenedor(contenedor, "ogstun") if del_core else set()
+    ue_ips = c.ips_en_netns(netns, "tun_srsue")
+    ruta = c.hay_ruta(subred, core_ip)
+    grafana_ok = c.puerto_abierto(grafana.hostname or "127.0.0.1", grafana.port or 3300)
+
+    def en_equipo(ip):
+        return f"interfaz {equipo[ip]}" if ip in equipo else "ninguna interfaz del equipo la tiene"
+
+    sin_core = f"el contenedor {contenedor} no responde (¿parado o sin permiso para docker?)"
+    tarjetas = {
+        "gnb": [
+            _d("N2 y N3 (gNB)", host_ip, _ok(host_ip in equipo), en_equipo(host_ip)),
+            _d("Métricas (WebSocket)", f"{ws.hostname}:{ws.port}", _ok(gnb_fresco),
+               "llegan mensajes del gNB" if gnb_fresco else "sin mensajes recientes del gNB"),
+        ],
+        "core": [
+            _d("AMF · N2", f"{core_ip}:38412/SCTP", _ok(core_ok), contenedor if core_ok else sin_core),
+            _d("UPF · N3", f"{core_ip}:2152/UDP", _ok(core_ok), "GTP-U" if core_ok else sin_core),
+            _d("UPF · N6 (ogstun)", ogstun, _ok(ogstun in ogstun_ips if del_core else None),
+               "puerta de enlace de los UEs" if ogstun in ogstun_ips else "no se ve ogstun en el contenedor"),
+        ],
+        "ues": [
+            _d("UE (tun_srsue)", ue_ip, _ok(ue_ip in ue_ips if ue_ips is not None else None),
+               f"espacio de nombres {netns}" if ue_ips is not None and ue_ip in ue_ips
+               else ("visible con el portal en sudo" if ue_ips is None else f"tun_srsue no tiene {ue_ip}")),
+            _d("Ruta a los UEs", f"{subred} vía {core_ip}", _ok(ruta),
+               "en la tabla de rutas del equipo" if ruta else "falta: ip route replace " + f"{subred} via {core_ip}"),
+        ],
+        "host": [
+            _d(nombre_ip[1], nombre_ip[0], Estado.ok)
+            for nombre_ip in sorted(
+                ((ip, nombre) for ip, nombre in equipo.items() if not ipaddress.ip_address(ip).is_loopback),
+                key=lambda x: ipaddress.ip_address(x[0]),
+            )
+        ]
+        + [_d("Grafana", f"{grafana.hostname}:{grafana.port}", _ok(grafana_ok),
+              "responde" if grafana_ok else "no responde")],
+    }
+    return tarjetas
+
+
+class Direcciones:
+    """calcular() con memoria de TTL_S segundos."""
+
+    def __init__(self, comprobador: Comprobador | None = None, reloj=time.monotonic):
+        self._c = comprobador or Comprobador()
+        self._reloj = reloj
+        self._cerrojo = threading.Lock()
+        self._valor: tuple[float, bool, dict] | None = None
+
+    def leer(self, gnb_fresco: bool) -> dict[str, list[Direccion]]:
+        with self._cerrojo:
+            ahora = self._reloj()
+            if self._valor and ahora - self._valor[0] < TTL_S and self._valor[1] == gnb_fresco:
+                return self._valor[2]
+            valor = calcular(gnb_fresco, self._c)
+            self._valor = (ahora, gnb_fresco, valor)
+            return valor
+
+
+def ejemplo() -> dict[str, list[Direccion]]:
+    """Las direcciones de la guía del laboratorio, para los datos de ejemplo."""
+    ok = Estado.ok
+    return {
+        "gnb": [_d("N2 y N3 (gNB)", "10.53.1.1", ok, "interfaz br-ocudu"),
+                _d("Métricas (WebSocket)", "172.19.1.1:8001", ok, "llegan mensajes del gNB")],
+        "core": [_d("AMF · N2", "10.53.1.2:38412/SCTP", ok, "open5gs_5gc"),
+                 _d("UPF · N3", "10.53.1.2:2152/UDP", ok, "GTP-U"),
+                 _d("UPF · N6 (ogstun)", "10.45.1.1", ok, "puerta de enlace de los UEs")],
+        "ues": [_d("UE (tun_srsue)", "10.45.1.2", ok, "espacio de nombres ue1"),
+                _d("Ruta a los UEs", "10.45.0.0/16 vía 10.53.1.2", ok, "en la tabla de rutas del equipo")],
+        "host": [_d("enp0s3", "192.168.1.20", ok), _d("br-ocudu", "10.53.1.1", ok),
+                 _d("br-metrics", "172.19.1.1", ok), _d("Grafana", "127.0.0.1:3300", ok, "responde")],
+    }
+

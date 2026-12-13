@@ -421,3 +421,40 @@
   .seq__paso { grid-template-columns: 2.5ch minmax(0, 1fr) auto; }
   .seq__t, .seq__paso > :last-child { grid-column: 2 / -1; text-align: left; }
 }
+
+/* T21: direcciones IP y puertos de cada tarjeta */
+.addresses {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.addresses__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.addresses__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+.addresses__label {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+.addresses__value {
+  font-size: 0.8125rem;
+  text-align: right;
+}
+.addresses__value {
+  margin-left: auto;
+}
+.addresses__detail {
+  flex-basis: 100%;
+}

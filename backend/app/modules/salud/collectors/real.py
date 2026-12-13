@@ -38,6 +38,7 @@ from ..schemas import (
 )
 from ..umbrales import ConfigUmbrales, umbrales_por_defecto
 from .core_metricas import MetricasCore
+from .direcciones import Direcciones
 from .gnb_ws import ColectorGnb, Medicion
 from .proceso import info_proceso
 from .prometheus import ErrorPrometheus, Prometheus
@@ -105,6 +106,7 @@ class Fuentes:
     band: str | None = "n3"
     core_version: str = "v2.7.6"
     frescura_gnb_s: float = 5.0
+    direcciones: Direcciones | None = None
 
 
 @dataclass
@@ -714,6 +716,10 @@ def construir_todo(f: Fuentes, ventana: str = "15m", ahora: datetime | None = No
         _tarjeta_ues(f, ahora, fresco, medicion, filas_ue, etiqueta, minutos),
         _tarjeta_host(f, ahora, m, etiqueta),
     ]
+    if f.direcciones is not None:  # T21: IPs y puertos de cada componente, comprobados en vivo
+        por_tarjeta = f.direcciones.leer(fresco)
+        for tarjeta in tarjetas:
+            tarjeta.addresses = por_tarjeta.get(tarjeta.id)
     comprobaciones = _comprobaciones(f, ahora, m, medicion, edad, fresco, core)
     estado_ram = evaluar(m.gnb_ram_pct, f.umbrales.limite("gnb.ram_pct"))
     return Resultado(
@@ -753,6 +759,7 @@ def obtener_fuentes() -> Fuentes:
                 band=s.band,
                 core_version=s.core_version,
                 frescura_gnb_s=s.gnb_stale_s,
+                direcciones=Direcciones(),
             )
         return _FUENTES
 
