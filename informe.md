@@ -1,17 +1,24 @@
 ---
-titulo: NEMOTEL · Informe de Salud: backend y frontend
+titulo: NEMOTEL · Informe del proyecto (unificado)
 fecha: 2026-12-02
 tags: [nemotel, backend, fastapi, 5g, salud]
-estado: Salud completo (fases 0 a 6); pendiente de reparto de pestañas
-actualizado: 2026-12-09
+estado: todo integrado en la rama proyecto-unificado (siete módulos, 779 pruebas); solo el PR #1 en main
+actualizado: 2026-12-13
 ---
 
-# NEMOTEL · Informe de Salud: backend y frontend
+# NEMOTEL · Informe del proyecto
+
+> [!note] Informe unificado
+> Fusión de `informe.md` de todas las ramas de GitHub (2026-12-13): base `feat/resumen` (que ya incluye `logs`, `salud`, `feat/token-acciones`, `feat/evidencias`, `feat/idiomas`, `feat/laboratorio-secuencia` y `feat/seguridad-ue-trazabilidad`), más `feat/asistente`, `docs/informe-seguridad-ue` y `feat/salud-ips`. El único conflicto (registro de avance: entradas de Logs frente a las del Asistente) se resolvió conservando ambas.
+> Desde el 2026-12-13 este informe vive en la rama **`proyecto-unificado`**, que reúne el código de todas las ramas (sección 4.51), junto a `resumen-por-bloques.md`.
 
 > [!abstract] Resumen
-> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (564 pruebas pasan con los tres módulos).
+> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + core Open5GS + UEs srsue con radio ZeroMQ). Tiene seis módulos sobre un núcleo común: **Resumen**, **Salud** (estado en tiempo real con Prometheus, el WebSocket del gNB, el core y `/proc`), **Laboratorio** (arrancar y parar con la contraseña de `sudo` en una terminal), **Logs** (registros y capturas con filtros rápidos y evidencias), **Seguridad UE** (detección por reglas explicables, limitar y bloquear) y **Asistente** (agente LangGraph + Ollama que propone acciones con aprobación humana), además de la pestaña **Mapa**. Todo está unido en la rama `proyecto-unificado` (sección 4.51). Este informe explica la estructura (sección 3), cada pieza (sección 4), la API (8.7), el estado de las ramas (4.41 y 6), lo pendiente (11), Seguridad UE (13) y el registro de avance con las pruebas (14): 779 pruebas pasan en `proyecto-unificado`.
 
-> [!info] Estado a 2026-12-02
+> [!info] Estado a 2026-12-13
+> Hechos, con pruebas y **unidos en la rama `proyecto-unificado`**: **Resumen, Salud (con IPs y puertos, T21), Laboratorio, Logs, Seguridad UE, Asistente (con el continuo Edge-Cloud y la tarjeta de estado) y Mapa (T23, T35)**, interfaz en español e inglés y token de acciones. **779 pruebas** pasan (94 % de cobertura) tras la verificación con ECC y sus correcciones (sección 4.51); la arquitectura completa está analizada con Archify (sección 4.52). Pendiente: llevar `proyecto-unificado` a `main`, probar el Asistente con Ollama real y las acciones reales con `sudo` en el laboratorio, validar en la VM (T32) y montar la radio para varios UEs. Detalle en las secciones 4.51 y 11.
+
+> [!info] Estado a 2026-12-02 (histórico)
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
 
 ## 1. Contexto y objetivo
@@ -24,6 +31,19 @@ La propuesta de trabajo de ARM plantea una interfaz gráfica de control que unif
 | Logs | Detecta errores del sistema, muestra su historial y la solución que anotó el administrador | `feat/logs` |
 | Seguridad UE | Detecta UEs maliciosos (p. ej. DDoS) con aprendizaje automático y puede limitarlos o bloquearlos | `feat/seguridad-ue` |
 | Asistente | Chatbot con un agente que aplica cambios de configuración en lenguaje natural | `feat/asistente` |
+
+> [!info] Cómo quedó (2026-12-13)
+> La tabla anterior es la propuesta inicial. El resultado tiene **seis pestañas** (más Mapa en su rama) y un módulo de control sin pestaña propia:
+>
+> | Pestaña / módulo | Qué hace | Ruta de la API | Dónde está | Secciones |
+> |---|---|---|---|---|
+> | Resumen | Qué está en marcha, plan de direcciones N2/N3/N6, última conexión y avisos | `/api/resumen` | `feat/resumen` | 4.47 |
+> | Salud | Estado en tiempo real, umbrales, tráfico de los UEs, IPs y puertos, y panel de control del laboratorio | `/api/salud` | `proyecto-unificado` | 4.9-4.39, 4.49 |
+> | Laboratorio (sin pestaña: panel en Salud) | Arrancar, parar y reiniciar con la contraseña de `sudo` en una terminal | `/api/laboratorio` | `feat/resumen` | 4.37-4.39, 4.43 |
+> | Seguridad UE | Detección por **reglas explicables** (no aprendizaje automático), evidencias, limitar y bloquear | `/api/seguridad_ue` | `main` (PR #1) y `feat/resumen` | 13, 4.45 |
+> | Logs | Registros y capturas con filtros rápidos, evidencias y sesiones guardadas | `/api/logs` | `feat/resumen` | 4.40, 4.42 |
+> | Asistente | Agente LangGraph + Ollama (continuo Edge-Cloud) que consulta y **propone** acciones con aprobación | `/api/asistente` | `proyecto-unificado` | 14 (registro de 03-12 a 09-12) |
+> | Mapa | Plano del laboratorio con el UE en movimiento simulado | `/api/mapa` | `proyecto-unificado` | 4.49 |
 
 El primer módulo en construirse es **Salud**, y es el que da forma a la base común del proyecto.
 
@@ -52,90 +72,204 @@ Ideas clave:
 
 ## 3. Estructura del proyecto
 
+> [!info] Actualizada el 2026-12-13
+> Árbol sacado con `git ls-tree` de la rama **`feat/resumen`**, la que más trabajo reúne. Lo que solo existe en otras ramas lleva una marca: **[asistente]** = solo en `feat/asistente`, **[mapa]** = solo en `feat/mapa`, **[ips]** = solo en `feat/salud-ips`. **[obsoleto]** = sigue en esas ramas, pero `feat/resumen` ya lo quitó. **En `proyecto-unificado` está todo lo marcado con [asistente], [mapa] e [ips], y nada de lo [obsoleto]** (sección 4.51). Se omiten los `__init__.py` y los ficheros de las pantallas de Stitch.
+
+### 3.1 Vista por capas
+
+```mermaid
+flowchart TB
+    subgraph FE["frontend/ · interfaz (HTML, CSS y JS sin compilar)"]
+        SH["shell/<br/>cabecera, barra lateral, atajos, avisos"]
+        MOD_FE["modules/<br/>resumen · salud · seguridad-ue · logs · asistente"]
+        SHA["shared/<br/>componentes, evidencia, token"]
+        CFE["core/<br/>api, stream, store, i18n, traductor…"]
+        SH & MOD_FE --> SHA --> CFE
+    end
+    subgraph BE["backend/app/ · API FastAPI"]
+        MAIN["main.py<br/>descubre y monta los módulos"]
+        MOD_BE["modules/<br/>salud · seguridad_ue · logs · laboratorio · asistente · resumen"]
+        CBE["core/<br/>config, estado, seguridad, evidencia, gnb_ws, rutas"]
+        MAIN --> MOD_BE --> CBE
+    end
+    subgraph OPS["Operación"]
+        SC["scripts/<br/>arrancar, parar, lab.sh, nemotel-env"]
+        DEP["deploy/<br/>Prometheus y exporters"]
+        ENV["nemotel.env<br/>(copia de nemotel.env.example)"]
+    end
+    subgraph DOC["Documentación"]
+        D1["docs/ · README · CONTRIBUTING · informe.md"]
+        D2["architecture/ · diagramas Archify"]
+        D3["design/ · Stitch y logotipo"]
+    end
+    CFE -- "REST /api/…" --> MAIN
+    MOD_BE -- "abre terminal" --> SC
+    SC & MOD_BE -. "leen" .-> ENV
+    MOD_BE -- "PromQL" --> DEP
+```
+
+**Regla de dependencias:** los módulos importan del núcleo (`core/`), nunca unos de otros. Hay una excepción pendiente: el Asistente importa esquemas de Seguridad UE (sección 4.34).
+
+### 3.2 Árbol completo
+
 ```
 nemotel/
-├─ backend/                      ← el servidor (lo único con código)
-│  ├─ requirements.txt
+├─ README.md                         ← portada: qué es, pestañas, arranque
+├─ CONTRIBUTING.md                   ← normas de equipo (ramas, módulos, zonas compartidas)
+├─ informe.md                        ← este informe
+├─ nemotel.env.example               ← plantilla de configuración del laboratorio (nativo o VM); la copia nemotel.env no se sube
+├─ .gitignore
+├─ .github/
+│  ├─ CODEOWNERS                     ← quién revisa cada zona
+│  ├─ pull_request_template.md       ← lista de comprobación de los pull requests
+│  └─ workflows/pruebas.yml          ← integración continua: pytest en cada push a main y cada PR
+│
+├─ backend/                          ← API FastAPI (Python 3.12)
+│  ├─ requirements.txt               ← comunes + bloque por módulo (asistente: langgraph, langchain-*)
 │  ├─ pytest.ini
 │  ├─ app/
-│  │  ├─ __init__.py
-│  │  ├─ main.py                 ← punto de entrada
-│  │  ├─ core/
-│  │  │  ├─ __init__.py
-│  │  │  ├─ config.py            ← ajustes por variables de entorno (fuente, direcciones, umbrales de frescura)
-│  │  │  └─ estado.py            ← los seis estados, comunes a todos los módulos
-│  │  └─ modules/
-│  │     ├─ __init__.py
-│  │     ├─ _plantilla/            ← punto de partida para módulos nuevos (no se monta)
-│  │     │  ├─ schemas.py, router.py, README.md
-│  │     │  └─ collectors/mock.py
-│  │     └─ salud/
-│  │        ├─ __init__.py
-│  │        ├─ router.py         ← rutas del módulo Salud (elige fuente mock o real)
-│  │        ├─ schemas.py        ← contrato de datos
-│  │        ├─ umbrales.yaml     ← límites de aviso y crítico, sondas «no aplica»
-│  │        ├─ umbrales.py       ← cargador y validación de umbrales
-│  │        ├─ evaluador.py      ← evaluar, peor y recuento de estados
-│  │        └─ collectors/
-│  │           ├─ mock.py        ← datos de ejemplo
-│  │           ├─ real.py        ← monta todos los bloques con datos reales
-│  │           ├─ prometheus.py  ← cliente de consultas PromQL
-│  │           ├─ gnb_ws.py      ← cliente WebSocket del gNB con reconexión
-│  │           ├─ core_metricas.py ← métricas del SMF vía docker exec
-│  │           └─ proceso.py     ← PID, hilos y política desde /proc
-│  └─ tests/
-│     ├─ test_salud_meta.py
-│     ├─ test_salud_schemas.py
-│     ├─ test_salud_bloques.py
-│     ├─ test_salud_mock.py
-│     ├─ test_salud_rutas.py
-│     ├─ test_frontend.py
-│     ├─ test_plantilla.py
-│     ├─ test_kit_de_arranque.py
-│     ├─ test_fixture_gnb.py
-│     ├─ test_evaluador.py
-│     ├─ test_real.py
-│     ├─ test_recolectores.py
-│     ├─ test_rutas_salud_real.py
-│     ├─ fakes_salud.py          ← fuentes simuladas para las pruebas
-│     └─ fixtures/gnb_ws_muestra.json   ← mensajes reales del gNB (WebSocket)
-├─ deploy/                       ← pila de monitorización (Fase 2)
-│  ├─ compose.monitoring.yml
-│  ├─ prometheus/prometheus.yml
-│  ├─ process-exporter/config.yml
-│  └─ verificar_fase2.sh
-├─ frontend/                     ← interfaz web (HTML, CSS y JavaScript sin compilar)
-│  ├─ index.html
-│  ├─ css/                       ← tokens, base, shell, components, salud
-│  ├─ assets/                    ← logotipo NEMO / NEMOTEL
+│  │  ├─ main.py                     ← punto de entrada: /api/health, monta cada módulo en /api/<carpeta>, sirve frontend/
+│  │  ├─ core/                       ← compartido por todos los módulos
+│  │  │  ├─ config.py                ← ajustes NEMOTEL_* validados al arrancar
+│  │  │  ├─ estado.py                ← los seis estados (ok, warning, serious, critical, nodata, na)
+│  │  │  ├─ seguridad.py             ← proteger(): origen y Host locales, cabecera X-Nemotel y token de acciones
+│  │  │  ├─ evidencia.py             ← modelo Evidencia (línea de log, muestra de métricas u orden con su salida)
+│  │  │  ├─ gnb_ws.py                ← un solo cliente del WebSocket de métricas del gNB para todo el portal
+│  │  │  └─ rutas.py                 ← carpetas del laboratorio (mismas variables que scripts/lab.sh)
+│  │  └─ modules/                    ← cada carpeta con router.py es un módulo (las que empiezan por _ no se montan)
+│  │     ├─ _plantilla/              ← módulo mínimo para copiar: schemas, router, collectors/mock, README
+│  │     ├─ salud/                   ← /api/salud
+│  │     │  ├─ router.py, schemas.py
+│  │     │  ├─ umbrales.yaml, umbrales.py   ← límites de aviso/crítico y sondas «no aplica»
+│  │     │  ├─ evaluador.py          ← evaluar, peor y recuento de estados
+│  │     │  └─ collectors/
+│  │     │     ├─ mock.py            ← datos de ejemplo coherentes
+│  │     │     ├─ real.py            ← monta cada lectura con las cuatro fuentes
+│  │     │     ├─ prometheus.py      ← cliente PromQL
+│  │     │     ├─ gnb_ws.py          ← procesa las métricas del gNB (la conexión es la de core/gnb_ws.py)
+│  │     │     ├─ core_metricas.py   ← métricas del SMF con docker exec
+│  │     │     ├─ proceso.py         ← PID, política y uptime desde /proc
+│  │     │     └─ direcciones.py     ← IPs y puertos de cada componente (T21) [ips]
+│  │     ├─ laboratorio/             ← /api/laboratorio: arrancar, parar y reiniciar (sin root)
+│  │     │  ├─ router.py, schemas.py
+│  │     │  ├─ lectura.py            ← estado sin privilegios (docker inspect, pgrep, ss)
+│  │     │  ├─ terminal.py           ← abre la terminal que ejecuta scripts/lab.sh
+│  │     │  ├─ progreso.py           ← lee estado.json y la secuencia que escribe lab.sh
+│  │     │  └─ ues.py                ← descubre los UEs (un ue_zmq*.conf = un UE)
+│  │     ├─ logs/                    ← /api/logs: registros y capturas, solo lectura
+│  │     │  ├─ router.py, schemas.py
+│  │     │  ├─ fuentes.py            ← descubre registros y capturas desde la configuración del laboratorio
+│  │     │  ├─ parsers.py            ← intérpretes de srsRAN/OCUDU, Open5GS, consolas y control
+│  │     │  ├─ lectura.py, incremental.py   ← lectura sin cargar el fichero entero; solo lo nuevo
+│  │     │  ├─ motor.py              ← juntar, filtrar, contar y agrupar (común a real y ejemplo)
+│  │     │  ├─ filtros.py            ← los filtros rápidos (registros + Wireshark)
+│  │     │  ├─ capturas.py           ← tshark con los ajustes de Wireshark de la instalación
+│  │     │  ├─ portal.py             ← log del propio portal (nemotel_portal.log)
+│  │     │  ├─ sesiones.py           ← sesiones guardadas en Logs/old/
+│  │     │  └─ collectors/mock.py, real.py
+│  │     ├─ seguridad_ue/            ← /api/seguridad_ue: detección y acciones sobre UEs
+│  │     │  ├─ router.py, schemas.py, ajustes.py
+│  │     │  ├─ reglas.py             ← reglas explicables y puntuación de riesgo
+│  │     │  ├─ acciones.py           ← limitar, bloquear, liberar y simulador de ataques
+│  │     │  ├─ historial.py          ← SQLite: intentos, eventos, bloqueados, evidencias
+│  │     │  ├─ archivo.py            ← importa al historial las sesiones guardadas
+│  │     │  ├─ laboratorio.py        ← control antiguo del laboratorio [obsoleto: en asistente y mapa]
+│  │     │  ├─ datos/                ← bases de datos locales (ignoradas por git)
+│  │     │  └─ collectors/mock.py, real.py, gnb_ues.py, registros_ue.py
+│  │     ├─ asistente/               ← /api/asistente: agente LangGraph + Ollama
+│  │     │  ├─ router.py, schemas.py, ajustes.py
+│  │     │  ├─ agente.py             ← grafo: filtro, modelo, herramientas y aprobación
+│  │     │  ├─ herramientas.py       ← lo que puede consultar y proponer el modelo
+│  │     │  ├─ prompt.py, pensamiento.py   ← prompt de sistema y limpieza de <think>
+│  │     │  ├─ auditoria.py          ← SQLite de propuestas y decisiones
+│  │     │  ├─ continuum.py          ← niveles Cloud, Fog y Edge de Ollama [asistente]
+│  │     │  └─ datos/
+│  │     ├─ resumen/                 ← /api/resumen: plan de direcciones e interfaces
+│  │     │  └─ router.py, schemas.py
+│  │     └─ mapa/                    ← /api/mapa: plano y UE simulado (T23, T35) [mapa]
+│  │        └─ router.py, schemas.py, escenario.py, escenario.yaml, README.md
+│  └─ tests/                         ← 779 pruebas en proyecto-unificado (711 en feat/resumen)
+│     ├─ conftest.py, fakes_salud.py, fixtures/gnb_ws_muestra.json
+│     ├─ js/markdown.test.mjs        ← prueba del intérprete de Markdown del Asistente (con gjs)
+│     ├─ js/estado.test.mjs          ← [asistente]
+│     ├─ Salud: test_salud_{meta,schemas,bloques,mock,rutas}.py, test_evaluador.py, test_real.py,
+│     │         test_recolectores.py, test_rutas_salud_real.py, test_fixture_gnb.py,
+│     │         test_salud_direcciones.py [ips]
+│     ├─ Laboratorio: test_laboratorio.py, test_lab_sh.py
+│     ├─ Logs: test_logs.py, test_logs_evidencias.py
+│     ├─ Seguridad UE: test_seguridad_ue.py, test_seguridad_ue_real.py, test_seguridad_ue_ajustes.py
+│     ├─ Asistente: test_asistente.py, test_asistente_agente.py, test_asistente_markdown.py,
+│     │             test_asistente_continuum.py [asistente]
+│     ├─ Resumen e idiomas: test_resumen.py, test_idiomas.py, test_gnb_ws_comun.py
+│     ├─ Seguridad común: test_token.py
+│     ├─ Mapa: test_mapa.py [mapa]
+│     └─ Base: test_frontend.py, test_plantilla.py, test_kit_de_arranque.py
+│
+├─ frontend/                         ← la sirve el propio backend desde /
+│  ├─ index.html, README.md
+│  ├─ assets/                        ← logotipo NEMO / NEMOTEL (SVG)
+│  ├─ css/                           ← tokens, base, shell, components y uno por módulo:
+│  │                                    salud, seguridad-ue, logs, asistente, resumen, mapa [mapa]
 │  └─ js/
-│     ├─ main.js                 ← arranque y enrutado por módulos
+│     ├─ main.js                     ← arranque, recoge el token, enrutado por #pestaña?parámetros
 │     ├─ config.js
-│     ├─ core/                   ← api, stream, store, dom, iconos, formato, estados, tema, estilos
-│     ├─ shared/                 ← componentes comunes (barra, panel, controles…)
-│     ├─ shell/                  ← cabecera, barra lateral, atajos, avisos
+│     ├─ core/                       ← api, stream, store, dom, icons, format, status, theme, styles,
+│     │                                 i18n (idioma) y traductor (traduce lo que se pinta)
+│     ├─ i18n/en.js                  ← diccionario español → inglés
+│     ├─ shared/                     ← bar, controls, panel, state-message, pendiente,
+│     │                                 evidencia (botón y visor) y token (cabeceras de acción)
+│     ├─ shell/                      ← header, sidebar, shortcuts, toast y estado (cabecera al día en todas las pestañas)
 │     └─ modules/
-│        ├─ registry.js          ← lista de pestañas
-│        ├─ _plantilla/          ← punto de partida para módulos nuevos (no es una pestaña)
-│        ├─ salud/               ← pantalla de Salud (implementada)
-│        └─ logs/ seguridad-ue/ asistente/   ← vistas «en desarrollo»
-├─ design/                       ← referencia visual
-│  ├─ stitch/                    ← DESIGN.md y las 4 pantallas
-│  └─ logo/                      ← SVG y componentes React
+│        ├─ registry.js              ← pestañas: Resumen, Salud, Seguridad UE, Logs, Asistente (+ Mapa [mapa])
+│        ├─ _plantilla/index.js
+│        ├─ resumen/index.js
+│        ├─ salud/                   ← index, banner, cards, sparkline, process, checks, ues, footer,
+│        │                              control (panel del laboratorio) y secuencia (pasos con tiempos)
+│        ├─ seguridad-ue/            ← index, chart y laboratorio (estado de solo lectura)
+│        ├─ logs/                    ← index, registros, capturas, sesiones y comun
+│        ├─ asistente/               ← index, api, markdown, propuesta y estado (tarjeta) [asistente]
+│        └─ mapa/index.js            ← [mapa]
+│
 ├─ scripts/
-│  ├─ arrancar.sh                ← pila de monitorización + API (--mock para datos de ejemplo)
-│  └─ parar.sh                   ← para la pila de monitorización
+│  ├─ arrancar.sh                    ← pila de monitorización + API (--mock para datos de ejemplo); al arrancar, la API escribe el enlace con el token
+│  ├─ parar.sh                       ← para la pila de monitorización
+│  ├─ lab.sh                         ← acciones del laboratorio con sudo, secuencia con evidencias, sesiones guardadas
+│  ├─ nemotel-env.sh                 ← cargador común de nemotel.env (lo lee como texto, sin ejecutarlo)
+│  └─ textos_sin_traducir.py         ← lista los textos que faltan en en.js
+│
+├─ deploy/                           ← pila de monitorización (Docker Compose)
+│  ├─ compose.monitoring.yml         ← Prometheus, node_exporter y process-exporter (--recheck)
+│  ├─ prometheus/prometheus.yml      ← cada 5 s, 24 h, ventana de 2 h para muestras fuera de orden
+│  ├─ process-exporter/config.yml    ← grupos gnb, srsue, 5gc, mongod y una función de red por grupo
+│  └─ verificar_fase2.sh
+│
 ├─ docs/
-│  └─ MODULOS.md                 ← guía para desarrollar un módulo
-├─ .github/
-│  ├─ CODEOWNERS                 ← quién revisa cada zona
-│  ├─ pull_request_template.md   ← lista de comprobación de los pull requests
-│  └─ workflows/pruebas.yml      ← integración continua: ejecuta pytest
-├─ README.md
-├─ CONTRIBUTING.md
-├─ informe.md                    ← este informe
-└─ .gitignore
+│  ├─ MODULOS.md                     ← guía para desarrollar un módulo (incluye cómo añadir textos e idiomas)
+│  └─ INSTALAR.md                    ← instalación en nativo y en máquina virtual
+│
+├─ architecture/                     ← diagramas Archify (se abren con doble clic)
+│  ├─ nemotel-arquitectura.html      ← vista general
+│  ├─ nemotel-{salud,seguridad-ue,asistente,logs}.html   ← vistas de detalle
+│  ├─ *.architecture.json            ← fuentes editables de los cinco diagramas
+│  └─ analizar.sh                    ← abre el análisis de código (Code Analysis)
+│
+└─ design/                           ← referencia visual
+   ├─ stitch/                        ← DESIGN.md (5g_noc_precision_console) y 4 pantallas: salud_del_sistema,
+   │                                    logs_de_red, seguridad_ue, asistente_de_configuraci_n
+   └─ logo/                          ← SVG del logotipo (assets/) y componentes React (react/)
 ```
+
+### 3.3 Qué cambió respecto al árbol original (2026-12-02)
+
+| Antes | Ahora |
+|---|---|
+| Un solo módulo real (`salud`) y vistas «en desarrollo» | Seis módulos montados (`salud`, `laboratorio`, `logs`, `seguridad_ue`, `asistente`, `resumen`) y `mapa` en su rama |
+| `core/` con `config.py` y `estado.py` | Además `seguridad.py`, `evidencia.py`, `gnb_ws.py` y `rutas.py` |
+| `scripts/` con arrancar y parar | Además `lab.sh`, `nemotel-env.sh` y `textos_sin_traducir.py` |
+| Sin configuración del laboratorio | `nemotel.env.example` y `docs/INSTALAR.md` |
+| Sin diagramas | `architecture/` con cinco diagramas Archify |
+| Interfaz solo en español | `core/i18n.js`, `core/traductor.js` e `i18n/en.js` |
+| 13 ficheros de pruebas | 27 ficheros de pruebas de Python en `feat/resumen` (711 pruebas), más los de las otras ramas |
 
 ## 4. Qué hace cada fichero
 
@@ -143,7 +277,9 @@ nemotel/
 
 - **`README.md`**: portada. Qué es NEMOTEL, la tabla de pestañas, la estructura, el arranque con un solo comando (`scripts/arrancar.sh`) y cómo probar el backend.
 - **`CONTRIBUTING.md`**: normas de equipo. Ramas por funcionalidad, `main` protegida, cómo se organizan los módulos y qué carpetas son compartidas (`core/` y `design/`).
-- **`.gitignore`**: ficheros que git no guarda. Los importantes son `.venv/` (entorno de Python, se regenera), `__pycache__/` (temporales), `.env` (donde irían contraseñas, nunca deben subirse), `node_modules/` y los ficheros locales de asistentes (`.claude/`, `CLAUDE.md`).
+- **`nemotel.env.example`** (añadido después): plantilla con las rutas, el usuario, los ejecutables y las direcciones del laboratorio. Se copia a `nemotel.env`, que git no guarda (sección 4.43).
+- **`architecture/`** (añadido después): diagramas Archify (sección 4.34).
+- **`.gitignore`**: ficheros que git no guarda. Los importantes son `.venv/` (entorno de Python, se regenera), `__pycache__/` (temporales), `.env` y `nemotel.env` (configuración local, nunca deben subirse), `node_modules/`, los ficheros locales de asistentes (`.claude/`, `CLAUDE.md`) y el trabajo temporal de Archify (`.archify/`).
 
 ### 4.2 `backend/app/main.py` · el punto de entrada
 
@@ -206,6 +342,7 @@ Hay seis y están vacíos a propósito. Indican a Python que esa carpeta es un p
 | `websockets` | Cliente del WebSocket del gNB | Sí (fase 4) |
 | `psutil` | Leer información de procesos del sistema | Sí (fase 4) |
 | `pyyaml` | Leer el fichero de umbrales | Sí (fase 3) |
+| `langgraph`, `langchain-core`, `langchain-ollama` | Agente del Asistente sobre un modelo local en Ollama (bloque del módulo `asistente`) | Sí (Asistente) |
 
 > [!note] Dependencias
 > Las tres que se incluyeron por adelantado (`websockets`, `psutil`, `pyyaml`) ya se usan. Debajo hay un marcador para que cada módulo añada las suyas.
@@ -558,6 +695,13 @@ docker compose -f deploy/compose.monitoring.yml up -d
 | `js/modules/registry.js` | Lista de pestañas: una línea por módulo |
 | `js/modules/salud/index.js` | Orquesta la pantalla: pide datos, los pinta y publica en el store |
 | `js/modules/salud/*.js` | `banner`, `cards`, `sparkline`, `process`, `checks`, `ues` y `footer`: cada uno dibuja un bloque |
+| *Añadidos después:* | |
+| `js/modules/salud/control.js`, `secuencia.js` | Panel «Control del laboratorio» y pasos de la secuencia de arranque con tiempos y evidencias (4.38, 4.43) |
+| `js/core/i18n.js`, `traductor.js`, `js/i18n/en.js` | Idioma, traducción de lo que se pinta y diccionario español → inglés (4.46) |
+| `js/shared/evidencia.js`, `token.js` | Botón y visor «Evidencia»; token de acciones en las cabeceras (4.42, 4.44) |
+| `js/shared/pendiente.js`, `js/shell/toast.js`, `js/shell/estado.js` | Vista «en desarrollo», avisos emergentes y cabecera al día en todas las pestañas (4.47) |
+| `js/modules/resumen/`, `logs/`, `seguridad-ue/`, `asistente/` | Pantallas de los demás módulos (4.40, 4.47, 13 y registro del Asistente) |
+| `js/modules/mapa/index.js` | Pestaña Mapa (4.49); unida en `proyecto-unificado` |
 
 ### 4.22 Cómo se conecta todo: el ciclo de un segundo
 
@@ -620,7 +764,7 @@ flowchart TD
 > - Lector de pantalla y recorrido completo con el teclado.
 > - Comparación píxel a píxel con las capturas del diseño.
 > - Las tipografías Inter y JetBrains Mono (no se confirmó si se cargaron).
-> - Comportamiento con datos reales que cambian cada segundo: probado después con el laboratorio real (sección 13), salvo la tabla de UEs con tráfico.
+> - Comportamiento con datos reales que cambian cada segundo: probado después con el laboratorio real (sección 14), salvo la tabla de UEs con tráfico.
 > - No hay pruebas de JavaScript con un ejecutor, porque falta Node.
 
 ### 4.25 Kit de arranque para que los compañeros desarrollen los módulos
@@ -637,7 +781,7 @@ flowchart TD
 | Plantilla de módulo del frontend | `frontend/js/modules/_plantilla/index.js` | Una pantalla mínima que pide `/api/<id>/listado` y la dibuja con los componentes comunes |
 | Estados comunes | `backend/app/core/estado.py` | Los seis estados, importables por cualquier módulo |
 | Estilos por módulo | `frontend/js/core/styles.js` | Cada módulo declara sus hojas de estilo sin editar `index.html` |
-| Guía del equipo | `docs/MODULOS.md` | El paso a paso completo: 13 secciones |
+| Guía del equipo | `docs/MODULOS.md` | El paso a paso completo: 13 secciones (hoy 14: se añadió «Idiomas», sección 4.46) |
 | Revisores por zona | `.github/CODEOWNERS` | GitHub pide la revisión de quien mantiene la base cuando se tocan zonas compartidas |
 | Integración continua | `.github/workflows/pruebas.yml` | Ejecuta `pytest` en GitHub con cada subida a `main` y cada pull request |
 | Lista de comprobación | `.github/pull_request_template.md` | Aparece sola al abrir un pull request |
@@ -1042,7 +1186,7 @@ Se contrastó cada cifra con el sistema operativo, con el gNB en marcha (PID 468
 
 ### 4.34 Arquitectura del proyecto completo con Archify (2026-12-09)
 
-**Qué hay en GitHub.** El proyecto completo no está en una sola rama. Se comprobó con `git fetch`:
+**Qué hay en GitHub** (a 2026-12-09; el estado actual está en las secciones 4.41 y 6.1). El proyecto completo no está en una sola rama. Se comprobó con `git fetch`:
 
 | Rama en GitHub | Contenido |
 |---|---|
@@ -1330,8 +1474,8 @@ sequenceDiagram
 **Limitaciones:**
 - Hace falta una **sesión gráfica** en el equipo donde corre el backend y una terminal (`gnome-terminal`, `konsole`, `xfce4-terminal` o `xterm`). Si no hay, la API responde 503 con el comando para ejecutar a mano.
 - Alguien debe estar delante del equipo para escribir la contraseña: es lo que se buscaba.
-- El panel de control de Seguridad UE sigue existiendo, aparte y ejecutando la API como root (`NEMOTEL_SEGURIDAD_CONTROL=1`). Hay dos paneles con lógica parecida; convendría unificarlos.
-- El Asistente propone acciones sobre el control de Seguridad UE, no sobre este módulo.
+- ~~El panel de control de Seguridad UE sigue existiendo, aparte y ejecutando la API como root (`NEMOTEL_SEGURIDAD_CONTROL=1`). Hay dos paneles con lógica parecida; convendría unificarlos.~~ **Resuelto en `feat/resumen` (sección 4.45):** el control queda solo en el módulo Laboratorio.
+- ~~El Asistente propone acciones sobre el control de Seguridad UE, no sobre este módulo.~~ **Resuelto en `feat/resumen` (sección 4.45):** propone con `/api/laboratorio/acciones`.
 - La evaluación global de Salud sigue marcando «Proceso gnb: Detenido» como crítico tras una parada voluntaria (la pantalla de control sí dice «Parado desde la app»).
 
 **Cómo se usa:** abrir Salud, bajar al panel «Control del laboratorio», pulsar la acción, confirmar en el diálogo y escribir la contraseña de `sudo` en la terminal que se abre. Con datos de ejemplo (`scripts/arrancar.sh --mock`) el panel sale deshabilitado con su motivo; con datos reales (`scripts/arrancar.sh`) funciona sin ejecutar la API como root.
@@ -1649,7 +1793,7 @@ El filtro «Errores y avisos» sacó, en un clic, problemas reales:
 - **Continuaciones partidas:** si un evento con líneas de continuación queda partido entre dos lecturas incrementales, las continuaciones de la segunda se pierden. Solo pasa con el volcado de configuración del arranque.
 - **Sin lint ni cobertura:** pyright, ruff, mypy y coverage no están instalados; esas fases de ECC no se ejecutaron.
 - **El core se lee de Docker**, no de un fichero: si Docker no responde, el core queda «sin datos» y lo demás sigue.
-- **La cabecera global** muestra «ESPERANDO DATOS» al abrir `#logs` directamente: solo Salud publica ese estado. Es el comportamiento de siempre.
+- ~~**La cabecera global** muestra «ESPERANDO DATOS» al abrir `#logs` directamente: solo Salud publica ese estado.~~ **Resuelto en `feat/resumen`** con `shell/estado.js` (sección 4.47).
 - **Pendiente:** la «ficha de solución» del administrador (anotar la causa y la solución de un error que se repite), prevista en `docs/MODULOS.md`, no se ha hecho.
 
 #### 4.40.13 Diagramas de arquitectura (Archify)
@@ -1668,6 +1812,276 @@ El filtro «Errores y avisos» sacó, en un clic, problemas reales:
 - Backend: `backend/app/modules/logs/` (`schemas`, `filtros`, `parsers`, `lectura`, `incremental`, `fuentes`, `capturas`, `motor`, `router`, `collectors/real`, `collectors/mock`).
 - Frontend: `frontend/js/modules/logs/` (`index`, `registros`, `capturas`, `comun`) y `frontend/css/logs.css`.
 - Pruebas: `backend/tests/test_logs.py`.
+
+### 4.41 Trabajo de las demás ramas: qué faltaba en el informe (revisión del 2026-12-13)
+
+> [!info] Por qué esta sección
+> El informe de cada rama solo contaba el trabajo de esa rama. Al revisar **todas** las ramas de `borgg16/nemotel` y del fork `Tortri/nemotel`, se comprobó que había trabajo que no aparecía en ningún informe: lo de los pull requests #2 a #15 posterior a la sección 13, la pestaña Resumen, los idiomas, las evidencias y las dos ramas que no se han integrado (Mapa e IPs en Salud). Las secciones 4.42 a 4.49 lo recogen, sacado de los commits, de los textos de los pull requests (rama auxiliar `pr-textos` del fork) y del código.
+
+**Mapa de ramas y pull requests** (estado en GitHub el 2026-12-13):
+
+| PR | Rama | Qué aporta | Tarea | Estado | ¿En `feat/resumen`? |
+|---|---|---|---|---|---|
+| #1 | `feat/seguridad-ue` | Módulo Seguridad UE: detección, datos reales y portal de Edison | T12, T16 | **Fusionado en `main`** | Sí |
+| #2 | `feat/seguridad-ue-sesiones` | `lab.sh` y sesiones guardadas en `Logs/old/` | T25 | Cerrado | Sí |
+| #3 | `feat/configuracion-lab` | `nemotel.env` para instalación nativa o VM, `docs/INSTALAR.md` | T32 | Cerrado | Sí |
+| #4 | `feat/seguridad-ue-secuencia` | Secuencia de arranque con el tiempo de cada paso | T24 | Cerrado | Sí |
+| #5 | `feat/levantar-todo` | «Levantar todo» y «Detener todo» | T15 | Cerrado | Sí |
+| #6 | `feat/logs` | Pestaña Logs propia de Tortri (logs en vivo y sesiones) | T25 | Cerrado; **sustituido** por el #11 | No (superado) |
+| #7 | `feat/mapa` | Pestaña Mapa: gNB fijo y UE en movimiento simulado | T23, T35 | Cerrado | **No** |
+| #8 | `feat/token-acciones` | Token en las acciones con efecto | R7, T36 | Cerrado | Sí |
+| #9 | `feat/salud-ips` | IPs y puertos de cada componente en las tarjetas de Salud | T21 | Cerrado | **No** |
+| #10 | `docs/informe-seguridad-ue` | Sección 13 de este informe | — | Cerrado | No (incluida en este informe unificado) |
+| #11 | `feat/evidencias` | Evidencias comunes, log del portal y sesiones en Logs | T25 | Cerrado | Sí |
+| #12 | `feat/laboratorio-secuencia` | Secuencia con tiempos y evidencias en el módulo Laboratorio | T24 | Cerrado | Sí |
+| #13 | `feat/seguridad-ue-trazabilidad` | Trazabilidad con evidencias; fuera el control duplicado | T16 | Cerrado | Sí |
+| #14 | `feat/idiomas` | Interfaz en español e inglés | — | Cerrado | Sí |
+| #15 | `feat/resumen` | Pestaña Resumen y un solo WebSocket del gNB | — | Cerrado | Es la rama |
+
+> [!warning] Estado de integración real (antes de unificar)
+> Así estaba antes de crear `proyecto-unificado` (sección 4.51), que ya lo reúne todo. Solo el PR #1 está fusionado en `main`. Lo demás vive en ramas: **`feat/resumen` es la que más reúne** (Salud, Logs, Laboratorio, Seguridad UE con trazabilidad, idiomas, Resumen y token), pero le faltan los dos últimos commits de `feat/asistente` (tarjeta de estado y continuo Edge-Cloud), la pestaña Mapa (`feat/mapa`) y las IPs de Salud (`feat/salud-ips`). Hay ramas iguales en `origin` y en el fork; el fork tiene además `pr-textos` (auxiliar, borrable).
+
+**Pruebas por rama** (ejecutadas el 2026-12-13 en copias temporales, sin tocar el repositorio):
+
+| Rama | Resultado |
+|---|---|
+| `feat/resumen` | **711 correctas** |
+| `feat/asistente` | 474 correctas |
+| `feat/mapa` | 357 correctas (12 del Mapa) |
+| `feat/salud-ips` | 281 correctas (8 de direcciones) |
+
+```mermaid
+gitGraph
+    commit id: "Salud fases 0-6"
+    branch feat/seguridad-ue
+    commit id: "Seguridad UE (PR #1)"
+    checkout main
+    merge feat/seguridad-ue id: "Fusión PR #1"
+    branch feat/asistente
+    commit id: "Asistente LangGraph"
+    branch salud
+    commit id: "Refactor + Laboratorio + varios UE"
+    branch logs
+    commit id: "Módulo Logs"
+    branch feat/resumen
+    commit id: "Token R7, nemotel.env, T15, T24"
+    commit id: "Evidencias (T25)"
+    commit id: "Trazabilidad Seguridad UE"
+    commit id: "Idiomas ES/EN"
+    commit id: "Pestaña Resumen"
+    checkout feat/asistente
+    commit id: "Tarjeta de estado"
+    commit id: "Continuo Edge-Cloud"
+    checkout main
+    branch feat/mapa
+    commit id: "Pestaña Mapa (T23, T35)"
+    checkout main
+    branch feat/salud-ips
+    commit id: "IPs en Salud (T21)"
+```
+
+*El grafo es simplificado: muestra de qué rama sale cada bloque de trabajo, no cada commit ni cada fusión intermedia.*
+
+### 4.42 Evidencias comunes y log del portal en Logs (PR #11, T25)
+
+**Idea:** cualquier afirmación de la aplicación («el UE falló al registrarse», «el gNB arrancó») debe poder **demostrarse** con la línea de log o la orden que la respalda.
+
+- **`core/evidencia.py`:** modelo común `Evidencia` con tres formas: una línea de log (fichero, número de línea y marca de tiempo), una muestra de métricas, o una orden con su salida. Incluye la lectura segura del contexto (solo ficheros del laboratorio).
+- **Fuente «portal» en Logs:** el propio backend escribe `nemotel_portal.log` con el mismo formato que srsRAN (sin el sondeo de las pantallas), así que se filtra como un registro más.
+- **Vista «Sesiones guardadas»** (`Logs/old/<fecha_hora>/`) dentro de Logs, con número de línea, y `GET /api/logs/fragmento`, que solo sirve ficheros del laboratorio.
+- **Frontend:** `shared/evidencia.js` con el botón **«Evidencia»** y un visor que marca la línea y enlaza a Logs. El hash admite parámetros (`#logs?fuente=…&q=…`), así que se puede saltar desde otra pestaña al punto exacto del log.
+- Sustituye a la parte de sesiones y log del portal del PR #6 (la pestaña Logs de Tortri), integrándola en el módulo Logs de la sección 4.40.
+- **Pruebas:** 17 en `test_logs_evidencias.py`.
+
+### 4.43 Laboratorio: secuencia paso a paso con tiempos y evidencias (PR #12, T24)
+
+- **`scripts/lab.sh`** apunta cada paso (inicio, fin y estado) en `pasos.jsonl`, con sus evidencias: la línea de «gNB started» y la de «PDU Session Establishment successful» (fichero y número de línea), y las órdenes que comprueban N2, la IP del UE, su ruta y el ping por el túnel. La acción entera se añade a `Logs/nemotel_secuencias.jsonl`, de modo que la última se ve hasta la siguiente, también tras reiniciar el equipo.
+- Al parar el gNB (o todo) **guarda los logs de la sesión** comprimidos en `Logs/old/<fecha_hora>/` (se conservan las 50 últimas).
+- **`scripts/nemotel-env.sh`:** un solo cargador de `nemotel.env` para `arrancar.sh` y `lab.sh` («~» es la carpeta del usuario también con `sudo`). El fichero se lee como texto, **sin ejecutarlo**, y el entorno gana al fichero.
+- **`core/rutas.py`:** las carpetas del laboratorio en un solo sitio (lo usan Logs y Laboratorio).
+- **Salud:** el panel de control enseña la secuencia con la duración de cada paso y sus evidencias (`salud/secuencia.js`); `GET /api/laboratorio/secuencias`.
+- **Pruebas de `lab.sh`:** 53 en `test_lab_sh.py` y 49 en `test_laboratorio.py`. Tres commits posteriores las hicieron robustas en GitHub Actions: la máquina virtual de GitHub tiene un reloj que salta, así que ya no se exige que las horas de reloj de pared de los pasos vayan en orden, y cuando falla el orden la prueba dice qué paso y con qué horas.
+
+### 4.44 Token de acciones integrado en toda la aplicación (PR #8 y commit `07aa194`, riesgo R7, T36)
+
+**Problema (R7):** `proteger()` solo comprobaba el origen local y la cabecera `X-Nemotel`; **cualquier programa o usuario del mismo equipo** podía pedir una acción con efecto.
+
+- **`core/seguridad.py`:** además pide el token en `X-Nemotel-Token`, comparado en **tiempo constante**. El token es `NEMOTEL_TOKEN` o el de `~/.config/nemotel/token` (permisos 0600, del usuario que lanzó `sudo`), que se crea la primera vez y se reutiliza.
+- Al arrancar, la terminal muestra el enlace con `#token=…`; **no** va al log del portal. `shared/token.js` lo recoge al cargar la página, lo guarda en el navegador, lo **quita de la dirección** y lo añade a cada acción (`cabecerasAccion()`).
+- **Fallo de integración corregido:** el panel de control de Salud y las acciones aprobadas en el Asistente no enviaban el token y recibían 403. Ahora `postAccion()` y el cliente interno del Asistente lo llevan.
+- **Pruebas:** 9 en `test_token.py` (fichero, reutilización y las tres comprobaciones).
+
+```mermaid
+flowchart LR
+    P[Petición de acción] --> A{¿Origen local<br/>y Host local?}
+    A -- no --> X[403]
+    A -- sí --> B{¿Cabecera<br/>X-Nemotel: 1?}
+    B -- no --> X
+    B -- sí --> C{¿Token correcto?<br/>tiempo constante}
+    C -- no --> X
+    C -- sí --> D[Lista cerrada de acciones]
+    D --> E[Acción + auditoría]
+```
+
+### 4.45 Seguridad UE: trazabilidad con evidencias y un solo control del laboratorio (PR #13)
+
+**Trazabilidad.** Cada factor de riesgo lleva sus evidencias:
+- Exceso de subida: la última muestra del WebSocket del gNB de ese UE.
+- Tormenta de señalización y fallos de registro: las líneas de `ue.log` contadas en el último minuto, con fichero, número de línea y hora. `registros_ue.leer()` numera las líneas aunque solo lea el final del log.
+- El historial guarda las evidencias de cada intento, de cada cambio de clasificación y de cada acción (qué la motivó, cada orden ejecutada con su salida y su código). Las bases de datos anteriores **se migran** solas (columna nueva).
+- Pantalla: botón «Evidencia» en cada factor, intento de registro y evento del historial.
+
+**Simplificación: el control del laboratorio queda en un solo sitio.** Se resuelve el punto abierto de la sección 4.38 (dos paneles con lógica parecida):
+- Fuera del módulo Seguridad UE: `laboratorio.py`, `secuencia.py`, su `lab.sh`, `POST /control/{accion}`, `GET /secuencias` y `GET /sesiones*` (las sesiones se leen en Logs).
+- `acciones.py` conserva solo limitar, bloquear, liberar y el simulador. Bloquear y liberar paran y vuelven a iniciar el UE **con `scripts/lab.sh`**, así que hay una sola forma de arrancarlo.
+- `GET /control` queda como estado de solo lectura; la pantalla enlaza al control de Salud. **El Asistente propone arrancar y parar con `/api/laboratorio/acciones`** (el módulo nuevo), ya no con el de Seguridad UE.
+- Ya **no hace falta ejecutar la API como root** para nada del laboratorio.
+- **Pruebas:** 13 nuevas de configuración (`test_seguridad_ue_ajustes.py`) y las de datos reales ampliadas.
+
+### 4.46 Interfaz en español e inglés (PR #14)
+
+- **`core/i18n.js`:** idiomas, `t("texto {n}", valores)` y `locale()`. El idioma se guarda en el navegador; cambiarlo recarga la página. Botón **ES/EN** en la cabecera.
+- **`core/traductor.js`:** con inglés, traduce lo que se pinta (textos, `title`, `aria-label`, `placeholder`) en cuanto aparece, incluido lo que llega de la API, con el diccionario `frontend/js/i18n/en.js` («texto en español» → «English text», con partes variables). **Los módulos no cambian.** No se traducen los logs, las evidencias ni lo que escribe el Asistente.
+- Números y fechas con `locale()` en lugar de `es-ES`.
+- `scripts/textos_sin_traducir.py` lista lo que falta; `test_idiomas.py` (4 pruebas) exige el marco. `docs/MODULOS.md` §12 explica cómo añadir un texto o un idioma.
+
+### 4.47 Pestaña Resumen y una sola conexión al WebSocket del gNB (PR #15)
+
+- **Resumen** es ahora la primera pestaña. Orden: Resumen, Salud, Seguridad UE, Logs y Asistente. Enseña:
+  - Qué está en marcha: core, gNB, N2 y cada UE, con la última acción y su tiempo.
+  - El **plan de direcciones e interfaces** (N2, N3, N6, radio ZMQ y métricas), sacado de `nemotel.env` y de las configuraciones.
+  - La última conexión del UE con sus fases y su evidencia.
+  - Los avisos recientes: UEs que vigilar y errores y avisos de los logs.
+- Lee lo que ya dan los otros módulos; solo añade `GET /api/resumen/direcciones`.
+- **`core/gnb_ws.py`:** un único cliente del WebSocket de métricas por URL, al que se suscriben Salud y Seguridad UE (antes, una conexión cada uno). Un suscriptor que falla no deja sin datos al resto. Resuelve el hallazgo de estructura de la sección 4.34.
+- La cabecera y la barra lateral se mantienen al día en todas las pestañas (`shell/estado.js`), no solo en Salud. Corrige la limitación de Logs («ESPERANDO DATOS» al abrir `#logs` directamente, sección 4.40.12).
+- **Pruebas:** 3 de Resumen y 3 del cliente común del WebSocket.
+
+```mermaid
+flowchart LR
+    G[gNB<br/>WebSocket :8001] --> C[core/gnb_ws.py<br/>una conexión por URL]
+    C --> S[Salud<br/>UEs, radio, tráfico]
+    C --> U[Seguridad UE<br/>caudal por UE]
+    S --> R[Resumen]
+    U --> R
+    L[Logs] --> R
+    LAB[Laboratorio] --> R
+```
+
+### 4.48 Integración continua en verde (commit `b557446`)
+
+- `laboratorio/terminal.py` toma `shutil.which` al llamar y no al definir la función, así que las pruebas que lo sustituyen funcionan también en un equipo sin terminal gráfica (el de GitHub).
+- El cliente interno del Asistente lleva solo el token; la cabecera `X-Nemotel` la pone cada acción aprobada.
+- Con esto, el flujo «Pruebas» de GitHub Actions pasa en verde: queda resuelto el punto «la integración continua no se ha ejecutado nunca» de la sección 4.25.
+
+### 4.49 Mapa (T23, T35) e IPs en Salud (T21)
+
+> [!success] Integradas el 2026-12-13
+> Las dos ramas y los dos últimos commits de `feat/asistente` están fusionados en `proyecto-unificado` (sección 4.51). Lo que sigue describe lo que aporta cada una.
+
+**Pestaña Mapa (`feat/mapa`, PR #7).**
+- Módulo `mapa`: `GET /api/mapa/escenario` (plano, gNB, ruta, longitud y periodo) y `GET /api/mapa/posicion?t=` (dónde está el UE y a qué distancia del gNB).
+- `escenario.yaml`: plano ilustrativo de 30 × 18 m (laboratorio, aula, pasillo y despachos), gNB fijo en el rack (`10.53.1.1`, banda n3, 10 MHz por ZMQ) y una ruta del UE a 1,2 m/s por el laboratorio, el pasillo y el aula. **T35:** se cambia editando el fichero o con `NEMOTEL_MAPA`, y se valida al leerlo con un mensaje que dice qué falla.
+- La posición depende solo del reloj: todas las pantallas ven lo mismo, y la pantalla anima con la misma cuenta que el backend.
+- SVG sin dependencias ni internet, con anillos de 5, 10 y 15 m, ruta, estela, distancia al gNB, tramo y avance; pausa y velocidad ×1, ×2 y ×4 solo en la vista.
+- **Es solo visual:** la potencia y la radio real (ZMQ) no cambian con la posición. 12 pruebas.
+
+**IPs y puertos en las tarjetas de Salud (`feat/salud-ips`, PR #9).**
+- `collectors/direcciones.py`: lo esperado sale de `nemotel.env` (por defecto, los valores de la guía) y se comprueba en vivo, como mucho cada 10 s:
+  - IP del gNB en una interfaz del equipo y mensajes del WebSocket de métricas.
+  - IP del contenedor del core: AMF N2 38412/SCTP y UPF N3 2152/UDP; `ogstun` (N6) dentro del contenedor.
+  - IP del UE en `tun_srsue` (con `sudo`) y ruta a los UEs.
+  - En el host, sus interfaces y si Grafana responde.
+- Lo que no se puede comprobar queda «sin datos», nunca «correcto». Campo opcional `addresses` en cada tarjeta, así que sin comprobador no cambia nada. 8 pruebas.
+- Iba **encima de la rama `salud` antigua**. Al fusionarla en `proyecto-unificado` solo chocó `salud.css` (se conservaron los estilos de ambas partes); `schemas.py`, `real.py` y `cards.js` se unieron solos.
+
+**Pestaña Logs de Tortri (`feat/logs`, PR #6): superada.** Era una pestaña de logs en vivo con cursor en bytes y el visor de sesiones. Su parte de sesiones y log del portal pasó al módulo Logs de la sección 4.40 con el PR #11; la rama ya no hace falta.
+
+```mermaid
+flowchart TB
+    subgraph Integrado["Integrado en feat/resumen"]
+        A[Salud] --- B[Laboratorio]
+        B --- C[Logs + evidencias]
+        C --- D[Seguridad UE + trazabilidad]
+        D --- E[Resumen]
+        E --- F[Idiomas · Token]
+    end
+    subgraph Fusionadas["Fusionadas el 2026-12-13"]
+        G[feat/asistente:<br/>tarjeta de estado + Edge-Cloud]
+        H[feat/mapa: T23, T35]
+        I[feat/salud-ips: T21]
+    end
+    Integrado --> U[proyecto-unificado]
+    G --> U
+    H --> U
+    I --> U
+```
+
+### 4.50 Tareas del plan y dónde están
+
+Referencias a tareas (T) y riesgos (R) del plan que aparecen en commits y pull requests:
+
+| Código | Qué es | Dónde | Estado |
+|---|---|---|---|
+| T12 | Detección de UEs anómalos | Seguridad UE (PR #1) | Hecho |
+| T15 | «Levantar todo» y «Detener todo» | PR #5; después, control del módulo Laboratorio | Hecho |
+| T16 | Acciones sobre el UE (limitar, bloquear) y su trazabilidad | PR #1 y #13 | Hecho; solo para el UE del laboratorio |
+| T21 | IPs y puertos de cada componente | `feat/salud-ips` | Hecho, integrado en `proyecto-unificado` |
+| T23 | Mapa con el gNB y el UE en movimiento | `feat/mapa` | Hecho, integrado en `proyecto-unificado` |
+| T24 | Secuencia de arranque con tiempos | PR #4 y #12 | Hecho |
+| T25 | Logs y sesiones guardadas | Sección 4.40 y PR #11 | Hecho |
+| T32 | Validar en la VM del laboratorio | `nemotel.env` y `docs/INSTALAR.md` | Preparado; **falta probar en la VM** |
+| T35 | Escenario del mapa configurable | `feat/mapa` (`NEMOTEL_MAPA`) | Hecho, integrado en `proyecto-unificado` |
+| T36 / R7 | Token en las acciones con efecto | PR #8 y `07aa194` | Hecho |
+
+
+### 4.51 Rama `proyecto-unificado` y verificación con ECC (2026-12-13)
+
+**Cómo se unió.** La rama sale de `feat/resumen` (la más completa) y fusiona, por este orden:
+
+| Fusión | Conflictos | Cómo se resolvieron |
+|---|---|---|
+| `feat/asistente` (tarjeta de estado y continuo Edge-Cloud) | `agente.py` e `informe.md` | Los dos commits se escribieron sobre el agente **anterior** al refactor de complejidad (4.35). Se llevaron a mano a la estructura nueva: `_ejecutar_lecturas` guarda el artefacto de cada lectura (tarjeta de estado) y `_Traductor` emite el evento `estado` y, en `_nivel_y_recorte`, el nivel que respondió y el aviso de recorte. La revisión posterior lo comparó línea a línea con el original: mismo orden de eventos y mismo alcance del estado. |
+| `feat/mapa` | `registry.js` y su prueba | Orden de pestañas: Resumen, Salud, **Mapa**, Seguridad UE, Logs y Asistente. El `seguridad_ue/laboratorio.py` que la rama volvía a traer sigue borrado (ese control vive en el módulo Laboratorio). |
+| `feat/salud-ips` | `salud.css` | Se conservan los estilos del control y de la secuencia del laboratorio junto a los nuevos del bloque «Direcciones». |
+
+```mermaid
+gitGraph
+    commit id: "feat/resumen"
+    branch proyecto-unificado
+    commit id: "base"
+    commit id: "+ feat/asistente (Edge-Cloud)"
+    commit id: "+ feat/mapa (T23, T35)"
+    commit id: "+ feat/salud-ips (T21)"
+    commit id: "Correcciones ECC"
+    commit id: "Informe + resumen"
+    commit id: "Archify"
+```
+
+**Verificación con ECC (Everything Claude Code).** Se aplicaron sus herramientas en modo de solo lectura (sin instalar nada de ECC en el proyecto):
+
+| Herramienta de ECC | Qué se hizo | Resultado |
+|---|---|---|
+| `verification-loop` · compilación | `compileall` del backend, `node --check` de los 53 módulos JS, `bash -n` de los scripts | Todo correcto |
+| `verification-loop` · tipos | `mypy` sobre `backend/app` | 92 avisos, casi todos de tipado (`env: dict \| None`, *stubs* de LangGraph); los que parecían fallos se comprobaron y están protegidos en el código |
+| `verification-loop` · lint | `ruff` | Sin errores de pyflakes en el código; solo estilo (orden de imports, `datetime.UTC`) |
+| `verification-loop` · pruebas | `pytest` con `coverage` | **779 correctas, 94 % de cobertura** (ningún fichero por debajo del 84 %) |
+| `verification-loop` · seguridad | Búsqueda de secretos, `shell=True`, `innerHTML`, `eval`, `console.log` | Sin secretos ni `innerHTML` con datos; `shell=True` revisado por el agente de seguridad |
+| `browser-qa` | Las seis pestañas en el navegador con `--mock`, consola, red y anchos de 375 px | Sin errores de consola ni respuestas 4xx/5xx; **la página se salía de ancho en móvil** (corregido) |
+| `security-reviewer` + `security-review` | Revisión completa del backend y los scripts | 2 altos (solo con el backend en `sudo` en un equipo compartido), 3 medios y 5 bajos |
+| `python-reviewer` + `fastapi-reviewer` | Revisión del backend y de los puntos de fusión | Fusión equivalente; 1 alto, 5 medios y varios bajos |
+| `a11y-architect` + `frontend-a11y` | WCAG 2.2 AA de lo no revisado (Resumen, Mapa, Salud nueva, Asistente, idiomas) | 2 altos, 5 medios y 6 bajos |
+
+**Corregido (con aprobación de cada grupo y con pruebas nuevas):**
+
+- **Seguridad.** `POST /api/seguridad_ue/modo` pasa por `proteger()`. El visor de evidencias rechaza enlaces simbólicos (un `/tmp/gnb.log → /etc/shadow` ya no se lee). `lab.sh` no acepta una carpeta de estado de otro usuario ni un enlace, y como root usa `/run/nemotel-control`. `nemotel.env` solo carga variables `NEMOTEL_*` (no `PATH`, `LD_PRELOAD` ni `BASH_ENV`).
+- **Asistente.** Una propuesta ya decidida no se vuelve a ejecutar aunque el grafo aún no se haya reanudado (doble clic o pestaña cerrada).
+- **Salud · Direcciones.** Una URL mal escrita en `nemotel.env` ya no da 500; si el bloque falla, Salud sigue con sus tarjetas; las órdenes (`docker`, `ip`) se lanzan sin el cerrojo cogido y, mientras se recalcula, se sirve el último valor.
+- **Mapa.** `?t=` validado (`nan`, `inf` o fuera de rango daban 500).
+- **Accesibilidad.** Resumen solo repinta un panel si cambian sus datos (no se pierde el foco cada 5 s); en el Asistente, `aria-busy` durante el streaming, el foco vuelve a la entrada, los chips Edge-Cloud dicen su estado al lector y las respuestas llevan `lang="es"`; contraste del UE en el mapa (tema claro) y del chip caído; el mapa arranca en pausa con «reducir movimiento»; botón ES/EN y región de progreso de Salud corregidos.
+- **Móvil.** A 375 px los chips de la cabecera y las sugerencias bajan de línea, y `.table-wrap` contiene los textos `.sr-only` que ensanchaban la página.
+
+**Lo que no se pudo probar en este equipo:** el Asistente con Ollama real (aquí no hay modelo; sus 130 pruebas usan un modelo falso) y las acciones reales con `sudo` sobre el laboratorio. Los hallazgos que no se han tocado, por ser de la parte de demostración o por decisión del equipo, están en la sección 11 («Pendiente: hallazgos de la verificación con ECC»).
 
 ## 5. Cómo viaja una petición
 
@@ -1698,6 +2112,29 @@ sequenceDiagram
 Con `NEMOTEL_SOURCE=mock` el router llama a `collectors/mock.py` en lugar de a `real.py` y el resto del recorrido es el mismo.
 
 ## 6. Estado de git
+
+### 6.1 Estado a 2026-12-13
+
+- **Repositorio:** `github.com/borgg16/nemotel`, con un fork `github.com/Tortri/nemotel` desde el que se abrieron los pull requests #1 a #15.
+- **`main`** solo tiene la base de Salud y el **PR #1** (Seguridad UE). Los PR #2 a #15 están **cerrados sin fusionar**: su trabajo se fue encadenando de una rama a la siguiente.
+- **Rama que lo reúne todo: `proyecto-unificado`** (779 pruebas), creada desde `feat/resumen` con `feat/asistente`, `feat/mapa` y `feat/salud-ips` fusionadas, más las correcciones de la verificación con ECC (sección 4.51). Todavía no se ha subido a GitHub ni llevado a `main`.
+- **Ramas superadas:** `feat/logs` (PR #6, sustituido por el #11) y `pr-textos` del fork (textos de los PR, se puede borrar).
+- **Integración continua:** el flujo «Pruebas» ya se ejecuta en GitHub y pasa en verde (sección 4.48).
+- La copia local de `borgg16` está en la rama `proyecto-unificado`.
+
+```mermaid
+flowchart LR
+    F["Tortri/nemotel<br/>(fork)"] -- "PR #1 fusionado" --> M["main"]
+    F -- "PR #2 a #15<br/>cerrados" --> R["ramas feat/* en origin"]
+    R --> RES["feat/resumen"]
+    RES --> U["proyecto-unificado<br/>todo junto · 779 pruebas"]
+    A["feat/asistente"] -- "2 commits" --> U
+    MP["feat/mapa"] --> U
+    IP["feat/salud-ips"] --> U
+    U -. "pendiente" .-> M
+```
+
+### 6.2 Estado a 2026-12-02 (histórico)
 
 - Repositorio local en `~/Documentos/GitHub/nemotel`, rama `main`, remoto `github.com/borgg16/nemotel`.
 - Historial (todos con autor `borgg16`): estructura inicial, contrato de datos (`026c529`), modelos y datos de ejemplo, rutas, pila de monitorización (Fase 2), frontend, kit de arranque, correcciones de la Fase 2, **Fase 3** (umbrales y evaluador), **Fase 4** (datos reales), **Fase 5** (frontend con snapshot y ventanas), **Fase 6** (scripts de arranque), corrección del gNB detenido y actualizaciones del informe. Los identificadores de commit cambiaron al reescribir el historial (ver más abajo); consulta `git log --oneline`.
@@ -1803,7 +2240,7 @@ Estados posibles: `ok`, `warning`, `serious`, `critical`, `nodata` y `na`. Si un
 - [x] Cabecera de tres filas, pestañas, filtros, barra lateral, atajos de teclado y avisos.
 - [x] Pantalla de Salud: aviso global, cuatro tarjetas, inspección de proceso, comprobaciones, UEs (tabla y gráficas) y pie.
 - [x] Estados: carga, pausa, reconexión, sin conexión, fallo parcial, datos de ejemplo.
-- [x] Pestañas Logs, Seguridad UE y Asistente como vistas «en desarrollo».
+- [x] Pestañas Logs, Seguridad UE y Asistente como vistas «en desarrollo» (hoy ya son módulos completos).
 - [x] Ventanas de tiempo (En vivo, 15 min, 1 h, 24 h): activas y conectadas al `snapshot` (Fase 5).
 - [x] Datos reales en lugar de los de ejemplo (Fase 4); el chip «Datos de ejemplo» solo aparece con la fuente `mock`.
 - [x] «Sincronizar» llama a `POST /api/salud/sync` y avisa si falla (Fase 5).
@@ -1837,6 +2274,43 @@ Estados posibles: `ok`, `warning`, `serious`, `critical`, `nodata` y `na`. Si un
 - [ ] Resolver las preguntas abiertas de cada módulo (sección 11 de la guía).
 - [ ] Que un compañero real siga la guía y señale lo que falte.
 
+### 8.7 Catálogo completo de la API (2026-12-13)
+
+Rutas sacadas del código de `proyecto-unificado`. Todas cuelgan de `/api/<módulo>`. Las marcadas con 🔒 llaman a `proteger()` (origen y `Host` locales, cabecera `X-Nemotel` y token de acciones), comprobado en cada `router.py`. Todo el módulo Logs exige además un `Host` local (`_solo_local`), porque los registros contienen IMSI e IPs.
+
+| Módulo | Método y ruta | Para qué |
+|---|---|---|
+| núcleo | `GET /api/health` | ¿Está vivo el servidor? |
+| salud | `GET /meta` | Nodo, PLMN, gNB, intervalo y versión |
+| salud | `GET /overview?ventana=` | Aviso global y las cuatro tarjetas |
+| salud | `GET /process/{nombre}` | Inspección de un proceso (solo `gnb` con datos reales) |
+| salud | `GET /ues`, `GET /comprobaciones` | Tabla de UEs y tabla de sondas |
+| salud | `GET /snapshot?ventana=` | Todo lo anterior en una lectura, con `errors` por bloque |
+| salud | `POST /sync` | Releer las fuentes («Sincronizar») |
+| laboratorio | `GET /estado` | Core, gNB, N2, cada UE y la acción en curso |
+| laboratorio | `GET /secuencias` | Últimas secuencias de arranque con tiempos y evidencias |
+| laboratorio | `POST /acciones/{accion}?ue=` 🔒 | Abre la terminal con `lab.sh` (pide la contraseña de `sudo`) |
+| logs | `GET /fuentes`, `GET /filtros` | Registros y capturas disponibles; filtros rápidos |
+| logs | `GET /eventos` | Eventos filtrados y agrupados |
+| logs | `GET /paquetes`, `GET /paquetes/{captura}/{numero}` | Paquetes con `tshark` y árbol de protocolos |
+| logs | `GET /sesiones`, `GET /sesiones/{sesion}/{fichero}` | Sesiones guardadas en `Logs/old/` |
+| logs | `GET /fragmento` | Trozo de un fichero del laboratorio alrededor de una línea (evidencias) |
+| seguridad_ue | `GET /panorama`, `GET /ues/{ue_id}`, `GET /reglas` | Clasificación de los UEs, detalle con evidencias y reglas |
+| seguridad_ue | `GET /modo`, `POST /modo` 🔒 | Política: solo avisar, semiautomática o automática |
+| seguridad_ue | `GET /historial`, `GET /configuracion`, `GET /control` | Historial, configuración del laboratorio y estado (solo lectura) |
+| seguridad_ue | `POST /simulador`, `POST /simulador/parar` 🔒 | Simulador de ataques con iperf3 |
+| seguridad_ue | `POST /acciones/{accion}?forzar=` 🔒 | Limitar, bloquear o liberar el UE |
+| asistente | `GET /estado`, `GET /herramientas` | Ollama, modelo, niveles Edge-Cloud y herramientas |
+| asistente | `POST /chat` | Pregunta con respuesta en streaming |
+| asistente | `GET /hilos/{id}` | Historial de una conversación (con sus tarjetas) |
+| asistente | `POST /hilos/{id}/aprobar`, `/rechazar` 🔒 | Decisión del operador sobre una propuesta |
+| asistente | `GET /propuestas` | Auditoría de propuestas |
+| resumen | `GET /direcciones` | Plan de direcciones e interfaces |
+| mapa | `GET /escenario`, `GET /posicion?t=` (t validado: 0 a año 9999, sin nan ni inf) | Plano y posición simulada del UE |
+
+> [!success] Corregido el 2026-12-13: `POST /api/seguridad_ue/modo` ya está protegido
+> Cambiar la política de mitigación no llamaba a `proteger()`. Como el modo va en la URL y la petición no lleva cuerpo, era un POST «simple» que cualquier web abierta en el navegador podía enviar para pasar a «solo avisar» y apagar las mitigaciones. Ahora llama a `proteger(request)` como `/simulador` y `/acciones`, la pantalla lo envía con `postAccion()` (cabecera y token) y hay prueba de que sin ellos responde 403 (sección 4.51).
+
 ## 9. Pasos
 
 > [!note] Estado
@@ -1860,7 +2334,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-Debe indicar que pasan todas las pruebas (273 a fecha de este informe). Después, el servidor:
+Debe indicar que pasan todas las pruebas (779 en `proyecto-unificado` a 2026-12-13; 273 cuando se escribió este paso). Después, el servidor:
 
 ```bash
 uvicorn app.main:app --reload
@@ -1928,12 +2402,22 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 | **PLMN** | Identificador de la red móvil (aquí `00101`) |
 | **RNTI** | Identificador temporal de un UE dentro de una celda |
 | **BLER / SNR / MCS** | Tasa de error de bloques / relación señal-ruido / esquema de modulación y codificación |
+| **IMSI** | Identidad permanente del abonado; el gNB no la informa, sale de la configuración del UE |
+| **N2 / N3 / N6** | Interfaces del 5G: control gNB–AMF (NGAP sobre SCTP 38412) / datos gNB–UPF (GTP-U 2152/UDP) / UPF–Internet |
+| **PUSCH / PUCCH** | Canal de datos / de control de subida; con ZMQ el SNR útil sale del PUSCH |
+| **ZMQ (ZeroMQ)** | Radio simulada por sockets entre el gNB y el UE; es punto a punto |
+| **`netns`** | Espacio de nombres de red de Linux; cada UE tiene el suyo (`ue1`, `ue2`…) |
+| **PCAP / `tshark`** | Fichero de captura de paquetes / Wireshark en línea de órdenes |
+| **Evidencia** | La línea de log, la muestra de métricas o la orden que respalda un dato de la aplicación |
+| **Token de acciones** | Secreto que la interfaz envía en cada acción con efecto (riesgo R7) |
+| **LangGraph / Ollama** | Librería para agentes con grafo de pasos / servidor de modelos de lenguaje locales |
+| **Continuo Edge-Cloud** | Tres niveles de modelo (Cloud, Fog y Edge) con relevo automático si uno cae |
 
 ## 11. Puntos abiertos
 
 ### Hecho
 
-- [x] Entorno, `pytest` y `/docs` verificados; 245 pruebas pasan.
+- [x] Entorno, `pytest` y `/docs` verificados; 245 pruebas pasaban entonces (779 en `proyecto-unificado` a 2026-12-13).
 - [x] Repositorio en GitHub y todas las fases de Salud (0 a 6) con su commit.
 - [x] Averiguado que el gNB solo informa el RNTI (en decimal), no el IMSI (sección 4.27).
 - [x] Open5GS publica métricas en el SMF y el PCF, solo dentro del contenedor; se leen con `docker exec` (sección 4.27).
@@ -1957,7 +2441,8 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] Borrar la rama local `backup-antes-de-reescribir` cuando ya no haga falta (no se debe subir).
 - [ ] Activar la protección de `main` en GitHub (Settings → Branches): pull request, una aprobación, revisión de los propietarios del código y la comprobación `pytest`.
 - [ ] Rellenar `.github/CODEOWNERS` con el usuario de GitHub de cada responsable de módulo.
-- [ ] Comprobar la primera ejecución del flujo «Pruebas» en la pestaña Actions (nunca se ha visto) y exigirla en la protección de `main`.
+- [x] Proteger `POST /api/seguridad_ue/modo` con `proteger()` (hecho el 2026-12-13, sección 4.51).
+- [ ] Exigir el flujo «Pruebas» en la protección de `main`. Ya se ha ejecutado en GitHub y pasa en verde (sección 4.48).
 - [ ] Repartir las pestañas: responsable de Logs, Seguridad UE y Asistente (tabla de `docs/MODULOS.md`).
 - [ ] Acordar el servicio compartido de acciones (`docs/MODULOS.md`, sección 10) antes de que Seguridad UE y Asistente ejecuten acciones con efecto real.
 - [ ] Resolver las preguntas abiertas de cada módulo (`docs/MODULOS.md`, sección 11): origen de los logs, datos de tráfico por UE para el modelo, cómo se bloquea un UE y qué puede tocar el agente.
@@ -1977,8 +2462,8 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] Distinguir caídas de paradas manuales en los reinicios (p. ej. leyendo el código de salida o el log del gNB).
 - [ ] Revisar con el navegador (no solo con el atributo) que los elementos ocultos lo están de verdad, como parte de las comprobaciones visuales.
 - [x] Diagrama de arquitectura del proyecto completo y análisis de código con Archify en `architecture/` (sección 4.34).
-- [ ] Fusionar `salud`, `main` y `feat/asistente` en GitHub (el análisis en vivo con `architecture/analizar.sh` necesita los tres módulos en la misma rama).
-- [ ] Sacar a `core/` lo que comparten los módulos: los esquemas que importa el Asistente de Seguridad UE y el cliente del WebSocket del gNB.
+- [x] Fusionar `salud`, `main` y `feat/asistente` en una rama: hecho en `logs` y `feat/resumen` (falta llevarlo a `main`; ver «Pendiente: integración de ramas»).
+- [ ] Sacar a `core/` lo que comparten los módulos: los esquemas que importa el Asistente de Seguridad UE. **El cliente del WebSocket del gNB ya está en `core/gnb_ws.py`** (sección 4.47).
 - [x] Reducir la complejidad de las funciones más señaladas por el análisis (sección 4.35): de 12 hallazgos a 4 informativos.
 - [ ] Reducir los 4 hallazgos que quedan (`_recomendacion`, `explicar_error`, `revisar_accion_ue`, `intentos`), si compensa.
 - [x] Verificación de Salud tras el refactor (sección 4.36); corregidos el reloj de Prometheus (ventana de 2 h) y el uptime del gNB.
@@ -1989,7 +2474,7 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] **Comprobar la radio para varios UEs**: ZMQ es punto a punto; hace falta el broker de GNU Radio (no instalado) o alternativa. Dar de alta cada IMSI en el core y darle a cada UE su `netns` y sus puertos.
 - [ ] Que Seguridad UE (limitar y bloquear) actúe sobre cualquier UE, no solo el del laboratorio.
 - [ ] **Probar el control en el laboratorio real**: pulsar cada acción con tu contraseña y comprobar que `gnb` y `srsue` funcionan dentro de `tmux` de root (sección 4.38, «Lo que NO se ha probado»).
-- [ ] Unificar el panel de control de Seguridad UE (API como root) con el nuevo módulo `laboratorio`, y que el Asistente use el nuevo.
+- [x] Unificar el panel de control de Seguridad UE (API como root) con el nuevo módulo `laboratorio`, y que el Asistente use el nuevo (sección 4.45, en `feat/resumen`).
 - [ ] Que la evaluación global de Salud distinga una parada voluntaria («parado por el operador») de una caída.
 - [ ] Roles de operación (lectura, operador, administrador) si hay varios usuarios; hoy la puerta es la contraseña de `sudo`.
 - [x] Regenerar los diagramas de `architecture/` para incluir el módulo `laboratorio` (y Logs, sección 4.40.13).
@@ -2011,6 +2496,28 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [ ] Empuje por WebSocket y backend en contenedor (aplazados; ver sección 8).
 - [ ] Ruta de histórico propia (`/series`) si las gráficas la necesitan.
 - [ ] Decidir si la URL de Grafana (`frontend/js/config.js`) debe venir de `/api/salud/meta`.
+
+### Pendiente: integración de ramas (revisión del 2026-12-13)
+
+- [x] Fusionar en una rama los dos últimos commits de `feat/asistente` (tarjeta de estado y continuo Edge-Cloud) con `feat/resumen`: hecho en `proyecto-unificado`.
+- [x] Fusionar `feat/mapa` (T23, T35) y `feat/salud-ips` (T21): hecho en `proyecto-unificado`.
+- [ ] Subir `proyecto-unificado` a GitHub, revisarla en un pull request y llevarla a `main` (hoy solo tiene el PR #1) y borrar las ramas superadas (`feat/logs` y `pr-textos` del fork).
+- [ ] Validar el laboratorio en la VM (T32).
+
+### Pendiente: hallazgos de la verificación con ECC (2026-12-13)
+
+Sin corregir a propósito (parte de demostración o decisión pendiente del equipo); detalle en la sección 4.51:
+
+- [ ] **DNS rebinding en las lecturas:** solo Logs y las acciones comprueban el `Host`. Un middleware global de `Host` local (`127.0.0.1`, `localhost`, `::1`) cerraría las demás rutas GET y `/asistente/chat`.
+- [ ] **Seguridad UE lee `/tmp/ue.log` por defecto** (es donde escribe srsue si `ue_zmq.conf` no fija otro): otro usuario del equipo podría crear evidencias falsas. Fijar el log en la carpeta del laboratorio.
+- [ ] **`shell=True` en `seguridad_ue/acciones.py`:** ningún valor viene de la petición, pero `NEMOTEL_UE_NETNS` no se valida; pasar a listas de argumentos.
+- [ ] **Token como root:** crear el fichero con `O_NOFOLLOW | O_EXCL` y `fchmod`/`fchown`.
+- [ ] **`POST /api/salud/sync` sin `proteger()`** (solo carga) y rotación de sesiones de `lab.sh` con `find -print0`.
+- [ ] **Continuo Edge-Cloud:** si un nivel falla a mitad de respuesta, se repite en el siguiente y se pegan los dos textos (el README dice que no se repite).
+- [ ] **Asistente con varios UEs:** `controlar_laboratorio` no lleva `ue`; con dos UEs falla después de aprobar.
+- [ ] **Auditoría SQLite:** un error (`database is locked`) la apaga hasta reiniciar.
+- [ ] **Accesibilidad pendiente:** marcador textual de la línea del evento en el visor de evidencias, detalle de las direcciones solo en `title`, secuencia del laboratorio que se repinta (foco) y bienvenida del Asistente sin traducir.
+- [ ] **Tipado:** 92 avisos de `mypy` (sin fallos reales comprobados).
 
 ### Pendiente: frontend y diseño
 
@@ -2035,7 +2542,91 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - **"Sin datos" distinto de "Correcto"**: un monitor que se vuelve verde cuando deja de recibir datos es peor que uno que se pone en rojo.
 - Se parte del stack oficial de srsRAN/OCUDU (Telegraf, InfluxDB y Grafana) ya funcionando en el laboratorio y se integra en una arquitectura unificada con Prometheus. Grafana se mantiene como herramienta de análisis técnico profundo.
 
-## 13. Registro de avance
+## 13. Módulo Seguridad UE
+
+> [!abstract] Resumen
+> Seguridad UE detecta UEs con comportamiento anómalo, explica por qué se marcaron y propone una acción. Reúne además el control del laboratorio (arranque y parada con la secuencia de Edison, «Levantar todo» y «Detener todo»), la secuencia de arranque con el tiempo de cada paso, el simulador de ataques y el historial de conexiones del UE. Cubre las tareas T12, T15, T16 y T24 del plan, y con el resto de pestañas, T23, T25 y la parte de T36 del token.
+
+### 13.1 Fuentes de datos
+
+- **Tráfico por UE:** el WebSocket de métricas del gNB (`172.19.1.1:8001`), el mismo que usa Grafana: caudal de subida y bajada de cada UE por su C-RNTI.
+- **Intentos de registro:** `ue.log` de srsue, con los patrones del portal de Edison: petición de registro, acceso aleatorio, conexión RRC, sesión PDU y fallos (Registration Reject, Authentication Reject, celda no encontrada, establecimiento incompleto). Las marcas de tiempo de `ue.log` están en UTC: el formateador de texto de srslog (srsRAN 4G) usa `gmtime`.
+- **Identidad del UE del laboratorio:** su C-RNTI en `ue.log`; el IMSI y el DNN salen de `ue_zmq.conf`.
+- **Sesiones guardadas:** al detener el laboratorio se guardan los logs comprimidos en `Logs/old/<fecha_hora>/`; sus registros pasan al historial aunque NEMOTEL no estuviera abierto.
+
+### 13.2 Detección por reglas
+
+Tres reglas suman puntos de riesgo de 0 a 100:
+
+| Regla | Aviso | Alto |
+|---|---|---|
+| Exceso de subida (frente al percentil 95 del historial del propio UE, mínimo 2 Mb/s) | 3 veces la base: 35 puntos | 6 veces: 60 puntos |
+| Tormenta de señalización (registros por minuto) | 5: 25 puntos | 10: 40 puntos |
+| Fallos de registro (por minuto) | 3: 30 puntos | 6: 50 puntos |
+
+Con menos de 25 puntos el UE es normal; de 25 a 49, en observación; de 50 a 74, sospechoso (se recomienda limitar); desde 75, crítico (se recomienda bloquear). Cada marca lleva su explicación, y el operador elige la política: solo avisar, semiautomática o automática.
+
+### 13.3 Control del laboratorio
+
+> [!info] Actualización (PR #13, sección 4.45)
+> Lo que describe esta sección y la 13.4 se trasladó después al módulo **Laboratorio** y a `scripts/lab.sh`: Seguridad UE ya no arranca ni para nada y su `GET /control` es de solo lectura. Limitar, bloquear, liberar y el simulador siguen en Seguridad UE.
+
+Con ZeroMQ el UE solo se registra contra un gNB recién arrancado, así que «Iniciar UE» sigue la secuencia de Edison: para el UE y el gNB, arranca el gNB, espera a «gNB started» y a la asociación N2 con el AMF (SCTP 38412), prepara la ruta del equipo a los UEs y el espacio de nombres `ue1`, arranca el UE, espera su IP y crea su ruta por defecto hacia `10.45.1.1` (el túnel), y comprueba el túnel con un ping al core.
+
+- **Levantar todo (T15):** inicia el core si está parado, la red de métricas de Grafana si el gNB la usa, la secuencia anterior, reinicia Telegraf (no se reconecta solo a un gNB nuevo) y pone el NAT para que el UE salga a Internet. Lo que ya estaba en marcha no se toca.
+- **Detener todo:** para el simulador, el UE y el gNB, guarda los logs de la sesión y quita el NAT. El core sigue en marcha, como supone el plan. «Detener todo y el core» además para el core y Grafana y quita la ruta y el espacio de nombres, como `lab.sh stop`.
+- **`lab.sh`:** lo mismo desde la terminal (`start`, `core`, `stop`, `status`, `config`), con las mismas variables que el portal.
+
+### 13.4 Secuencia de arranque con tiempos (T24)
+
+Cada arranque apunta sus pasos con marca de tiempo: parar lo anterior, lanzar el gNB, «gNB started», N2, ruta y espacio de nombres, lanzar el UE, IP del UE, túnel y ping. La pantalla la muestra como una lista con el estado, la duración de cada paso, cuándo terminó desde el inicio y el tiempo total; se ve en vivo y la última se conserva hasta el siguiente intento, también tras reiniciar el backend (se guarda en el historial). Si un paso falla, queda en rojo con su motivo y los siguientes como pendientes. Debajo aparecen los arranques anteriores con su total y la media de los correctos. Con ZMQ en el portátil, un arranque completo dura unos 14–15 s: unos 5 s hasta «gNB started», 1 s hasta N2 y unos 6–7 s hasta que el UE tiene IP (valores de los datos de ejemplo, tomados de pruebas en el laboratorio; pendiente de medir en la VM).
+
+### 13.5 Simulador de ataques y acciones
+
+El simulador lanza iperf3 entre el UE y el equipo (UDP o TCP, subida o bajada, caudal y duración). Una inundación UDP de subida activa la regla de exceso de subida en pocos segundos. Sobre el UE del laboratorio se puede limitar la subida a 1 Mb/s (cola `tbf` en `tun_srsue`), bloquearlo (se para y no se puede reiniciar hasta liberarlo) y liberarlo.
+
+### 13.6 Historial
+
+Una base de datos SQLite guarda cada intento de registro con fecha, resultado, duración, fases y causa del fallo; cada cambio de clasificación; cada acción con su resultado (auditoría); los UEs bloqueados; y cada secuencia de arranque. Los ficheros de las sesiones guardadas se leen en la pestaña Logs, con búsqueda y filtro de errores y avisos.
+
+### 13.7 Instalación en nativo o en máquina virtual
+
+Las rutas, el usuario, los ejecutables y los nombres de contenedores salen de `nemotel.env` (copia de `nemotel.env.example`), que cargan `scripts/arrancar.sh` y `lab.sh`. Lo que no se fija se busca en los sitios habituales: `~/ARM` o la carpeta personal del usuario que lanzó `sudo`, `~/Downloads`, `~/Descargas`, el PATH y las carpetas de compilación de OCUDU y srsRAN 4G. Si algo falta, el mensaje dice dónde se ha buscado y qué variable fijar, en el panel «Configuración del laboratorio» y en `lab.sh config`. La guía con los comandos para los dos casos está en `docs/INSTALAR.md`.
+
+### 13.8 Seguridad de las acciones
+
+- Las acciones con efecto real solo funcionan con datos reales, `NEMOTEL_SEGURIDAD_CONTROL=1` y el backend con `sudo`.
+- Solo se aceptan desde el propio equipo y con la cabecera `X-Nemotel`, que otra web no puede enviar.
+- Con el token de acciones (riesgo R7), tampoco puede pedirlas otro programa u otro usuario del equipo: el portal escribe al arrancar un enlace con el token y la interfaz lo envía en cada acción.
+- Solo se ejecuta la recomendación vigente al pulsar su botón; parar, bloquear y detener piden una segunda pulsación; todo queda en el historial.
+
+### 13.9 Pruebas
+
+134 pruebas automáticas (`test_seguridad_ue*.py`) cubren las reglas, la lectura de logs, el historial, la configuración (instalación nativa y en VM simuladas), las rutas y el control del laboratorio con un equipo simulado, incluidos los tiempos de cada paso de la secuencia con un reloj falso y «Levantar todo» y «Detener todo». La pantalla se ha comprobado en el navegador con datos de ejemplo. No necesitan laboratorio ni `sudo`.
+
+### 13.10 Limitaciones
+
+- Solo se actúa sobre el UE que lanza el laboratorio.
+- La línea base de la regla de exceso de subida absorbe un ataque largo: la detección dura de 30 a 70 s.
+- El modo automático aún no ejecuta acciones por sí solo.
+- Falta validar el control en la VM del laboratorio (T32), con su usuario y sus rutas.
+
+### 13.11 Estado de integración
+
+| Parte | Rama |
+|---|---|
+| Detección, control, simulador e historial | `main` (PR #1) |
+| `lab.sh` y sesiones guardadas | `feat/seguridad-ue-sesiones` |
+| Configuración con `nemotel.env` para nativo y VM | `feat/configuracion-lab` |
+| Secuencia de arranque con tiempos (T24) | `feat/seguridad-ue-secuencia` |
+| «Levantar todo» y «Detener todo» (T15) | `feat/levantar-todo` |
+| Sesiones guardadas en la pestaña Logs (T25) | `feat/logs` |
+| Token de acciones (R7) | `feat/token-acciones`, encima de `feat/asistente` |
+| Evidencias, secuencia con evidencias, trazabilidad, idiomas y Resumen | `feat/evidencias` → `feat/laboratorio-secuencia` → `feat/seguridad-ue-trazabilidad` → `feat/idiomas` → `feat/resumen` (secciones 4.42 a 4.47) |
+| Mapa (T23, T35) e IPs en Salud (T21) | `feat/mapa` y `feat/salud-ips` (sección 4.49) |
+| **Todo lo anterior junto** | **`proyecto-unificado`** (sección 4.51) |
+
+## 14. Registro de avance
 
 ### 2026-12-01 · Fase 0 verificada
 
@@ -2249,6 +2840,7 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **101 referencias a código verificadas** en total; las cuatro páginas pasan validación, entrega, comprobación y navegador.
 - **Qué explican:** el recorrido del dato en Salud, cómo se decide el riesgo y cuándo hay efecto real en Seguridad UE, y por qué el modelo del Asistente nunca ejecuta una acción.
 - **Limitación:** en modo análisis en vivo no se navega a los detalles (el servidor solo sirve su página); sí en las páginas guardadas.
+
 ### 2026-12-03 · Módulo Asistente (LangGraph + Ollama), sin probar con el modelo
 
 - **Decisiones:** agente con LangGraph y `langchain-ollama`; Ollama en el portátil (GPU con 8 GB de VRAM) con `qwen3:8b`; primera versión con lectura y acciones aprobadas, sin edición de ficheros de configuración.
@@ -2349,3 +2941,39 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Pruebas:** 637 correctas (73 del módulo).
 - **Hallazgos del laboratorio:** paquetes IPv6 rechazados en el UPF, un `FATAL` del core al reiniciarlo, NGReset y el gobernador de CPU del gNB.
 - **Pendiente:** las capturas NGAP y NAS solo se escriben al parar; la ficha de solución del administrador. Detalle en la sección 4.40.
+
+### 2026-12-09 · Tarjeta de estado en el chat del asistente
+
+- Al preguntar por el estado con el sistema en crítico, solo se veía texto. Ahora, cada vez que el agente consulta `salud`, el chat muestra antes de la respuesta una **tarjeta de estado**: estado global con su color, icono y motivo, el estado del gNB, el core, los UEs y el equipo, y un enlace a la pestaña Salud. En crítico, con borde y fondo rojos.
+- Sale de los datos consultados, no del texto del modelo: la herramienta genera un resumen (artefacto que no se envía al modelo) y el streaming lo emite como evento `estado`.
+- Probado con el laboratorio parado: tarjeta «Crítico · Proceso gnb: Detenido» con gNB y core críticos, UEs sin datos y equipo correcto. Aspecto revisado con capturas en Firefox.
+- **Pruebas:** 439 pasan.
+- **Al volver a la pestaña** la tarjeta desaparecía, porque el historial solo guardaba el texto. Ahora el historial (`GET /hilos/{id}`) incluye las tarjetas de estado y las de acciones ya decididas (desde la auditoría). La tarjeta de estado sigue vigente mientras no cambie el estado: al volver se compara con el actual (global y por elemento, no el texto del motivo) y, si ha cambiado, se atenúa y muestra el estado nuevo. **Pruebas:** 442 pasan.
+
+### 2026-12-09 · Continuo Edge-Cloud para el asistente
+
+- **Tres niveles de Ollama**, del más potente al básico: Cloud (`NEMOTEL_CLOUD_OLLAMA_*`), Fog (`NEMOTEL_FOG_OLLAMA_*`) y Edge (`NEMOTEL_EDGE_OLLAMA_*`, por defecto el Ollama local de siempre). Cada uno con URL, modelo, token, tiempo de espera y contexto propios. Cloud y Fog solo existen si tienen URL (`continuum.py`).
+- **Elección en cada llamada:** el primer nivel disponible (responde, acepta el token y tiene el modelo), recordado 30 s. Si el elegido falla al llamarlo, se marca caído y la misma llamada se repite en el siguiente. El filtro de alcance usa el mismo nivel que el agente.
+- **Contexto entre niveles:** la conversación vive en el estado del agente, así que el nivel que responda recibe el historial. Si no cabe en su contexto, se recorta solo lo enviado, conservando las preguntas del operador (y se avisa); la interfaz sigue mostrando la conversación completa.
+- **Interfaz y API:** `/estado` informa de cada nivel y del activo; la pantalla muestra un chip por nivel y qué nivel dio cada respuesta («Asistente · Fog»).
+- **Prueba real:** Cloud (`qwen3.5:9b` tras un reenviador TCP), Fog caído y Edge (`lfm2.5:8b`). Respondió Cloud; al cortarlo a mitad de conversación, Edge respondió recordando lo que había dicho Cloud («la RAM del gNB, al 87 %»).
+- **Arreglos encontrados en la prueba:** las cifras que ya salieron en la conversación ya no cuentan como «inventadas» (la corrección impedía responder de memoria tras cambiar de nivel), y las respuestas descartadas por esa corrección ya no aparecen en el historial.
+- **Pruebas:** 474 pasan.
+
+### 2026-12-03 a 2026-12-11 · Trabajo de Tortri en ramas (PR #2 a #15)
+
+- **Hecho:** sesiones guardadas, `nemotel.env` (nativo o VM), secuencia de arranque con tiempos (T24), «Levantar todo» (T15), token de acciones (R7), evidencias comunes y log del portal, trazabilidad de Seguridad UE con un solo control del laboratorio, interfaz ES/EN, pestaña Resumen y un solo cliente del WebSocket del gNB. Además, en sus ramas: pestaña Mapa (T23, T35) e IPs en Salud (T21), unidas después en `proyecto-unificado`.
+- **Pruebas:** 711 correctas en `feat/resumen`; integración continua de GitHub en verde.
+- **Detalle:** secciones 4.41 a 4.50.
+
+### 2026-12-13 · Informe unificado y revisión de todas las ramas
+
+- Se fusionaron los `informe.md` de todas las ramas y se revisó el trabajo de `borgg16/nemotel` y del fork `Tortri/nemotel` (commits, textos de los pull requests y código). Lo que ningún informe contaba se añadió en las secciones 4.41 a 4.50.
+- Pruebas ejecutadas en copias temporales: `feat/resumen` 711, `feat/asistente` 474, `feat/mapa` 357 y `feat/salud-ips` 281, todas correctas.
+
+### 2026-12-13 · Rama `proyecto-unificado`, verificación con ECC y Archify
+
+- Nueva rama `proyecto-unificado`: `feat/resumen` + `feat/asistente` + `feat/mapa` + `feat/salud-ips`. Conflictos en `agente.py` (port a mano del continuo Edge-Cloud y de la tarjeta de estado), `registry.js` y `salud.css` (sección 4.51).
+- Verificación con ECC: compilación, `mypy`, `ruff`, pruebas con cobertura, búsqueda de secretos, navegador a 375 px y cuatro revisiones (seguridad, Python/FastAPI y accesibilidad). Se corrigieron los grupos aprobados: `/modo` protegido, enlaces simbólicos, carpeta de estado de `lab.sh`, `nemotel.env`, doble aprobación del Asistente, Direcciones, `?t=` del Mapa, accesibilidad y móvil.
+- **Pruebas:** 779 correctas, 94 % de cobertura. Sin probar aquí: Asistente con Ollama real y acciones con `sudo` en el laboratorio.
+- Informe unificado y `resumen-por-bloques.md` añadidos a la rama; arquitectura completa analizada con Archify (sección 4.52).
