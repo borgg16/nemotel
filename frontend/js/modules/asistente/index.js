@@ -428,8 +428,8 @@ export default {
           h(
             "p",
             { class: "as-msg__texto" },
-            "Puedo consultar la salud de la red y la seguridad de los UEs, y proponer acciones sobre el " +
-              "laboratorio. Ninguna acción se ejecuta sin tu aprobación.",
+            "Puedo consultar la salud de la red, la seguridad de los UEs, los logs y la configuración del " +
+              "laboratorio, y proponer acciones sobre él. Ninguna acción se ejecuta sin tu aprobación.",
           ),
         ),
       );

@@ -6,7 +6,6 @@ import json
 import httpx
 import pytest
 
-from app.modules.asistente import verificacion as modulo
 from app.modules.asistente.verificacion import comprobacion_para, verificar
 
 

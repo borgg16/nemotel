@@ -19,9 +19,10 @@ Comportamiento del asistente:
                                                  que consulta Salud y Seguridad UE se queda muy justa)
     NEMOTEL_ASISTENTE_DB=datos/asistente.db      registro de propuestas (auditoría)
     NEMOTEL_ASISTENTE_FILTRO=1                   0 = no filtrar las preguntas que no tratan de la red
+    NEMOTEL_ASISTENTE_RESPALDOS=datos/config_respaldo   copias de los ficheros antes de cambiarlos (router.py)
 
 Continuo Edge-Cloud (ver continuum.py): NEMOTEL_CLOUD_OLLAMA_* y NEMOTEL_FOG_OLLAMA_* (URL, MODELO, TOKEN,
-TIMEOUT) añaden niveles por encima del local; NEMOTEL_EDGE_OLLAMA_* configura el local (si no, las
+TIMEOUT, CTX, API, PERFIL, RAZONAR) añaden niveles por encima del local; NEMOTEL_EDGE_OLLAMA_* configura el local (si no, las
 NEMOTEL_OLLAMA_* de arriba).
 
     NEMOTEL_CONTINUUM_TTL=30                     segundos que se recuerda si un nivel está disponible

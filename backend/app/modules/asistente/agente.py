@@ -13,7 +13,9 @@ Grafo:
 
   - «filtro» pregunta al modelo, con una llamada corta, si el mensaje trata de la red del laboratorio.
     Si no, responde con un rechazo fijo y el agente no llega a verlo (prompt.py, CLASIFICADOR).
-  - «modelo» llama al LLM (ChatOllama) con el prompt de sistema y las herramientas.
+  - «modelo» llama al LLM del nivel del continuo que responda (ChatOllama o ChatOpenAI) con el prompt de
+    sistema y las herramientas de su perfil, y aplica las correcciones automáticas (prompt.py): datos sin
+    consultar, propuestas sin tarjeta y acciones que dice haber hecho sin hacerlas.
   - «herramientas» ejecuta las de lectura y comprueba la acción pedida (como mucho una): que se pueda
     ejecutar y, para un UE, que sea lo que recomiendan las reglas (herramientas.revisar). Si no
     procede, el modelo recibe el motivo y no hay tarjeta.

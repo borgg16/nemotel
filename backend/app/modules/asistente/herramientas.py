@@ -1,11 +1,16 @@
 """Herramientas del Asistente: qué puede consultar y qué puede proponer el modelo.
 
 Dos tipos:
-  - lectura: el agente las ejecuta solo. Piden a la API propia (GET /api/salud/..., /api/seguridad_ue/...)
-    y devuelven el JSON compactado, para no llenar el contexto de un modelo pequeño.
+  - lectura: el agente las ejecuta solo. Piden a la API propia (GET /api/salud/..., /api/seguridad_ue/...,
+    /api/logs/..., /api/asistente/configuracion) y devuelven el JSON compactado, para no llenar el
+    contexto de un modelo pequeño.
   - accion: el agente NUNCA las ejecuta. Solo crean una Propuesta; la ejecuta el router cuando el
-    operador la aprueba, llamando a la ruta protegida de Seguridad UE que ya existe. Esa ruta sigue
-    exigiendo sudo, NEMOTEL_SEGURIDAD_CONTROL=1 y, para los UEs, que la acción sea la recomendada.
+    operador la aprueba: las del laboratorio, el simulador y los UEs, llamando a la ruta protegida de
+    Seguridad UE que ya existe (sigue exigiendo sudo, NEMOTEL_SEGURIDAD_CONTROL=1 y, para los UEs, que la
+    acción sea la recomendada); un plan, paso a paso (plan.py); un cambio de configuración, escribiendo el
+    diff aprobado (configuracion.py).
+  - Cada herramienta tiene un perfil mínimo: las «avanzadas» solo las reciben los niveles avanzados del
+    continuo.
 
 Los argumentos se validan con Pydantic (enums cerrados y rangos): el modelo no puede pasar texto
 libre a ningún comando. Este fichero no depende de LangChain, para poder probarlo solo.

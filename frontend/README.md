@@ -80,8 +80,8 @@ API ──fetch cada 1 s──► core/stream.js ──evento "data"──► mo
 4. Si el módulo necesita estilos propios, crear `css/<id>.css` y declararlo en `styles` (paso 1). **No se edita `index.html`.**
 5. La guía completa del equipo, con el flujo de ramas y pull requests, está en `docs/MODULOS.md`.
 
-Salud, Seguridad UE y Asistente tienen ya su pantalla. Logs existe como vista «en desarrollo»
-(`js/shared/pendiente.js`): quien lo desarrolle sustituye el `index.js` de su carpeta.
+Las cuatro pestañas (Salud, Logs, Seguridad UE y Asistente) tienen ya su pantalla. Para un módulo nuevo,
+`js/shared/pendiente.js` sirve de vista provisional «en desarrollo» hasta que tenga su `index.js`.
 
 ## Pruebas
 

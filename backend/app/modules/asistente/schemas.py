@@ -12,6 +12,8 @@ con un campo `tipo`:
     {"tipo": "resultado", "propuesta": {Propuesta}}          decisión del operador y resultado (aprobar/rechazar)
     {"tipo": "verificacion", "propuesta": {Propuesta}}       comprobación del efecto de la acción aprobada
                                                              (primero «verificando», después el resultado)
+    {"tipo": "plan", "propuesta": {Propuesta}}               un plan aprobado en ejecución: el estado de cada paso
+                                                             (después, «resultado» con el plan terminado)
     {"tipo": "nivel", "nivel": "fog", "etiqueta": "Fog", "modelo": "…"}
                                                              nivel del continuo Edge-Cloud que ha respondido
     {"tipo": "aviso", "detalle": "…"}                        nota del sistema (p. ej. se corrige al modelo)

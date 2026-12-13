@@ -8,7 +8,7 @@ Unifica cuatro módulos, cada uno en su pestaña:
 | Salud | En desarrollo | `main` |
 | Logs | Hecho: registros y capturas con filtros rápidos (informe §4.40) | `logs` |
 | Seguridad UE | Integrado | `feat/seguridad-ue` |
-| Asistente | En desarrollo (necesita Ollama; ver `backend/app/modules/asistente/README.md`) | `feat/asistente` |
+| Asistente | Hecho: consultas, diagnóstico con los logs, acciones con aprobación y verificación, cambios de configuración, planes y continuo Edge-Cloud (necesita al menos un nivel con Ollama o una API compatible con OpenAI; ver `backend/app/modules/asistente/README.md`) | `feat/asistente` |
 
 ## Estructura
 

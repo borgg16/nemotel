@@ -1,22 +1,25 @@
 """Módulo Asistente. Rutas montadas bajo /api/asistente.
 
-    GET  /estado                      ¿Puede contestar? (dependencias, Ollama y modelo) y, si no, qué hacer
-    GET  /herramientas                Qué puede consultar y qué puede proponer el modelo
+    GET  /estado                      ¿Puede contestar? (dependencias, niveles del continuo) y, si no, qué hacer
+    GET  /herramientas                Qué puede consultar y qué puede proponer el modelo (con su perfil)
     POST /chat                        Mensaje del operador → respuesta en streaming (text/event-stream)
     GET  /hilos/{hilo_id}             Mensajes de una conversación y la propuesta pendiente
-    POST /hilos/{hilo_id}/aprobar     El operador aprueba la propuesta: se ejecuta y el modelo lo explica
+    POST /hilos/{hilo_id}/aprobar     El operador aprueba la propuesta: se ejecuta, se verifica y el modelo lo explica
     POST /hilos/{hilo_id}/rechazar    El operador la rechaza: no se ejecuta nada
     GET  /propuestas                  Registro de auditoría
+    GET  /configuracion               Parámetros de configuración que se pueden cambiar y su valor actual
+    POST /propuestas/{id}/revertir    Deshace un cambio de configuración aplicado
 
 Seguridad:
   - El modelo nunca ejecuta nada: aprobar es la única forma de que una propuesta tenga efecto, y
-    lo hace este router llamando a la ruta protegida de Seguridad UE que ya existe (con sus
-    comprobaciones: sudo, NEMOTEL_SEGURIDAD_CONTROL=1, acción recomendada…).
-  - aprobar y rechazar usan proteger() (este equipo + cabecera X-Nemotel), igual que Seguridad UE.
+    lo hace este router: llamando a la ruta protegida de Seguridad UE que ya existe (con sus
+    comprobaciones: sudo, NEMOTEL_SEGURIDAD_CONTROL=1, acción recomendada…) o, en un cambio de
+    configuración, escribiendo exactamente el diff aprobado.
+  - aprobar, rechazar y revertir usan proteger() (este equipo + cabecera X-Nemotel), igual que Seguridad UE.
   - /chat exige la cabecera X-Nemotel: obliga al navegador a pedir permiso (CORS) y así otra web no
     puede poner a trabajar al modelo.
 
-LangGraph y langchain-ollama se importan al usar el chat: sin ellos, el resto del backend arranca
+LangGraph y langchain-ollama/langchain-openai se importan al usar el chat: sin ellos, el resto del backend arranca
 igual y /estado explica qué falta.
 """
 

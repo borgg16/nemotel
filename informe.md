@@ -2377,7 +2377,7 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 
 ### 2026-12-13 · Niveles con API compatible con OpenAI (llama-swap)
 
-- El nivel Cloud configurado es un **llama-swap** (`https://ia.vega-cloud.eu`, modelo `qwen4-35B-A3B-Q6`): no tiene la API de Ollama (`/api/tags` da 404), sino la compatible con OpenAI (`/v1/models`, `/v1/chat/completions`). Hace llamadas a herramientas y devuelve el razonamiento aparte.
+- El nivel Cloud configurado es un **llama-swap** (`https://ia.vega-cloud.eu`, modelo Qwen4-35B): no tiene la API de Ollama (`/api/tags` da 404), sino la compatible con OpenAI (`/v1/models`, `/v1/chat/completions`). Hace llamadas a herramientas y devuelve el razonamiento aparte.
 - Nueva variable por nivel `NEMOTEL_<NIVEL>_OLLAMA_API` = `ollama` (por defecto) u `openai`. Con `openai`, la disponibilidad se comprueba en `/v1/models` y el modelo es `ChatOpenAI` (`langchain-openai`, nueva dependencia), sin reintentos para que el continuo pase rápido al siguiente nivel. Si un nivel `ollama` responde en `/v1/models`, `/estado` sugiere poner `API=openai`.
 - Con `NEMOTEL_ASISTENTE_RAZONAR=0` se envía `chat_template_kwargs: {enable_thinking: false}`: con el razonamiento, el filtro de alcance (8 tokens) recibía una respuesta vacía; sin él, responde «NO» en 0,6 s.
 - **Verificado con el `.env` real:** Cloud (superior) y Edge (inferior, Ollama local) disponibles. «¿Cómo está el sistema?» lo respondió Cloud consultando Salud (9,6 s); «simula un ataque UDP…» creó la tarjeta (1,7 s); «¿cuál es la capital de España?», rechazada (0,5 s). Con Cloud caído, respondió Edge (69 s la primera vez, por la carga del modelo en Ollama).
@@ -2394,7 +2394,7 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Perfil por nivel** (`NEMOTEL_<NIVEL>_OLLAMA_PERFIL`): `avanzado` por defecto en Cloud y Fog, `basico` en Edge. Cada herramienta declara su perfil mínimo y el continuo da a cada nivel solo las suyas (Edge no ve las avanzadas); si aun así se pide una, el código la rechaza. Los niveles básicos llevan en el prompt una nota de lo que no pueden hacer.
 - **Razonamiento por nivel** (`NEMOTEL_<NIVEL>_OLLAMA_RAZONAR`; por defecto, el general). El filtro de alcance nunca razona.
 - **Aviso al cambiar de nivel** en mitad de una conversación, con el perfil y qué funciones dejan de estar (o vuelven a estar) disponibles.
-- **Informe de turno** (`informe_turno`, avanzada): reúne Salud, Seguridad UE, historial de registros y eventos y la auditoría del asistente de las últimas 1-24 h (unos 5.000 tokens) y trae la tarjeta de estado. Con Cloud real (`qwen4-35B-A3B-Q6`): informe completo en 19 s. Con Cloud caído, Edge explica en 2 s que necesita un nivel avanzado.
+- **Informe de turno** (`informe_turno`, avanzada): reúne Salud, Seguridad UE, historial de registros y eventos y la auditoría del asistente de las últimas 1-24 h (unos 5.000 tokens) y trae la tarjeta de estado. Con Cloud real (Qwen4-35B): informe completo en 19 s. Con Cloud caído, Edge explica en 2 s que necesita un nivel avanzado.
 - En la pantalla, la sugerencia «Genera el informe del turno» solo aparece con un nivel avanzado activo, y los chips indican el perfil.
 - Ajuste: las cifras de las descripciones de las herramientas («15m, 1h, 24h») ya no hacen saltar la corrección de datos sin consultar cuando el modelo explica lo que puede hacer.
 - Contexto de Cloud: llama-swap acepta 512K y NEMOTEL usa 262K; basta con que NEMOTEL no supere al servidor.
@@ -2403,7 +2403,7 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 ### 2026-12-13 · Evaluación del asistente por nivel
 
 - `scripts/evaluar_asistente.sh` (lógica en `backend/app/modules/asistente/evaluacion.py`) pasa 13 casos fijos contra cada nivel del continuo por separado, con el agente completo, datos de ejemplo y un laboratorio simulado con el control activado. Comprueba herramientas consultadas, acciones propuestas y sus valores, rechazos del filtro y contenido de la respuesta; los casos dependen del perfil (informe de turno en los avanzados; en los básicos, que expliquen que necesitan uno avanzado). Opciones `--niveles`, `--casos` y `--salida` (informe en Markdown). Termina con error si falla algún caso.
-- **Resultados:** Cloud (`qwen4-35B-A3B-Q6`) 12/12, 5,2 s de media; Edge (`qwen3.5:9b`) 12/12, 3,5 s. Como comprobación de que detecta fallos, Edge con `lfm2.5:8b`: 9/12.
+- **Resultados:** Cloud (Qwen4-35B) 12/12, 5,2 s de media; Edge (`qwen3.5:9b`) 12/12, 3,5 s. Como comprobación de que detecta fallos, Edge con `lfm2.5:8b`: 9/12.
 - Las comprobaciones se prueban sin modelos (`tests/test_asistente_evaluacion.py`). **Pruebas:** 522 pasan.
 
 ### 2026-12-13 · Verificación del efecto de las acciones
