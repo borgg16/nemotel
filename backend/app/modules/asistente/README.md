@@ -94,9 +94,16 @@ El asistente puede usar hasta tres niveles de Ollama. En cada llamada al modelo 
 
 | Nivel | Variables |
 |---|---|
-| **Cloud** | `NEMOTEL_CLOUD_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` |
-| **Fog** | `NEMOTEL_FOG_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` |
-| **Edge** | `NEMOTEL_EDGE_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` (también valen las `NEMOTEL_OLLAMA_*` de antes) |
+| **Cloud** | `NEMOTEL_CLOUD_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API` |
+| **Fog** | `NEMOTEL_FOG_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API` |
+| **Edge** | `NEMOTEL_EDGE_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API` (también valen las `NEMOTEL_OLLAMA_*` de antes) |
+
+`_API` es `ollama` (por defecto) u **`openai`** para servidores con la API compatible con OpenAI
+(`/v1/models` y `/v1/chat/completions`): llama-swap, llama.cpp, vLLM… Con `openai`, la URL puede ir con o
+sin `/v1`, el modelo se busca en `/v1/models` y se habla con `ChatOpenAI` (`langchain-openai`). Si un nivel
+`ollama` resulta ser de este tipo, `/estado` lo dice («pon `…_API=openai`»). Con el razonamiento desactivado
+(`NEMOTEL_ASISTENTE_RAZONAR=0`) se envía `chat_template_kwargs: {enable_thinking: false}`, como `think: false` en
+Ollama; si no, el razonamiento se come los pocos tokens que tiene el filtro de alcance para responder.
 
 Se configuran en el `.env` de la raíz; la plantilla (`.env.example`) deja Edge como el Ollama local y Cloud y
 Fog comentados. **Cada nivel existe solo si tiene URL, y cualquiera puede faltar.** Entre los que existan,

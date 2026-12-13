@@ -108,9 +108,32 @@ def texto_decision(decision: dict) -> str:
     return f"El operador ha aprobado la acción, pero ha fallado: {decision.get('resultado', '')}"
 
 
+def modelo_openai(ajustes: AjustesAsistente, nivel: Nivel, **opciones):
+    """El LLM de un nivel con la API compatible con OpenAI (llama-swap, llama.cpp, vLLM…)."""
+    from langchain_openai import ChatOpenAI
+
+    max_tokens = opciones.pop("num_predict", None)  # el nombre de Ollama, en OpenAI es max_tokens
+    # Sin razonamiento (NEMOTEL_ASISTENTE_RAZONAR=0), como en Ollama: plantillas tipo Qwen de llama.cpp.
+    # Con él, el filtro de alcance se quedaría sin tokens para responder (el razonamiento se los come).
+    extra = None if ajustes.razonar else {"chat_template_kwargs": {"enable_thinking": False}}
+    return ChatOpenAI(
+        **opciones,
+        model=nivel.modelo,
+        base_url=nivel.url_v1,
+        api_key=nivel.token or "sin-token",  # el cliente exige una clave aunque el servidor no la pida
+        temperature=ajustes.temperatura,
+        timeout=nivel.timeout,
+        max_retries=0,  # si falla, el continuo pasa al siguiente nivel en vez de reintentar
+        max_tokens=max_tokens,
+        extra_body=extra,
+    )
+
+
 def modelo_ollama(ajustes: AjustesAsistente, nivel: Nivel | None = None, **opciones):
     """El LLM de verdad, de un nivel del continuo (o, sin nivel, el Ollama de NEMOTEL_OLLAMA_*).
     Se importa aquí para que las pruebas no necesiten langchain-ollama."""
+    if nivel is not None and nivel.api == "openai":
+        return modelo_openai(ajustes, nivel, **opciones)
     from langchain_ollama import ChatOllama
 
     url, modelo, cabeceras, timeout = (

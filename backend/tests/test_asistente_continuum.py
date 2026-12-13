@@ -528,3 +528,68 @@ def test_sin_ningun_nivel_el_asistente_no_esta_disponible_y_explica_como_configu
     llm, _, _ = continuo(SondaFalsa(), niveles=())
     with pytest.raises(SinNiveles, match="No hay ningún nivel"):
         asyncio.run(llm.ainvoke(["hola"]))
+
+
+# --- Niveles con API compatible con OpenAI (llama-swap, llama.cpp, vLLM…) ---------------------------
+
+
+def test_el_tipo_de_api_se_elige_por_nivel_y_se_valida(monkeypatch):
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://ia.ejemplo.org/v1/")
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_API", "OpenAI")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+    cloud, edge = leer_niveles(AjustesAsistente())
+    assert (cloud.api, edge.api) == ("openai", "ollama")
+    assert cloud.url_v1 == "https://ia.ejemplo.org/v1"  # con o sin /v1 en la URL
+    assert Nivel("fog", "http://fog:8080", "m", api="openai").url_v1 == "http://fog:8080/v1"
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_API", "grpc")
+    with pytest.raises(ValueError, match="NEMOTEL_CLOUD_OLLAMA_API"):
+        leer_niveles(AjustesAsistente())
+
+
+def _servidor_falso(monkeypatch, respuestas):
+    class Respuesta:
+        def __init__(self, codigo, datos=None):
+            self.status_code = codigo
+            self._datos = datos
+
+        def json(self):
+            return self._datos
+
+    async def get(self, url):
+        codigo, datos = respuestas.get(url, (404, None))
+        return Respuesta(codigo, datos)
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+
+
+def test_la_sonda_de_un_nivel_openai_usa_v1_models(monkeypatch):
+    nivel = Nivel("cloud", "https://cloud", "qwen4-35B-A3B-Q6", api="openai")
+    _servidor_falso(monkeypatch, {"https://cloud/v1/models": (200, {"data": [{"id": "qwen4-35B-A3B-Q6"}, {"id": "otro"}]})})
+    assert asyncio.run(Disponibilidad().sondear(nivel)) == (True, None, True)
+    ausente = Nivel("cloud", "https://cloud", "no-esta", api="openai")
+    disponible, motivo, responde = asyncio.run(Disponibilidad().sondear(ausente))
+    assert not disponible and responde and "«no-esta»" in motivo and "qwen4-35B-A3B-Q6" in motivo  # lista los que hay
+
+
+def test_un_nivel_ollama_que_en_realidad_es_openai_lo_explica(monkeypatch):
+    nivel = Nivel("cloud", "https://cloud", "m")  # api por defecto: ollama
+    _servidor_falso(monkeypatch, {"https://cloud/v1/models": (200, {"data": [{"id": "m"}]})})  # /api/tags da 404
+    disponible, motivo, _ = asyncio.run(Disponibilidad().sondear(nivel))
+    assert not disponible and "NEMOTEL_CLOUD_OLLAMA_API=openai" in motivo
+
+
+def test_el_modelo_de_un_nivel_openai_es_chatopenai_sin_razonamiento_y_sin_reintentos():
+    pytest.importorskip("langchain_openai")
+    pytest.importorskip("langgraph")
+    from app.modules.asistente.agente import modelo_ollama
+
+    nivel = Nivel("cloud", "https://cloud", "qwen4-35B-A3B-Q6", token="secreto", timeout=60, api="openai")
+    llm = modelo_ollama(AjustesAsistente(razonar=False), nivel, num_predict=8)
+    assert type(llm).__name__ == "ChatOpenAI"
+    assert (llm.model_name, llm.openai_api_base, llm.max_tokens, llm.max_retries) == (
+        "qwen4-35B-A3B-Q6", "https://cloud/v1", 8, 0
+    )
+    assert llm.openai_api_key.get_secret_value() == "secreto"
+    assert llm.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
+    con_razonamiento = modelo_ollama(AjustesAsistente(razonar=True), nivel)
+    assert con_razonamiento.extra_body is None and con_razonamiento.max_tokens is None

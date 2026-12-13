@@ -1,9 +1,12 @@
 """Continuo Edge-Cloud del asistente: tres niveles de Ollama, del más potente al básico.
 
-    Cloud   NEMOTEL_CLOUD_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
-    Fog     NEMOTEL_FOG_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
-    Edge    NEMOTEL_EDGE_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
+    Cloud   NEMOTEL_CLOUD_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API
+    Fog     NEMOTEL_FOG_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API
+    Edge    NEMOTEL_EDGE_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API
             (también valen las de antes del continuo, NEMOTEL_OLLAMA_*; lo normal es el Ollama local)
+
+_API es «ollama» (por defecto) u «openai» para servidores con la API compatible con OpenAI
+(/v1/models y /v1/chat/completions: llama-swap, llama.cpp, vLLM…).
 
 Se configuran en el .env de la raíz (plantilla: .env.example). Cada nivel existe solo si tiene URL, y
 cualquiera puede faltar. El orden es siempre Cloud → Fog → Edge entre los que existan: el primero es el
@@ -48,6 +51,7 @@ class Nivel:
     token: str | None = field(default=None, repr=False)  # nunca en trazas
     timeout: float = 120.0
     contexto: int = 16384  # tokens de contexto del modelo de este nivel
+    api: str = "ollama"  # ollama | openai (llama-swap, llama.cpp, vLLM… con /v1/chat/completions)
 
     @property
     def etiqueta(self) -> str:
@@ -60,6 +64,11 @@ class Nivel:
     @property
     def url_visible(self) -> str:
         return url_sin_credenciales(self.url)
+
+    @property
+    def url_v1(self) -> str:
+        """La base de la API compatible con OpenAI (acepta la URL con o sin /v1)."""
+        return self.url if self.url.endswith("/v1") else f"{self.url}/v1"
 
     def variable(self, campo: str) -> str:
         """La variable de entorno de un campo (Edge acepta también las NEMOTEL_OLLAMA_* de siempre)."""
@@ -95,9 +104,20 @@ def leer_niveles(ajustes: AjustesAsistente) -> list[Nivel]:
                 token=leer("TOKEN"),
                 timeout=float(leer("TIMEOUT") or ajustes.ollama_timeout),
                 contexto=int(leer("CTX") or ajustes.contexto),
+                api=_api(nombre, leer("API")),
             )
         )
     return niveles
+
+
+APIS = ("ollama", "openai")
+
+
+def _api(nivel: str, valor: str | None) -> str:
+    api = (valor or "ollama").strip().lower()
+    if api not in APIS:
+        raise ValueError(f"NEMOTEL_{nivel.upper()}_OLLAMA_API debe ser «ollama» u «openai», no «{valor}»")
+    return api
 
 
 def superior_e_inferior(niveles: list[Nivel]) -> tuple[Nivel | None, Nivel | None]:
@@ -133,13 +153,20 @@ class Disponibilidad:
         self._sondas: dict[str, Sonda] = {}
 
     async def sondear(self, nivel: Nivel) -> tuple[bool, str | None, bool]:
-        """Pregunta al Ollama del nivel si responde y tiene el modelo (GET /api/tags).
-        Devuelve (disponible, motivo si no lo está, si el servidor responde)."""
+        """Pregunta al servidor del nivel si responde y tiene el modelo: GET /api/tags (Ollama) o
+        GET /v1/models (API compatible con OpenAI). Devuelve (disponible, motivo si no lo está, si el
+        servidor responde)."""
+        ruta = f"{nivel.url_v1}/models" if nivel.api == "openai" else f"{nivel.url}/api/tags"
         try:
             async with httpx.AsyncClient(timeout=self._timeout, headers=nivel.cabeceras) as cliente:
-                respuesta = await cliente.get(f"{nivel.url}/api/tags")
+                respuesta = await cliente.get(ruta)
+                otra_api = None
+                if nivel.api == "ollama" and respuesta.status_code == 404:
+                    # ¿Es un servidor compatible con OpenAI (llama-swap, llama.cpp, vLLM…)?
+                    otra_api = await cliente.get(f"{nivel.url_v1}/models")
         except (httpx.HTTPError, OSError):
-            return False, f"no se puede conectar con {nivel.url_visible} (¿está en marcha «ollama serve»?)", False
+            pista = "¿está en marcha «ollama serve»?" if nivel.api == "ollama" else "¿está en marcha el servidor?"
+            return False, f"no se puede conectar con {nivel.url_visible} ({pista})", False
         if respuesta.status_code in (401, 403):
             return (
                 False,
@@ -147,12 +174,27 @@ class Disponibilidad:
                 f"revisa {nivel.variable('TOKEN')}",
                 True,
             )
+        if otra_api is not None and otra_api.status_code == 200:
+            return (
+                False,
+                f"{nivel.url_visible} no es un Ollama sino un servidor compatible con OpenAI: "
+                f"pon {nivel.variable('API')}=openai",
+                True,
+            )
         if respuesta.status_code >= 400:
             return False, f"{nivel.url_visible} responde HTTP {respuesta.status_code}", True
         try:
-            nombres = {m.get("name", "") for m in respuesta.json().get("models", [])}
+            if nivel.api == "openai":
+                nombres = {m.get("id", "") for m in respuesta.json().get("data", [])}
+            else:
+                nombres = {m.get("name", "") for m in respuesta.json().get("models", [])}
         except (ValueError, AttributeError):
-            return False, f"{nivel.url_visible} no responde como un Ollama", True
+            return False, f"{nivel.url_visible} no responde como se esperaba (API {nivel.api})", True
+        if nivel.api == "openai":
+            if nivel.modelo not in nombres:
+                disponibles = ", ".join(sorted(nombres)) or "ninguno"
+                return False, f"no tiene el modelo «{nivel.modelo}» (tiene: {disponibles})", True
+            return True, None, True
         buscado = nivel.modelo if ":" in nivel.modelo else f"{nivel.modelo}:latest"
         if buscado not in nombres:
             return False, f"no tiene el modelo «{nivel.modelo}»: descárgalo con «ollama pull {nivel.modelo}»", True

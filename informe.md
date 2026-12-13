@@ -1501,3 +1501,11 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Niveles opcionales:** Cloud, Fog y Edge existen solo si tienen URL; cualquiera puede faltar. El orden es siempre Cloud → Fog → Edge: el primero configurado es el nivel superior y el último, el inferior (con uno solo, el mismo). `/estado` los informa y la pantalla lo indica en los chips. Sin ningún nivel, el asistente no está disponible y explica cómo configurarlo. `NEMOTEL_OLLAMA_URL` y `_TOKEN` siguen valiendo para Edge.
 - Comprobado: sin variables en el entorno, el backend toma Edge del `.env`; con `NEMOTEL_FOG_OLLAMA_URL` en la línea de comandos, Fog pasa a ser el superior y Edge el inferior.
 - **Pruebas:** 486 pasan.
+
+### 2026-12-13 · Niveles con API compatible con OpenAI (llama-swap)
+
+- El nivel Cloud configurado es un **llama-swap** (`https://ia.vega-cloud.eu`, modelo `qwen4-35B-A3B-Q6`): no tiene la API de Ollama (`/api/tags` da 404), sino la compatible con OpenAI (`/v1/models`, `/v1/chat/completions`). Hace llamadas a herramientas y devuelve el razonamiento aparte.
+- Nueva variable por nivel `NEMOTEL_<NIVEL>_OLLAMA_API` = `ollama` (por defecto) u `openai`. Con `openai`, la disponibilidad se comprueba en `/v1/models` y el modelo es `ChatOpenAI` (`langchain-openai`, nueva dependencia), sin reintentos para que el continuo pase rápido al siguiente nivel. Si un nivel `ollama` responde en `/v1/models`, `/estado` sugiere poner `API=openai`.
+- Con `NEMOTEL_ASISTENTE_RAZONAR=0` se envía `chat_template_kwargs: {enable_thinking: false}`: con el razonamiento, el filtro de alcance (8 tokens) recibía una respuesta vacía; sin él, responde «NO» en 0,6 s.
+- **Verificado con el `.env` real:** Cloud (superior) y Edge (inferior, Ollama local) disponibles. «¿Cómo está el sistema?» lo respondió Cloud consultando Salud (9,6 s); «simula un ataque UDP…» creó la tarjeta (1,7 s); «¿cuál es la capital de España?», rechazada (0,5 s). Con Cloud caído, respondió Edge (69 s la primera vez, por la carga del modelo en Ollama).
+- **Pruebas:** 490 pasan.
