@@ -20,12 +20,12 @@ LangGraph y langchain-ollama se importan al usar el chat: sin ellos, el resto de
 igual y /estado explica qué falta.
 """
 
+import asyncio
 import importlib.util
 import json
 import uuid
 from collections.abc import AsyncIterator
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
@@ -34,7 +34,16 @@ from ...core.seguridad import proteger
 from .ajustes import get_ajustes
 from .auditoria import Auditoria as BaseDeDatos
 from .herramientas import HERRAMIENTAS, ErrorHerramienta, cliente_interno, ejecutar, validar
-from .schemas import Auditoria, Decision, EstadoAsistente, EstadoPropuesta, Herramienta, Hilo, MensajeChat
+from .schemas import (
+    Auditoria,
+    Decision,
+    EstadoAsistente,
+    EstadoNivel,
+    EstadoPropuesta,
+    Herramienta,
+    Hilo,
+    MensajeChat,
+)
 
 router = APIRouter()
 
@@ -59,20 +68,33 @@ def faltan_dependencias() -> list[str]:
     return [d for d in DEPENDENCIAS if importlib.util.find_spec(d) is None]
 
 
+_disponibilidad = None  # qué niveles del continuo están disponibles (compartido por agente, filtro y /estado)
+
+
+def disponibilidad():
+    global _disponibilidad
+    if _disponibilidad is None:
+        from .continuum import Disponibilidad
+
+        ajustes = get_ajustes()
+        _disponibilidad = Disponibilidad(ajustes.continuum_ttl, ajustes.continuum_sondeo)
+    return _disponibilidad
+
+
 def fabrica_modelo(ajustes):
-    """El LLM que usa el agente. Las pruebas lo sustituyen por uno falso."""
-    from .agente import modelo_ollama
+    """El LLM que usa el agente: el continuo Edge-Cloud. Las pruebas lo sustituyen por uno falso."""
+    from .agente import modelo_continuo
 
-    return modelo_ollama(ajustes)
+    return modelo_continuo(ajustes, disponibilidad())
 
 
-def fabrica_clasificador(ajustes):
-    """El filtro de alcance (None si está desactivado). Las pruebas lo sustituyen."""
+def fabrica_clasificador(ajustes, llm=None):
+    """El filtro de alcance (None si está desactivado), sobre el mismo continuo que el agente."""
     if not ajustes.filtro:
         return None
     from .agente import clasificador_ollama
 
-    return clasificador_ollama(ajustes)
+    return clasificador_ollama(ajustes, llm)
 
 
 def obtener_asistente(request: Request):
@@ -87,16 +109,17 @@ def obtener_asistente(request: Request):
         from .agente import Asistente
 
         ajustes = get_ajustes()
+        llm = fabrica_modelo(ajustes)
         _asistente = Asistente(
-            request.app, fabrica_modelo(ajustes), ajustes, auditoria(), clasificador=fabrica_clasificador(ajustes)
+            request.app, llm, ajustes, auditoria(), clasificador=fabrica_clasificador(ajustes, llm)
         )
     return _asistente
 
 
 def reiniciar() -> None:
     """Olvida el agente y la auditoría en memoria (para las pruebas)."""
-    global _asistente, _auditoria
-    _asistente, _auditoria = None, None
+    global _asistente, _auditoria, _disponibilidad
+    _asistente, _auditoria, _disponibilidad = None, None, None
     _en_curso.clear()
 
 
@@ -120,38 +143,51 @@ def _sse(eventos: AsyncIterator[dict], primero: dict | None = None) -> Streaming
 
 @router.get("/estado", response_model=EstadoAsistente)
 async def estado() -> EstadoAsistente:
+    """Comprueba de nuevo cada nivel del continuo (Cloud → Fog → Edge) y dice cuál se usaría."""
+    from .continuum import leer_niveles
+
     ajustes = get_ajustes()
     faltan = faltan_dependencias()
-    ollama_ok = modelo_ok = False
-    motivo = None
-    url = ajustes.ollama_url_visible
-    try:
-        async with httpx.AsyncClient(timeout=5, headers=ajustes.cabeceras_ollama) as cliente:
-            respuesta = await cliente.get(f"{ajustes.ollama_url}/api/tags")
-        if respuesta.status_code in (401, 403):
-            raise PermissionError
-        respuesta.raise_for_status()
-        ollama_ok = True
-        nombres = {m.get("name", "") for m in respuesta.json().get("models", [])}
-        buscado = ajustes.modelo if ":" in ajustes.modelo else f"{ajustes.modelo}:latest"
-        modelo_ok = buscado in nombres
-        if not modelo_ok:
-            motivo = f"Ollama no tiene el modelo «{ajustes.modelo}». Descárgalo con «ollama pull {ajustes.modelo}»."
-    except PermissionError:
-        motivo = f"Ollama ({url}) rechaza la autenticación (HTTP {respuesta.status_code}): revisa NEMOTEL_OLLAMA_TOKEN."
-    except (httpx.HTTPError, ValueError):
-        motivo = f"No se puede conectar con Ollama en {url}. Comprueba que está en marcha («ollama serve») y NEMOTEL_OLLAMA_URL."
+    niveles = leer_niveles(ajustes)
+    disp = disponibilidad()
+    await asyncio.gather(*(disp.estado(n, forzar=True) for n in niveles))
+    estados = []
+    responde = False
+    for n in niveles:
+        sonda = disp.ultima(n)
+        responde = responde or bool(sonda and sonda.responde)
+        estados.append(
+            EstadoNivel(
+                nombre=n.nombre,
+                etiqueta=n.etiqueta,
+                url=n.url_visible,
+                modelo=n.modelo,
+                token=n.token is not None,
+                disponible=bool(sonda and sonda.disponible),
+                motivo=sonda.motivo if sonda else None,
+            )
+        )
+    activo = next((e for e in estados if e.disponible), None)
+    principal = activo or estados[-1]  # sin ninguno disponible, se informa de Edge (el caso base)
     if faltan:
         motivo = f"Faltan dependencias del asistente ({', '.join(faltan)}): pip install -r requirements.txt"
+    elif activo is None:
+        motivo = "Ningún nivel del continuo Edge-Cloud está disponible. " + "; ".join(
+            f"{e.etiqueta}: {e.motivo}" for e in estados
+        )
+    else:
+        motivo = None
     return EstadoAsistente(
-        disponible=not faltan and ollama_ok and modelo_ok,
-        modelo=ajustes.modelo,
-        ollama_url=url,
-        token=ajustes.ollama_token is not None,
-        ollama_ok=ollama_ok,
-        modelo_ok=modelo_ok,
+        disponible=not faltan and activo is not None,
+        modelo=principal.modelo,
+        ollama_url=principal.url,
+        token=principal.token,
+        ollama_ok=responde,
+        modelo_ok=activo is not None,
         dependencias_ok=not faltan,
         motivo=motivo,
+        nivel=activo.nombre if activo else None,
+        niveles=estados,
     )
 
 

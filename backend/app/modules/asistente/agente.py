@@ -43,7 +43,8 @@ from typing_extensions import TypedDict
 
 from .ajustes import AjustesAsistente
 from .auditoria import Auditoria
-from .herramientas import POR_NOMBRE, ErrorHerramienta, cliente_interno, esquemas, leer, proponer, revisar, validar
+from .continuum import AUTOR_INTERNO, ETIQUETAS, Disponibilidad, ModeloContinuo, Nivel, SinNiveles, leer_niveles
+from .herramientas import POR_NOMBRE, ErrorHerramienta, cliente_interno, consultar, esquemas, proponer, revisar, validar
 from .pensamiento import FiltroPensamiento, sin_pensamiento
 from .prompt import (
     CLASIFICADOR,
@@ -59,7 +60,7 @@ from .prompt import (
 from .schemas import MensajeHilo, Propuesta
 
 
-AUTOR_CORRECCION = "nemotel"  # nombre de los avisos del sistema al modelo (no se muestran al operador)
+AUTOR_CORRECCION = AUTOR_INTERNO  # nombre de los avisos del sistema al modelo (no se muestran al operador)
 
 
 class Estado(TypedDict):
@@ -107,27 +108,41 @@ def texto_decision(decision: dict) -> str:
     return f"El operador ha aprobado la acción, pero ha fallado: {decision.get('resultado', '')}"
 
 
-def modelo_ollama(ajustes: AjustesAsistente, **opciones):
-    """El LLM de verdad. Se importa aquí para que las pruebas no necesiten langchain-ollama."""
+def modelo_ollama(ajustes: AjustesAsistente, nivel: Nivel | None = None, **opciones):
+    """El LLM de verdad, de un nivel del continuo (o, sin nivel, el Ollama de NEMOTEL_OLLAMA_*).
+    Se importa aquí para que las pruebas no necesiten langchain-ollama."""
     from langchain_ollama import ChatOllama
 
+    url, modelo, cabeceras, timeout = (
+        (nivel.url, nivel.modelo, nivel.cabeceras, nivel.timeout)
+        if nivel
+        else (ajustes.ollama_url, ajustes.modelo, ajustes.cabeceras_ollama, ajustes.ollama_timeout)
+    )
     return ChatOllama(
         **opciones,
-        model=ajustes.modelo,
-        base_url=ajustes.ollama_url,
+        model=modelo,
+        base_url=url,
         temperature=ajustes.temperatura,
-        num_ctx=ajustes.contexto,
+        num_ctx=nivel.contexto if nivel else ajustes.contexto,
         # reasoning=True: Ollama devuelve el razonamiento aparte (no llega al texto del operador)
         reasoning=ajustes.razonar,
         # Token (Ollama en otra máquina, detrás de un proxy) y tiempo máximo de cada respuesta
-        client_kwargs={"headers": ajustes.cabeceras_ollama, "timeout": ajustes.ollama_timeout},
+        client_kwargs={"headers": cabeceras, "timeout": timeout},
     )
 
 
-def clasificador_ollama(ajustes: AjustesAsistente):
-    """Filtro de alcance: ¿trata el mensaje de la red del laboratorio? Usa el mismo modelo y el mismo
-    contexto que el agente (si no, Ollama lo recargaría) y respuestas muy cortas."""
-    llm = modelo_ollama(ajustes, num_predict=None if ajustes.razonar else 8)
+def modelo_continuo(ajustes: AjustesAsistente, disponibilidad: Disponibilidad | None = None) -> ModeloContinuo:
+    """El modelo del agente: en cada llamada, el nivel más potente disponible (Cloud → Fog → Edge)."""
+    disponibilidad = disponibilidad or Disponibilidad(ajustes.continuum_ttl, ajustes.continuum_sondeo)
+    return ModeloContinuo(
+        leer_niveles(ajustes), lambda nivel, **opciones: modelo_ollama(ajustes, nivel, **opciones), disponibilidad
+    )
+
+
+def clasificador_ollama(ajustes: AjustesAsistente, llm: ModeloContinuo | None = None):
+    """Filtro de alcance: ¿trata el mensaje de la red del laboratorio? Usa el mismo continuo que el
+    agente (mismo nivel, modelo y contexto: si no, Ollama lo recargaría) y respuestas muy cortas."""
+    llm = (llm or modelo_continuo(ajustes)).con_opciones(num_predict=None if ajustes.razonar else 8)
 
     async def clasificar(texto: str, anterior: str | None) -> bool:
         respuesta = await llm.ainvoke(
@@ -195,12 +210,17 @@ class Asistente:
         correccion = None
         if promete_accion(texto) and not self._hubo_accion(estado["messages"]):
             correccion = CORRECCION  # dice que ha propuesto algo sin llamar a la herramienta
-        elif da_datos(texto) and not self._consulto(estado["messages"]):
+        elif da_datos(texto, self._texto_conversacion(estado["messages"])) and not self._consulto(estado["messages"]):
             correccion = CORRECCION_SIN_DATOS  # da cifras sin haber consultado nada
         if correccion:
             aviso = HumanMessage(content=correccion, name=AUTOR_CORRECCION, id=uuid.uuid4().hex)
             cambios.update(messages=[respuesta, aviso], corregido=True)
         return cambios
+
+    @staticmethod
+    def _texto_conversacion(mensajes) -> str:
+        """Todo lo dicho y consultado hasta ahora (completo, aunque al modelo le llegue recortado)."""
+        return "\n".join(texto_de(m.content) for m in mensajes)
 
     @staticmethod
     def _consulto(mensajes) -> bool:
@@ -238,13 +258,17 @@ class Asistente:
         llamadas = estado["messages"][-1].tool_calls
         anteriores = [texto_de(m.content) for m in estado["messages"] if isinstance(m, ToolMessage)]
         salida: dict[str, str] = {}
+        artefactos: dict[str, dict] = {}
 
         async with cliente_interno(self._app) as cliente:
             propuesta = await self._revisar_accion(cliente, llamadas, anteriores, hilo_id, salida)
-            await self._ejecutar_lecturas(cliente, llamadas, propuesta, salida)
+            await self._ejecutar_lecturas(cliente, llamadas, propuesta, salida, artefactos)
 
+        # El artefacto viaja con el resultado, pero no se envía al modelo (solo a la interfaz)
         mensajes = [
-            ToolMessage(content=salida[c["id"]], tool_call_id=c["id"], name=c["name"]) for c in llamadas if c["id"] in salida
+            ToolMessage(content=salida[c["id"]], tool_call_id=c["id"], name=c["name"], artifact=artefactos.get(c["id"]))
+            for c in llamadas
+            if c["id"] in salida
         ]
         return {"messages": mensajes, "propuesta": propuesta}
 
@@ -269,8 +293,9 @@ class Asistente:
         return proponer(herramienta, args, llamada["id"], hilo_id, revision.aviso).model_dump(mode="json")
 
     @staticmethod
-    async def _ejecutar_lecturas(cliente, llamadas, propuesta, salida) -> None:
-        """Las demás llamadas (las lecturas) se ejecutan y su resultado queda en `salida`."""
+    async def _ejecutar_lecturas(cliente, llamadas, propuesta, salida, artefactos) -> None:
+        """Las demás llamadas (las lecturas) se ejecutan y su resultado queda en `salida`. Si una lectura
+        trae artefacto (p. ej. la tarjeta de estado de `salud`), se guarda en `artefactos`."""
         for llamada in llamadas:
             if llamada["id"] in salida or (propuesta and llamada["id"] == propuesta["id"]):
                 continue
@@ -279,7 +304,9 @@ class Asistente:
             except ErrorHerramienta as error:
                 salida[llamada["id"]] = str(error)
                 continue
-            salida[llamada["id"]] = await leer(cliente, herramienta, args)
+            salida[llamada["id"]], artefacto = await consultar(cliente, herramienta, args)
+            if artefacto:
+                artefactos[llamada["id"]] = artefacto
 
     @staticmethod
     def _tras_herramientas(estado: Estado) -> str:
@@ -320,15 +347,35 @@ class Asistente:
     async def mensajes(self, hilo_id: str) -> list[MensajeHilo]:
         instantanea = await self.grafo.aget_state(self._config(hilo_id))
         resultado = []
-        for m in (instantanea.values or {}).get("messages", []):
+        mensajes = (instantanea.values or {}).get("messages", [])
+        for i, m in enumerate(mensajes):
             if isinstance(m, HumanMessage) and m.name == AUTOR_CORRECCION:
                 continue
+            siguiente = mensajes[i + 1] if i + 1 < len(mensajes) else None
+            corregida = isinstance(siguiente, HumanMessage) and siguiente.name == AUTOR_CORRECCION
+            if isinstance(m, AIMessage) and corregida and siguiente.content == CORRECCION_SIN_DATOS:
+                continue  # respuesta con cifras sin consultar: no se mostró en vivo, tampoco aquí
             if isinstance(m, HumanMessage):
                 resultado.append(MensajeHilo(rol="usuario", texto=texto_de(m.content)))
             elif isinstance(m, AIMessage) and sin_pensamiento(texto_de(m.content)):
-                resultado.append(MensajeHilo(rol="asistente", texto=sin_pensamiento(texto_de(m.content))))
+                nivel = (getattr(m, "response_metadata", None) or {}).get("nivel")
+                resultado.append(
+                    MensajeHilo(rol="asistente", texto=sin_pensamiento(texto_de(m.content)), nivel=nivel)
+                )
             elif isinstance(m, ToolMessage):
-                resultado.append(MensajeHilo(rol="herramienta", texto=texto_de(m.content)[:500], nombre=m.name))
+                # Las tarjetas también vuelven al recuperar la conversación (p. ej. al cambiar de pestaña)
+                estado = m.artifact if m.name == "salud" and isinstance(m.artifact, dict) else None
+                es_accion = (h := POR_NOMBRE.get(m.name or "")) is not None and h.tipo == "accion"
+                propuesta = self.auditoria.obtener(m.tool_call_id) if es_accion else None
+                resultado.append(
+                    MensajeHilo(
+                        rol="herramienta",
+                        texto=texto_de(m.content)[:500],
+                        nombre=m.name,
+                        estado=estado,
+                        propuesta=propuesta,
+                    )
+                )
         return resultado
 
     async def _correr(self, entrada, hilo_id: str, consulto: bool = False) -> AsyncIterator[dict]:
@@ -362,6 +409,8 @@ class _Traductor:
     def __init__(self, auditoria, consulto: bool):
         self._auditoria = auditoria
         self.consulto = consulto  # ¿ha consultado ya el modelo alguna herramienta en esta pregunta?
+        self.nivel_avisado = None  # último nivel del continuo comunicado a la interfaz en esta respuesta
+        self.recorte_avisado = False
         self._nueva_respuesta()
 
     def _nueva_respuesta(self) -> None:
@@ -390,6 +439,11 @@ class _Traductor:
     def _actualizacion(self, nodo: str, valor) -> Iterator[dict]:
         if nodo == "__interrupt__":
             yield from self._propuestas(valor)
+        elif nodo == "herramientas" and valor:
+            # Tarjeta de estado: sale de los datos consultados, no del texto del modelo
+            for m in valor.get("messages", []):
+                if isinstance(m, ToolMessage) and m.name == "salud" and m.artifact:
+                    yield {"tipo": "estado", "estado": m.artifact}
         elif nodo == "filtro" and valor:  # fuera de alcance: el rechazo fijo
             yield {"tipo": "texto", "texto": texto_de(valor["messages"][-1].content)}
         elif nodo == "modelo" and valor:
@@ -412,6 +466,7 @@ class _Traductor:
             texto = ""  # respuesta sin datos consultados: no se enseña
         if texto:
             yield {"tipo": "texto", "texto": texto}
+        yield from self._nivel_y_recorte(mensaje)
         self._nueva_respuesta()
         for llamada in getattr(mensaje, "tool_calls", None) or []:
             self.consulto = True
@@ -425,7 +480,34 @@ class _Traductor:
             yield {"tipo": "aviso", "detalle": detalle}
 
 
+    def _nivel_y_recorte(self, mensaje) -> Iterator[dict]:
+        """Qué nivel del continuo Edge-Cloud ha respondido y si la conversación no cabía en su contexto."""
+        metadatos = getattr(mensaje, "response_metadata", None) or {}
+        nivel = metadatos.get("nivel")
+        if nivel and nivel != self.nivel_avisado:
+            self.nivel_avisado = nivel
+            yield {
+                "tipo": "nivel",
+                "nivel": nivel,
+                "etiqueta": ETIQUETAS.get(nivel, nivel),
+                "modelo": metadatos.get("nivel_modelo"),
+            }
+        if (metadatos.get("recortados") or 0) and not self.recorte_avisado:
+            self.recorte_avisado = True
+            yield {
+                "tipo": "aviso",
+                "detalle": (
+                    f"La conversación no cabe entera en el contexto de "
+                    f"{ETIQUETAS.get(metadatos.get('nivel'), 'este nivel')} "
+                    f"({metadatos.get('nivel_contexto')} tokens): se le ha enviado "
+                    f"{metadatos.get('recorte')}. Aquí la sigues viendo completa."
+                ),
+            }
+
+
 def explicar_error(error: Exception, ajustes: AjustesAsistente) -> str:
+    if isinstance(error, SinNiveles):
+        return str(error)  # ya dice qué le pasa a cada nivel
     texto = str(error) or type(error).__name__
     bajo = texto.lower()
     url = ajustes.ollama_url_visible

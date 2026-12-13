@@ -93,20 +93,26 @@ CORRECCION_SIN_DATOS = (
 )
 
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
-_PALABRA_CON_CIFRAS = re.compile(r"[\w.:-]*\d[\w.:-]*")
+_PALABRA_CON_CIFRAS = re.compile(r"[\w.,:-]*\d[\w.,:-]*")  # «6,96» es una sola cifra
 _ENUMERACION = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)  # «1. Consultar…»: no es un dato
+
+
+def _palabras(texto: str) -> set[str]:
+    """Palabras con cifras de un texto, normalizadas («6,96» y «6.96» son la misma)."""
+    return {p.strip(".,:-").replace(",", ".") for p in _PALABRA_CON_CIFRAS.findall(texto or "")}
 
 
 def _palabras_conocidas() -> set[str]:
     """Palabras con cifras que ya da el prompt de sistema: «5G», «n3», «00101», «gnb0»…"""
-    return {p.strip(".:-") for p in _PALABRA_CON_CIFRAS.findall(prompt_sistema())}
+    return _palabras(prompt_sistema())
 
 
-def da_datos(texto: str) -> bool:
-    """¿La respuesta trae cifras que no vienen del prompt de sistema?"""
-    conocidas = _palabras_conocidas()
-    texto = _ENUMERACION.sub("", texto or "")
-    restantes = [p for p in _PALABRA_CON_CIFRAS.findall(texto) if p.strip(".:-") not in conocidas]
+def da_datos(texto: str, conversacion: str = "") -> bool:
+    """¿La respuesta trae cifras que no vienen ni del prompt de sistema ni de la conversación? Las que ya
+    salieron antes (datos consultados, respuestas anteriores, lo que dijo el operador) no son inventadas:
+    p. ej. al recordar un valor tras cambiar de nivel del continuo."""
+    conocidas = _palabras_conocidas() | _palabras(conversacion)
+    restantes = _palabras(_ENUMERACION.sub("", texto or "")) - conocidas
     return any(_NUMERO.search(p) for p in restantes)
 
 
