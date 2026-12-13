@@ -2523,7 +2523,7 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 
 Sin corregir a propósito (parte de demostración o decisión pendiente del equipo); detalle en la sección 4.51:
 
-- [ ] **DNS rebinding en las lecturas:** solo Logs y las acciones comprueban el `Host`. Un middleware global de `Host` local (`127.0.0.1`, `localhost`, `::1`) cerraría las demás rutas GET y `/asistente/chat`.
+- [ ] **Protección contra DNS rebinding en las lecturas** (decidido dejarlo como pendiente). Las acciones con efecto ya exigen el token y Logs comprueba el `Host`, pero las rutas de lectura (Salud, Seguridad UE, Resumen) y el chat del Asistente no validan la cabecera `Host`. Una web maliciosa podría leer el estado del laboratorio si el operador la abre mientras NEMOTEL está en marcha; no podría ejecutar acciones. Mejora propuesta: un middleware global que solo acepte `127.0.0.1`, `localhost` y `::1`. Se deja fuera del alcance por ser una demo en un equipo de laboratorio.
 - [ ] **Seguridad UE lee `/tmp/ue.log` por defecto** (es donde escribe srsue si `ue_zmq.conf` no fija otro): otro usuario del equipo podría crear evidencias falsas. Fijar el log en la carpeta del laboratorio.
 - [ ] **`shell=True` en `seguridad_ue/acciones.py`:** ningún valor viene de la petición, pero `NEMOTEL_UE_NETNS` no se valida; pasar a listas de argumentos.
 - [ ] **Token como root:** crear el fichero con `O_NOFOLLOW | O_EXCL` y `fchmod`/`fchown`.
