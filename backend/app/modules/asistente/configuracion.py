@@ -3,8 +3,11 @@
 Solo se pueden cambiar los parámetros de PARAMETROS, cada uno con sus valores válidos: el modelo nunca
 escribe texto libre en un fichero. Ficheros (los mismos que usan scripts/lab.sh y el módulo Laboratorio):
 
-  gNB  NEMOTEL_GNB_CONFIG, o gnb_zmq.yaml junto a las configuraciones de los UEs   (YAML de OCUDU/srsRAN)
-  UEs  NEMOTEL_UE_CONFIGS, por defecto <laboratorio>/Config/ue_zmq*.conf; el UE es su `netns` (INI de srsUE)
+  gNB   NEMOTEL_GNB_CONFIG, o gnb_zmq.yaml junto a las configuraciones de los UEs   (YAML de OCUDU/srsRAN)
+  UEs   NEMOTEL_UE_CONFIGS, por defecto <laboratorio>/Config/ue_zmq*.conf; el UE es su `netns` (INI de srsUE)
+  core  NEMOTEL_CORE_ENV, o open5gs/open5gs.env de la carpeta docker de OCUDU (CLAVE=valor). Docker
+        Compose lo lee al crear el contenedor: el cambio se aplica al reiniciar el core, que lo recrea.
+        Su open5gs-5gc.yml va dentro de la imagen (cambiarlo exige reconstruirla): queda fuera.
 
 Cómo se cambia: solo la línea del parámetro, conservando la sangría y el comentario de la línea (el resto
 del fichero, con sus comentarios, queda igual); si no existe, se añade en su sección. Después se vuelve a
@@ -28,7 +31,9 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -48,19 +53,29 @@ class Parametro:
     maximo: float | None = None
     riesgo: str = "bajo"
     entero: bool = False  # el número no admite decimales
+    patron: str | None = None  # o un texto que cumpla este patrón
+    zona: bool = False  # o una zona horaria (Europe/Madrid)
     lista: bool = False  # valores separados por comas, en cualquier orden («nas,mac_nr»)
 
     @property
     def seccion(self) -> str:
-        return self.nombre.split(".", 1)[0]
+        return self.nombre.split(".", 1)[0] if "." in self.nombre else ""
 
     @property
     def clave(self) -> str:
-        return self.nombre.split(".", 1)[1]
+        return self.nombre.split(".", 1)[-1]
 
     def validar(self, valor: str) -> str:
         """El valor normalizado, o ValueError con el motivo."""
         valor = str(valor).strip()
+        if self.zona:
+            if valor not in _zonas():
+                raise ValueError(f"«{self.nombre}» es una zona horaria, p. ej. Europe/Madrid o UTC")
+            return valor
+        if self.patron is not None:
+            if not re.fullmatch(self.patron, valor):
+                raise ValueError(f"«{self.nombre}»: {self.rango()}")
+            return valor
         if self.valores is not None:
             if self.lista:
                 partes = [x.strip() for x in valor.lower().split(",") if x.strip()]
@@ -86,6 +101,8 @@ class Parametro:
             return False
         if self.lista:
             return {x.strip() for x in a.lower().split(",")} == {x.strip() for x in b.split(",")}
+        if self.zona or self.patron is not None:
+            return a == b
         if self.valores is None:
             try:
                 return float(a) == float(b)
@@ -94,6 +111,10 @@ class Parametro:
         return a.lower() == b
 
     def rango(self) -> str:
+        if self.zona:
+            return "una zona horaria (p. ej. Europe/Madrid o UTC)"
+        if self.patron is not None:
+            return "de 1 a 24 letras, números, puntos, guiones o guiones bajos (sin espacios)"
         return ", ".join(self.valores) if self.valores is not None else f"{self.minimo:g} a {self.maximo:g}"
 
 
@@ -111,8 +132,28 @@ PARAMETROS = [
     Parametro("pcap.enable", "ue", "Capturas del UE: none, o una lista con mac_nr y nas.", ("none", "mac_nr", "nas"), lista=True),
     Parametro("rf.tx_gain", "ue", "Ganancia de transmisión de la radio del UE (dB)." + ZMQ, minimo=0, maximo=90, riesgo="medio"),
     Parametro("rf.rx_gain", "ue", "Ganancia de recepción de la radio del UE (dB)." + ZMQ, minimo=0, maximo=90, riesgo="medio"),
+    # Core (open5gs.env): solo lo que no rompe el laboratorio. MCC/MNC deben coincidir con el gNB, el UE y los
+    # abonados; UE_IP_BASE, con las rutas de lab.sh; las IP, con la red de Docker; SUBSCRIBER_DB lleva las claves.
+    Parametro("DEBUG", "core", "Open5GS en modo depuración (registro mucho más detallado).", ("true", "false")),
+    Parametro("NETWORK_NAME_FULL", "core", "Nombre largo de la red que el core envía al UE.", patron=r"[A-Za-z0-9._-]{1,24}"),
+    Parametro("NETWORK_NAME_SHORT", "core", "Nombre corto de la red que el core envía al UE.", patron=r"[A-Za-z0-9._-]{1,24}"),
+    Parametro("TZ", "core", "Zona horaria del core, que también envía al UE.", zona=True),
 ]
 NOMBRES = tuple(sorted({p.nombre for p in PARAMETROS}))
+
+
+@cache
+def _zonas() -> frozenset[str]:
+    import zoneinfo
+
+    return frozenset(zoneinfo.available_timezones())
+
+
+def tipo_de(elemento: str) -> str:
+    return elemento if elemento in ("gnb", "core") else "ue"
+
+
+NOMBRE_ELEMENTO = {"gnb": "el gNB", "core": "el core", "ue": "un UE"}
 
 
 class ErrorConfiguracion(Exception):
@@ -120,12 +161,12 @@ class ErrorConfiguracion(Exception):
 
 
 def parametro(elemento: str, nombre: str) -> Parametro:
-    tipo = "gnb" if elemento == "gnb" else "ue"
+    tipo = tipo_de(elemento)
     for p in PARAMETROS:
         if p.nombre == nombre and p.elementos == tipo:
             return p
     validos = ", ".join(p.nombre for p in PARAMETROS if p.elementos == tipo)
-    raise ErrorConfiguracion(f"«{nombre}» no se puede cambiar en {'el gNB' if tipo == 'gnb' else 'un UE'}. Se puede: {validos}.")
+    raise ErrorConfiguracion(f"«{nombre}» no se puede cambiar en {NOMBRE_ELEMENTO[tipo]}. Se puede: {validos}.")
 
 
 # --- Ficheros ---------------------------------------------------------------------------------------
@@ -136,7 +177,31 @@ def ficheros(env: dict[str, str] | None = None) -> dict[str, Path]:
     env = os.environ if env is None else env
     patron = Path(descubrir_ues.patron_de_configuraciones(env))
     gnb = Path(os.path.expanduser(env["NEMOTEL_GNB_CONFIG"])) if env.get("NEMOTEL_GNB_CONFIG") else patron.parent / "gnb_zmq.yaml"
-    return {"gnb": gnb, **{ue.id: ue.config for ue in descubrir_ues.descubrir(env)}}
+    return {"gnb": gnb, "core": fichero_core(env), **{ue.id: ue.config for ue in descubrir_ues.descubrir(env)}}
+
+
+def fichero_core(env: dict[str, str] | None = None) -> Path:
+    """El open5gs.env que usa el docker-compose de OCUDU (mismo criterio que scripts/lab.sh)."""
+    from ..seguridad_ue.ajustes import _ocudu_por_defecto
+
+    env = os.environ if env is None else env
+    if env.get("NEMOTEL_CORE_ENV"):
+        return Path(os.path.expanduser(env["NEMOTEL_CORE_ENV"]))
+    docker = Path(os.path.expanduser(env["NEMOTEL_OCUDU_DOCKER"])) if env.get("NEMOTEL_OCUDU_DOCKER") else _ocudu_por_defecto()
+    return docker / env.get("OPEN_5GS_ENV_FILE", "open5gs/open5gs.env")
+
+
+def entorno_del_contenedor(env: dict[str, str] | None = None) -> dict[str, str] | None:
+    """Las variables con las que arrancó el contenedor del core (docker inspect), o None si no se sabe."""
+    env = os.environ if env is None else env
+    try:
+        salida = subprocess.run(
+            ["docker", "inspect", "-f", "{{json .Config.Env}}", env.get("NEMOTEL_CORE_CONTAINER", "open5gs_5gc")],
+            capture_output=True, text=True, timeout=5, check=True,
+        ).stdout
+        return dict(v.split("=", 1) for v in json.loads(salida) if "=" in v)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
 
 
 def fichero(elemento: str, env: dict[str, str] | None = None) -> Path:
@@ -155,8 +220,21 @@ def huella(texto: str) -> str:
 # --- Leer un valor ---------------------------------------------------------------------------------
 
 
-def leer_valor(texto: str, es_yaml: bool, p: Parametro) -> str | None:
-    if es_yaml:
+def _leer_env(texto: str, clave: str) -> str | None:
+    valor = None
+    for linea in texto.splitlines():  # la última aparición manda, como en Docker Compose
+        m = re.match(rf"^\s*{re.escape(clave)}\s*=(.*)$", linea)
+        if m:
+            valor = re.sub(r"\s+#.*$", "", m.group(1)).strip().strip("\"'")
+    return valor
+
+
+def leer_valor(texto: str, formato: str | bool, p: Parametro) -> str | None:
+    """formato: «yaml», «ini» o «env» (True/False: yaml/ini)."""
+    formato = {True: "yaml", False: "ini"}.get(formato, formato)
+    if formato == "env":
+        return _leer_env(texto, p.clave)
+    if formato == "yaml":
         try:
             datos = yaml.safe_load(texto) or {}
         except yaml.YAMLError as error:
@@ -177,15 +255,26 @@ def valores(env: dict[str, str] | None = None) -> dict:
     """Los valores actuales de los parámetros que se pueden cambiar, por elemento."""
     resultado = {}
     for elemento, ruta in ficheros(env).items():
-        tipo = "gnb" if elemento == "gnb" else "ue"
+        tipo = tipo_de(elemento)
         entrada: dict = {"fichero": str(ruta)}
         try:
             texto = ruta.read_text(encoding="utf-8")
-            entrada["valores"] = {p.nombre: leer_valor(texto, tipo == "gnb", p) for p in PARAMETROS if p.elementos == tipo}
+            entrada["valores"] = {p.nombre: leer_valor(texto, FORMATO[tipo], p) for p in PARAMETROS if p.elementos == tipo}
         except (OSError, ErrorConfiguracion) as error:
             entrada["error"] = str(error) if isinstance(error, ErrorConfiguracion) else f"no se puede leer: {error.strerror}"
+        if tipo == "core" and "valores" in entrada:
+            en_uso = entorno_del_contenedor(env)
+            if en_uso is not None:
+                # Lo que el contenedor tiene ahora: si difiere del fichero, falta reiniciar el core
+                entrada["en_uso"] = {k: en_uso.get(k) for k in entrada["valores"]}
+                entrada["pendiente_de_reiniciar"] = [
+                    k for k, v in entrada["valores"].items() if v is not None and en_uso.get(k) != v
+                ]
         resultado[elemento] = entrada
     return resultado
+
+
+FORMATO = {"gnb": "yaml", "ue": "ini", "core": "env"}
 
 
 # --- Cambiar una línea -----------------------------------------------------------------------------
@@ -246,6 +335,29 @@ def _cambiar_ini(texto: str, p: Parametro, valor: str) -> str:
     return "".join(lineas)
 
 
+def _cambiar_env(texto: str, p: Parametro, valor: str) -> str:
+    lineas = texto.splitlines(keepends=True)
+    for i in range(len(lineas) - 1, -1, -1):  # la última aparición es la que vale
+        m = re.match(rf"^(\s*{re.escape(p.clave)}\s*=)([^#\n]*?)(\s+#.*)?(\n?)$", lineas[i])
+        if m:
+            lineas[i] = f"{m.group(1)}{valor}{m.group(3) or ''}{m.group(4)}"
+            return "".join(lineas)
+    fin = "" if not texto or texto.endswith("\n") else "\n"
+    return f"{texto}{fin}{p.clave}={valor}\n"
+
+
+EDITORES = {"yaml": _cambiar_yaml, "ini": _cambiar_ini, "env": _cambiar_env}
+
+
+# Claves con secretos (las de la SIM y de los abonados): su valor no sale en el diff aunque sea una línea
+# de contexto, porque el diff va a la tarjeta, a la auditoría y al modelo.
+SECRETOS = re.compile(r"^([ +-]\s*(?:SUBSCRIBER_DB|k|opc|op)\s*[=:]\s*)\S.*$", re.IGNORECASE | re.MULTILINE)
+
+
+def _ocultar_secretos(diff: str) -> str:
+    return SECRETOS.sub(r"\1(oculto)", diff)
+
+
 @dataclass(frozen=True)
 class Cambio:
     elemento: str
@@ -270,21 +382,27 @@ def preparar(elemento: str, nombre: str, valor: str, env: dict[str, str] | None 
         original = ruta.read_text(encoding="utf-8")
     except OSError as error:
         raise ErrorConfiguracion(f"No se puede leer {ruta}: {error.strerror}") from None
-    es_yaml = elemento == "gnb"
-    anterior = leer_valor(original, es_yaml, p)
+    formato = FORMATO[tipo_de(elemento)]
+    anterior = leer_valor(original, formato, p)
     if p.igual(anterior, valor):
         raise ErrorConfiguracion(f"{p.nombre} de {elemento} ya vale {valor}: no hay nada que cambiar.")
-    nuevo = (_cambiar_yaml if es_yaml else _cambiar_ini)(original, p, valor)
-    if not p.igual(leer_valor(nuevo, es_yaml, p), valor) or _resto_cambiado(original, nuevo):  # la edición de la línea no ha dado lo esperado: no se toca
+    nuevo = EDITORES[formato](original, p, valor)
+    if not p.igual(leer_valor(nuevo, formato, p), valor) or _resto_cambiado(original, nuevo):  # la edición de la línea no ha dado lo esperado: no se toca
         raise ErrorConfiguracion(f"No se ha podido cambiar {p.nombre} en {ruta} de forma segura; cámbialo a mano.")
-    diff = "".join(
+    diff = _ocultar_secretos("".join(
         difflib.unified_diff(original.splitlines(keepends=True), nuevo.splitlines(keepends=True), str(ruta), str(ruta), n=1)
-    )
+    ))
     return Cambio(elemento, ruta, p, anterior, valor, original, nuevo, diff)
 
 
 def elemento_a_reiniciar(elemento: str) -> str:
-    return "reiniciar_gnb" if elemento == "gnb" else "reiniciar_ue"
+    return {"gnb": "reiniciar_gnb", "core": "reiniciar_core"}.get(elemento, "reiniciar_ue")
+
+
+def que_reiniciar(elemento: str) -> str:
+    if elemento == "core":
+        return "el core (se recrea su contenedor; se cortan el gNB y los UEs)"
+    return "el gNB" if elemento == "gnb" else f"el UE {elemento}"
 
 
 # --- Aplicar y revertir ------------------------------------------------------------------------------
@@ -319,7 +437,7 @@ def aplicar(
         cambio.ruta.write_text(cambio.nuevo, encoding="utf-8")
     except OSError as error:
         raise ErrorConfiguracion(f"No se pudo escribir {cambio.ruta}: {error.strerror}") from None
-    reiniciar = "el gNB" if elemento == "gnb" else f"el UE {elemento}"
+    reiniciar = que_reiniciar(elemento)
     return (
         f"{nombre} de {elemento}: {cambio.anterior if cambio.anterior is not None else '(sin definir)'} → {cambio.valor} "
         f"en {cambio.ruta}. Copia guardada para revertir. Tendrá efecto al reiniciar {reiniciar}."

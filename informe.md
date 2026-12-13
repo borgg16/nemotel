@@ -2435,3 +2435,11 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Probado con los ficheros de ejemplo de OCUDU/srsRAN** que facilitó el usuario: el editor no toca claves homónimas anidadas (`cu_cp.amf.*`) y respeta la columna de los comentarios. El core queda fuera (configuración dentro de la imagen Docker).
 - **Evaluación:** casos `config` (Cloud) y `config_lectura` (Cloud y Edge), correctos.
 - **Pruebas:** 757 pasan (con una terminal disponible).
+
+### 2026-12-13 · Configuración del core desde el asistente
+
+- **Análisis** (con los ficheros del docker de OCUDU que facilitó el usuario): `lab.sh` arranca el core con `docker compose up -d 5gc`, que recrea el contenedor si cambia su configuración, incluido `open5gs.env` (`env_file`); `open5gs-5gc.yml` va dentro de la imagen. Por eso se puede cambiar `open5gs.env` y aplicarlo reiniciando el core, sin reconstruir. Pendiente de confirmar en el laboratorio que Compose lo recrea.
+- **Hecho:** el core como elemento de `cambiar_configuracion`: `DEBUG`, `NETWORK_NAME_FULL`, `NETWORK_NAME_SHORT` y `TZ`. Excluidos `MCC`/`MNC`, `UE_IP_BASE`, las IP y `SUBSCRIBER_DB`, que rompen el laboratorio o llevan claves.
+- **Pendiente de reiniciar:** `configuracion_laboratorio` compara el fichero con el entorno del contenedor (`docker inspect`) y dice qué cambios faltan por aplicar.
+- **Secretos:** el diff oculta los valores de `SUBSCRIBER_DB`, `k`, `opc` y `op` (salían como contexto junto a `DEBUG`).
+- **Evaluación:** caso `config_core` en Cloud, correcto. **Pruebas:** 762 pasan (con una terminal disponible).

@@ -51,12 +51,28 @@ netns = ue1
 """
 
 
+CORE = """\
+MONGODB_IP=127.0.0.1
+OPEN5GS_IP=10.53.1.2
+DEBUG=false
+SUBSCRIBER_DB=001010123456780,00112233445566778899aabbccddeeff,opc,63bfa50ee6523365ff14c1f45f88737d,8000,9,10.45.1.2
+NETWORK_NAME_FULL=OCUDU
+MCC=001
+
+# Timezone - this setting will also be conveyed by Open5GS towards UE; comment for UTC
+TZ=Europe/Madrid
+"""
+
+
 @pytest.fixture()
 def lab(tmp_path, monkeypatch):
     config = tmp_path / "Config"
     config.mkdir()
     (config / "gnb_zmq.yaml").write_text(GNB, encoding="utf-8")
     (config / "ue_zmq.conf").write_text(UE, encoding="utf-8")
+    (tmp_path / "open5gs.env").write_text(CORE, encoding="utf-8")
+    monkeypatch.setenv("NEMOTEL_CORE_ENV", str(tmp_path / "open5gs.env"))
+    monkeypatch.setattr(cfg, "entorno_del_contenedor", lambda env=None: None)  # sin Docker
     monkeypatch.setenv("NEMOTEL_LAB_CONFIG", str(config))
     monkeypatch.delenv("NEMOTEL_UE_CONFIGS", raising=False)
     monkeypatch.delenv("NEMOTEL_GNB_CONFIG", raising=False)
@@ -250,3 +266,44 @@ def test_la_ruta_de_lectura(asistente, lab):
     d = c.get("/api/asistente/configuracion").json()
     assert {"gnb", "ue1"} <= set(d["elementos"]) and d["elementos"]["ue1"]["valores"]["rf.rx_gain"] == "40"
     assert any(p["nombre"] == "ru_sdr.tx_gain" and p["valores"] == "0 a 90" for p in d["parametros"])
+
+
+# --- Core (open5gs.env) ------------------------------------------------------------------------------------
+
+
+def test_core_solo_lo_que_no_rompe_el_laboratorio(lab):
+    for nombre, valor, motivo in [
+        ("MCC", "214", "no se puede cambiar en el core"),  # debe coincidir con gNB, UE y abonados
+        ("UE_IP_BASE", "10.46.0", "no se puede cambiar"),
+        ("SUBSCRIBER_DB", "x", "no se puede cambiar"),
+        ("TZ", "Marte/Olympus", "zona horaria"),
+        ("NETWORK_NAME_FULL", "con espacios", "sin espacios"),
+        ("DEBUG", "FALSE", "ya vale false"),
+    ]:
+        with pytest.raises(cfg.ErrorConfiguracion, match=motivo):
+            cfg.preparar("core", nombre, valor)
+
+
+def test_core_cambia_su_linea_y_el_diff_no_ensena_las_claves(lab):
+    c = cfg.preparar("core", "DEBUG", "true")
+    assert cambiadas(CORE, c.nuevo) == [("DEBUG=false", "DEBUG=true")]
+    assert "SUBSCRIBER_DB=(oculto)" in c.diff and "00112233" not in c.diff and "63bfa50e" not in c.diff
+    c = cfg.preparar("core", "TZ", "UTC")
+    assert cambiadas(CORE, c.nuevo) == [("TZ=Europe/Madrid", "TZ=UTC")]
+    c = cfg.preparar("core", "NETWORK_NAME_SHORT", "NEMOTEL")  # no estaba: se añade al final
+    assert c.nuevo == CORE + "NETWORK_NAME_SHORT=NEMOTEL\n"
+
+
+def test_core_dice_que_se_aplica_al_recrear_el_contenedor(lab, tmp_path):
+    mensaje = cfg.aplicar("p1", "core", "DEBUG", "true", None, tmp_path / "resp")
+    assert "reiniciar el core (se recrea su contenedor" in mensaje
+    assert cfg.valores()["core"]["valores"]["DEBUG"] == "true"
+
+
+def test_core_cambios_pendientes_de_reiniciar(lab, monkeypatch):
+    cfg.aplicar("p1", "core", "DEBUG", "true", None, lab.parent / "resp")
+    monkeypatch.setattr(cfg, "entorno_del_contenedor", lambda env=None: {"DEBUG": "false", "TZ": "Europe/Madrid",
+                                                                       "NETWORK_NAME_FULL": "OCUDU"})
+    core = cfg.valores()["core"]
+    assert core["en_uso"]["DEBUG"] == "false" and core["pendiente_de_reiniciar"] == ["DEBUG"]
+    assert "SUBSCRIBER_DB" not in core["en_uso"]  # del contenedor solo se lee lo de la lista

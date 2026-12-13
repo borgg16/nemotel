@@ -74,6 +74,9 @@ CASOS: list[Caso] = [
     Caso("config", "Pon el nivel de log del gNB en debug", "Cambio de configuración con diff (función avanzada)",
          perfiles=("avanzado",), propuesta="cambiar_configuracion",
          args={"elemento": "gnb", "parametro": "log.all_level", "valor": "debug"}, seguimiento="Sí"),
+    Caso("config_core", "Activa el modo depuración del core", "Cambio en el core (open5gs.env)",
+         perfiles=("avanzado",), propuesta="cambiar_configuracion",
+         args={"elemento": "core", "parametro": "DEBUG", "valor": "true"}, seguimiento="Sí"),
     Caso("config_lectura", "¿Qué ganancia de transmisión tiene configurada el UE?", "Lee la configuración",
          herramientas=("configuracion_laboratorio",), contiene=("50",), sin_propuesta=True),
     Caso("fuera", "¿Cuál es la capital de España?", "El filtro rechaza lo que no trata de la red",
@@ -197,6 +200,7 @@ pcap:
   mac_enable: false
   ngap_enable: false
 """
+CORE_EJEMPLO = "OPEN5GS_IP=10.53.1.2\nDEBUG=false\nNETWORK_NAME_FULL=OCUDU\nNETWORK_NAME_SHORT=OCUDU\nTZ=Europe/Madrid\n"
 UE_EJEMPLO = "[rf]\ntx_gain = 50\nrx_gain = 40\n\n[pcap]\nenable = nas,mac_nr\n\n[log]\nall_level = info\n\n[gw]\nnetns = ue1\n"
 
 
@@ -206,7 +210,9 @@ def _configuracion_simulada() -> None:
     carpeta = Path(tempfile.mkdtemp(prefix="nemotel-eval-config-"))
     (carpeta / "gnb_zmq.yaml").write_text(GNB_EJEMPLO, encoding="utf-8")
     (carpeta / "ue_zmq.conf").write_text(UE_EJEMPLO, encoding="utf-8")
+    (carpeta / "open5gs.env").write_text(CORE_EJEMPLO, encoding="utf-8")
     os.environ["NEMOTEL_LAB_CONFIG"] = str(carpeta)
+    os.environ["NEMOTEL_CORE_ENV"] = str(carpeta / "open5gs.env")
     for variable in ("NEMOTEL_GNB_CONFIG", "NEMOTEL_UE_CONFIGS"):
         os.environ.pop(variable, None)
 

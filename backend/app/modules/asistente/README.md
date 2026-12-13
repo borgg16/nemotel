@@ -260,9 +260,18 @@ texto libre en un fichero.
 |---|---|---|
 | gNB | `NEMOTEL_GNB_CONFIG`, o `gnb_zmq.yaml` junto a las configuraciones de los UEs | `log.all_level`, `cu_cp.inactivity_timer` (1-7200 s), `pcap.mac_enable`, `pcap.ngap_enable`, `ru_sdr.tx_gain`, `ru_sdr.rx_gain` (0-90 dB) |
 | Cada UE (su `netns`) | `NEMOTEL_UE_CONFIGS`, por defecto `<laboratorio>/Config/ue_zmq*.conf` | `log.all_level`, `pcap.enable` (none o mac_nr y nas), `rf.tx_gain`, `rf.rx_gain` (0-90 dB) |
+| core | `NEMOTEL_CORE_ENV`, o `open5gs/open5gs.env` de la carpeta docker de OCUDU (`NEMOTEL_OCUDU_DOCKER`) | `DEBUG`, `NETWORK_NAME_FULL`, `NETWORK_NAME_SHORT` (sin espacios), `TZ` (zona horaria válida) |
 
-El core queda fuera: su configuración va dentro de la imagen Docker y de `open5gs.env`, y cambiarla exige
-reconstruir o recrear el contenedor.
+**El core.** Docker Compose lee `open5gs.env` al crear el contenedor, y `scripts/lab.sh` arranca el core con
+`docker compose up -d 5gc`, que lo recrea si su configuración ha cambiado: el cambio se aplica al
+**reiniciar el core** (que también para y vuelve a levantar el gNB y los UEs). Los abonados se conservan (volumen
+`open5gs-db`). Con `docker inspect`, `configuracion_laboratorio` dice además qué valores tiene en uso el
+contenedor y qué cambios están **pendientes de reiniciar**. No se pueden cambiar `MCC`/`MNC` (deben coincidir con
+el gNB, el UE y los abonados), `UE_IP_BASE` (las rutas de `lab.sh`), las IP (la red de Docker) ni
+`SUBSCRIBER_DB` (las claves). `open5gs-5gc.yml` va dentro de la imagen: cambiarlo exige reconstruirla.
+
+**Secretos.** El diff va a la tarjeta, a la auditoría y al modelo: los valores de `SUBSCRIBER_DB`, `k`, `opc` y
+`op` salen como «(oculto)» aunque sean solo líneas de contexto.
 
 - **Diff exacto en la tarjeta.** Solo cambia la línea del parámetro (conserva su sangría y su comentario);
   si falta, se añade en su sección. Se comprueba volviendo a leer el fichero que el valor es el pedido y

@@ -109,7 +109,7 @@ def pasos_de(args: "ArgsPlan") -> list[tuple["Herramienta", _Args]]:
 
 class ArgsConfig(_Args):
     elemento: str = Field(
-        pattern=r"^[A-Za-z0-9_-]{1,32}$", description="gnb, o el UE (su netns, p. ej. «ue1»): consulta configuracion_laboratorio."
+        pattern=r"^[A-Za-z0-9_-]{1,32}$", description="gnb, core, o el UE (su netns, p. ej. «ue1»): consulta configuracion_laboratorio."
     )
     parametro: Literal[cfg.NOMBRES] = Field(  # type: ignore[valid-type]
         description="El parámetro, como «sección.clave» (p. ej. log.all_level): los que lista configuracion_laboratorio."
@@ -278,9 +278,11 @@ HERRAMIENTAS: list[Herramienta] = [
     Herramienta(
         "configuracion_laboratorio",
         "lectura",
-        "Configuración del gNB y de cada UE: los parámetros que se pueden cambiar desde aquí, su valor actual "
-        "y sus valores válidos (nivel de los registros, capturas, temporizador de inactividad, ganancias). "
-        "Úsala si preguntan por la configuración o antes de proponer un cambio.",
+        "Configuración del gNB, de cada UE y del core: los parámetros que se pueden cambiar desde aquí, su "
+        "valor actual y sus valores válidos (nivel de los registros, capturas, temporizador de inactividad, "
+        "ganancias; en el core, modo depuración, nombre de la red y zona horaria). En el core también dice qué "
+        "cambios están pendientes de reiniciarlo. Úsala si preguntan por la configuración o antes de proponer "
+        "un cambio.",
         SinArgs,
         lambda a: "/api/asistente/configuracion",
     ),
@@ -304,7 +306,7 @@ HERRAMIENTAS: list[Herramienta] = [
     Herramienta(
         "cambiar_configuracion",
         "accion",
-        "PROPONE cambiar UN parámetro de la configuración del gNB o de un UE (solo los que lista "
+        "PROPONE cambiar UN parámetro de la configuración del gNB, de un UE o del core (solo los que lista "
         "configuracion_laboratorio, con un valor de su rango). La tarjeta muestra el diff exacto del fichero; "
         "se guarda una copia para poder revertirlo. El cambio no tiene efecto hasta reiniciar el elemento: "
         "cuando se aplique, ofrece al operador reiniciarlo con controlar_laboratorio. No lo ejecuta: muestra "
