@@ -215,6 +215,72 @@ def _es_del_operador(m) -> bool:
     return getattr(m, "type", None) == "human" and getattr(m, "name", None) != AUTOR_INTERNO
 
 
+def _es_consulta(m) -> bool:
+    """Un mensaje del asistente que pide herramientas (su resultado llega aparte, con type «tool»)."""
+    return m.type == "ai" and bool(getattr(m, "tool_calls", None))
+
+
+def _partir(mensajes: list) -> tuple[list, list, list]:
+    """(sistema, anteriores, actuales): el prompt de sistema, lo anterior a la pregunta actual y la
+    pregunta actual con sus consultas, que nunca se recortan."""
+    sistema = [mensajes[0]] if mensajes[0].type == "system" else []
+    resto = mensajes[len(sistema) :]
+    inicio = max((i for i, m in enumerate(resto) if _es_del_operador(m)), default=0)
+    return sistema, list(resto[:inicio]), list(resto[inicio:])
+
+
+class _Recortador:
+    """Quita de los mensajes anteriores, paso a paso, hasta que la petición cabe en el presupuesto."""
+
+    def __init__(self, anteriores: list, fijo: int, presupuesto: int):
+        self.anteriores = anteriores
+        self.fijo = fijo  # tokens que no se tocan: sistema, pregunta actual y nota del recorte
+        self.presupuesto = presupuesto
+        self.recorte = Recorte()
+
+    def cabe(self) -> bool:
+        return self.fijo + sum(_tokens(m) for m in self.anteriores) <= self.presupuesto
+
+    def quitar_consultas(self) -> None:
+        """1. Las consultas antiguas a herramientas: la llamada y su resultado, juntos."""
+        if self.cabe():
+            return
+        self.recorte.asistente += sum(1 for m in self.anteriores if _es_consulta(m))
+        self.anteriores = [m for m in self.anteriores if m.type != "tool" and not _es_consulta(m)]
+
+    def quitar_respuestas(self) -> None:
+        """2. Las respuestas antiguas del asistente (y avisos internos), de la más antigua a la más reciente."""
+        while not self.cabe():
+            i = next((i for i, m in enumerate(self.anteriores) if not _es_del_operador(m)), None)
+            if i is None:
+                return
+            self.recorte.asistente += self.anteriores[i].type == "ai"
+            del self.anteriores[i]
+
+    def acortar_operador(self) -> None:
+        """3. Los mensajes antiguos del operador largos se acortan, empezando por el más largo."""
+        for m in sorted(self.anteriores, key=lambda m: -len(_texto(m))):
+            if self.cabe() or len(_texto(m)) <= MAX_MENSAJE_ANTIGUO:
+                return
+            acortado = m.model_copy(update={"content": _texto(m)[:MAX_MENSAJE_ANTIGUO] + "…"})
+            self.anteriores[self.anteriores.index(m)] = acortado
+            self.recorte.operador_acortados += 1
+
+    def quitar_operador(self) -> None:
+        """4. Último recurso: los mensajes más antiguos del operador."""
+        while not self.cabe() and self.anteriores:
+            del self.anteriores[0]
+            self.recorte.operador_omitidos += 1
+
+
+def _con_nota(sistema: list, recorte: Recorte) -> list:
+    """El prompt de sistema con la nota que avisa al modelo de que la conversación va recortada."""
+    if not sistema:
+        return sistema
+    nota = NOTA_RECORTE.format(detalle=recorte.describir())
+    return [sistema[0].model_copy(update={"content": _texto(sistema[0]) + nota})]
+
+
 def ajustar_al_contexto(
     mensajes: list, contexto: int, extra: int = 0, reserva: int = RESERVA_RESPUESTA
 ) -> tuple[list, Recorte]:
@@ -226,50 +292,18 @@ def ajustar_al_contexto(
       3. el texto de los mensajes antiguos del operador más largos (se acortan);
       4. como último recurso, los mensajes más antiguos del operador.
     `extra` son tokens que ocupan otras cosas de la petición (p. ej. la definición de las herramientas)."""
-    recorte = Recorte()
     if not mensajes or any(not hasattr(m, "type") for m in mensajes):
-        return mensajes, recorte  # no son mensajes de chat: no se sabe recortarlos
+        return mensajes, Recorte()  # no son mensajes de chat: no se sabe recortarlos
     presupuesto = contexto - reserva - extra
     if sum(_tokens(m) for m in mensajes) <= presupuesto:
-        return mensajes, recorte
+        return mensajes, Recorte()
 
-    sistema = [mensajes[0]] if mensajes[0].type == "system" else []
-    resto = mensajes[len(sistema) :]
-    inicio = max((i for i, m in enumerate(resto) if _es_del_operador(m)), default=0)
-    anteriores, actuales = list(resto[:inicio]), list(resto[inicio:])
+    sistema, anteriores, actuales = _partir(mensajes)
     fijo = sum(_tokens(m) for m in sistema + actuales) + tokens_aprox(NOTA_RECORTE)
-
-    def cabe() -> bool:
-        return fijo + sum(_tokens(m) for m in anteriores) <= presupuesto
-
-    # 1. Consultas antiguas a herramientas
-    if not cabe():
-        recorte.asistente += sum(1 for m in anteriores if m.type == "ai" and getattr(m, "tool_calls", None))
-        anteriores = [
-            m for m in anteriores if m.type != "tool" and not (m.type == "ai" and getattr(m, "tool_calls", None))
-        ]
-    # 2. Respuestas antiguas del asistente (y avisos internos), de la más antigua a la más reciente
-    while not cabe():
-        i = next((i for i, m in enumerate(anteriores) if not _es_del_operador(m)), None)
-        if i is None:
-            break
-        recorte.asistente += anteriores[i].type == "ai"
-        del anteriores[i]
-    # 3. Mensajes antiguos del operador largos: se acortan, empezando por el más largo
-    for m in sorted(anteriores, key=lambda m: -len(_texto(m))):
-        if cabe() or len(_texto(m)) <= MAX_MENSAJE_ANTIGUO:
-            break
-        anteriores[anteriores.index(m)] = m.model_copy(update={"content": _texto(m)[:MAX_MENSAJE_ANTIGUO] + "…"})
-        recorte.operador_acortados += 1
-    # 4. Último recurso: los mensajes más antiguos del operador
-    while not cabe() and anteriores:
-        del anteriores[0]
-        recorte.operador_omitidos += 1
-
-    if sistema:
-        nota = NOTA_RECORTE.format(detalle=recorte.describir())
-        sistema = [sistema[0].model_copy(update={"content": _texto(sistema[0]) + nota})]
-    return sistema + anteriores + actuales, recorte
+    r = _Recortador(anteriores, fijo, presupuesto)
+    for paso in (r.quitar_consultas, r.quitar_respuestas, r.acortar_operador, r.quitar_operador):
+        paso()
+    return _con_nota(sistema, r.recorte) + r.anteriores + actuales, r.recorte
 
 
 # --- Modelo que recorre los niveles ----------------------------------------------------------
