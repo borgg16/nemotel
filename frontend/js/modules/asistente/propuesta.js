@@ -19,6 +19,19 @@ const ESTADO = {
   rechazada: { estado: "na", label: "Rechazada" },
 };
 
+// Comprobación del efecto tras ejecutarla (backend: verificacion.py)
+const VERIFICACION = {
+  verificada: { estado: "ok", label: "Verificada" },
+  no_verificada: { estado: "warning", label: "No verificada" },
+  error: { estado: "serious", label: "Error" },
+  sin_verificar: { estado: "nodata", label: "Sin verificar" },
+};
+
+export const insigniaVerificacion = (verificacion) =>
+  VERIFICACION[verificacion]
+    ? badge(VERIFICACION[verificacion].estado, { label: VERIFICACION[verificacion].label, compact: true })
+    : null;
+
 export const insigniaRiesgo = (riesgo) =>
   badge(RIESGO[riesgo]?.estado ?? "nodata", { label: RIESGO[riesgo]?.label ?? riesgo, compact: true });
 
@@ -33,6 +46,7 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
   let confirmarHasta = 0;
   const estadoEl = h("span", {}, insigniaEstado(propuesta.estado));
   const resultadoEl = h("p", { class: "as-prop__resultado", hidden: !propuesta.resultado }, propuesta.resultado ?? "");
+  const verificacionEl = h("p", { class: "as-prop__verificacion", hidden: true, role: "status" });
 
   const aprobar = h(
     "button",
@@ -92,6 +106,7 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
     h("p", { class: "as-prop__nota" }, "No se ejecuta nada hasta que lo apruebes. Queda en el registro de auditoría."),
     botones,
     resultadoEl,
+    verificacionEl,
   );
 
   function actualizar(nueva) {
@@ -100,6 +115,15 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
     botones.hidden = nueva.estado !== "propuesta";
     resultadoEl.hidden = !nueva.resultado;
     resultadoEl.textContent = nueva.resultado ?? "";
+    // ¿Ha surtido efecto? Primero «comprobando…» y después el resultado de la comprobación
+    verificacionEl.hidden = !nueva.verificacion;
+    if (nueva.verificacion === "verificando") {
+      verificacionEl.replaceChildren(icon("clock", { size: 14 }), "Comprobando que ha surtido efecto…");
+    } else if (nueva.verificacion) {
+      verificacionEl.replaceChildren(
+        ...[insigniaVerificacion(nueva.verificacion), nueva.verificacion_detalle].filter(Boolean),
+      );
+    }
   }
 
   actualizar(propuesta);

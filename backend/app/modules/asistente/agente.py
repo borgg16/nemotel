@@ -126,9 +126,20 @@ def para_el_modelo(mensajes: list[AnyMessage]) -> list[AnyMessage]:
 def texto_decision(decision: dict) -> str:
     if not decision.get("aprobada"):
         return "El operador ha RECHAZADO la acción. No se ha ejecutado nada."
-    if decision.get("ok"):
-        return f"El operador ha aprobado la acción y se ha ejecutado: {decision.get('resultado', '')}"
-    return f"El operador ha aprobado la acción, pero ha fallado: {decision.get('resultado', '')}"
+    if not decision.get("ok"):
+        return f"El operador ha aprobado la acción, pero ha fallado: {decision.get('resultado', '')}"
+    texto = f"El operador ha aprobado la acción y se ha ejecutado: {decision.get('resultado', '')}"
+    # Comprobación del efecto (verificacion.py): el modelo la explica tal cual, sin adornarla
+    verificacion, detalle = decision.get("verificacion"), decision.get("verificacion_detalle", "")
+    if verificacion == "verificada":
+        texto += f". Comprobado: {detalle}."
+    elif verificacion == "no_verificada":
+        texto += f". Pero la comprobación NO lo confirma: {detalle}. Díselo claramente al operador."
+    elif verificacion == "error":
+        texto += f". Pero ha terminado con error: {detalle}. Díselo claramente al operador."
+    elif verificacion == "sin_verificar":
+        texto += f". No se ha podido comprobar el efecto: {detalle}."
+    return texto
 
 
 def modelo_openai(ajustes: AjustesAsistente, nivel: Nivel, razonar: bool | None = None, **opciones):

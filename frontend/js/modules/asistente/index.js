@@ -22,7 +22,7 @@ import { asistenteApi } from "./api.js";
 import { marcarDesactualizada, mismoEstado, tarjetaEstado } from "./estado.js";
 import { saludApi } from "../../core/api.js";
 import { markdown } from "./markdown.js";
-import { insigniaEstado, tarjetaPropuesta } from "./propuesta.js";
+import { insigniaEstado, insigniaVerificacion, tarjetaPropuesta } from "./propuesta.js";
 
 const CLAVE_HILO = "nemotel.asistente.hilo";
 const REINTENTO_MS = 15000; // sin ningún nivel disponible
@@ -327,6 +327,14 @@ export default {
             actual = null;
             anadirTarjeta(ev.propuesta);
             break;
+          case "verificacion":
+            // Comprobación del efecto de la acción aprobada: «comprobando…» y después el resultado
+            tarjetas.get(ev.propuesta.id)?.actualizar(ev.propuesta);
+            if (ev.propuesta.verificacion !== "verificando") {
+              toast(`${ev.propuesta.titulo}: ${insigniaVerificacion(ev.propuesta.verificacion)?.textContent ?? ""}`);
+              cargarAuditoria();
+            }
+            break;
           case "resultado":
             tarjetas.get(ev.propuesta.id)?.actualizar(ev.propuesta);
             if (pendienteId === ev.propuesta.id) pendienteId = null;
@@ -537,7 +545,8 @@ export default {
               h("span", { class: "as-aud__hora mono" }, utc(p.ts).slice(11, 16) + " UTC"),
               h("span", { class: "as-aud__titulo" }, p.titulo),
               h("span", { class: "as-aud__insignias" }, insigniaEstado(p.estado),
-                p.aviso ? h("span", { class: "chip as-chip--forzada" }, "Forzada") : null),
+                p.aviso ? h("span", { class: "chip as-chip--forzada" }, "Forzada") : null,
+                insigniaVerificacion(p.verificacion)),
               p.resultado && h("span", { class: "as-aud__resultado" }, p.resultado),
             ),
           ),

@@ -276,6 +276,26 @@ política de Seguridad UE no sea «solo avisar», que el UE exista y qué recomi
 Seguridad UE registra la acción forzada en su historial («forzado por el operador»), y la auditoría
 del asistente la marca como «Forzada».
 
+## Verificación del efecto de una acción
+
+Las acciones del laboratorio se ejecutan en segundo plano: Seguridad UE responde enseguida («parar_gnb: en
+curso») y el resultado llega después. Por eso, tras aprobar una acción, el asistente no se fía de esa primera
+respuesta (`verificacion.py`):
+
+1. Espera a que el laboratorio termine (`ocupado` en `GET /api/seguridad_ue/control`), con un tiempo máximo
+   según la acción (hasta 5 minutos para el core).
+2. Si terminó con error, la acción queda **fallida** (tarjeta y auditoría).
+3. Comprueba que se ve el efecto: gNB en marcha y con enlace N2, gNB o UE parados, UE registrado con IP, UE
+   limitado, bloqueado o liberado (en su ficha de Seguridad UE), simulador activo o parado.
+
+La tarjeta muestra «Comprobando que ha surtido efecto…» y después **Verificada**, **No verificada**, **Error**
+o **Sin verificar** (cuando la acción no tiene un efecto observable, como preparar la red), con el detalle. El
+modelo recibe el resultado y lo explica; si no se confirma, se le pide que lo diga claramente. Queda en la
+auditoría. Lo decide el código, no el modelo, así que funciona igual en todos los niveles del continuo.
+
+Si la conexión se corta mientras se verifica, la acción no se vuelve a ejecutar al aprobarla otra vez: se
+reutiliza el resultado guardado en la auditoría.
+
 ## Seguridad
 
 - **El modelo nunca ejecuta nada.** Las herramientas de acción solo crean una propuesta. La ejecuta

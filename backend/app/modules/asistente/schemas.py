@@ -10,6 +10,8 @@ con un campo `tipo`:
                                                              (estado global, titular, detalle y elementos)
     {"tipo": "propuesta", "propuesta": {Propuesta}}          acción en espera de aprobación
     {"tipo": "resultado", "propuesta": {Propuesta}}          decisión del operador y resultado (aprobar/rechazar)
+    {"tipo": "verificacion", "propuesta": {Propuesta}}       comprobación del efecto de la acción aprobada
+                                                             (primero «verificando», después el resultado)
     {"tipo": "nivel", "nivel": "fog", "etiqueta": "Fog", "modelo": "…"}
                                                              nivel del continuo Edge-Cloud que ha respondido
     {"tipo": "aviso", "detalle": "…"}                        nota del sistema (p. ej. se corrige al modelo)
@@ -58,6 +60,9 @@ class Propuesta(BaseModel):
     ts: datetime
     resultado: str | None = None
     aviso: str | None = None         # p. ej. acción forzada que las reglas no recomiendan
+    # Tras ejecutarla: si se ve su efecto (verificacion.py)
+    verificacion: str | None = None  # verificando | verificada | no_verificada | error | sin_verificar
+    verificacion_detalle: str | None = None
 
 
 class Decision(BaseModel):

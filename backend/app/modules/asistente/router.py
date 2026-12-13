@@ -35,6 +35,7 @@ from ...core.seguridad import proteger
 from .ajustes import get_ajustes
 from .auditoria import Auditoria as BaseDeDatos
 from .herramientas import HERRAMIENTAS, ErrorHerramienta, cliente_interno, ejecutar, validar
+from .verificacion import verificar
 from .schemas import (
     Auditoria,
     Decision,
@@ -270,29 +271,72 @@ async def _pendiente_o_409(asistente, hilo_id: str, propuesta_id: str):
 async def aprobar(
     hilo_id: str, decision: Decision, request: Request, asistente=Depends(obtener_asistente)
 ) -> StreamingResponse:
-    """La aprobación del operador: aquí, y solo aquí, se ejecuta la acción propuesta."""
+    """La aprobación del operador: aquí, y solo aquí, se ejecuta la acción propuesta. Después se
+    comprueba su efecto (verificacion.py) y el modelo lo explica."""
     proteger(request)
     pendiente = await _pendiente_o_409(asistente, hilo_id, decision.propuesta_id)
     _en_curso.add(pendiente.id)
     try:
-        try:
-            # Se vuelve a validar: lo guardado en el grafo no se da por bueno sin más
-            herramienta, args = validar(pendiente.herramienta, pendiente.parametros)
-        except ErrorHerramienta as error:
-            ok, resultado = False, str(error)
+        previa = asistente.auditoria.obtener(pendiente.id)
+        if previa and previa.estado in (EstadoPropuesta.aplicada, EstadoPropuesta.fallida):
+            # Ya se ejecutó (p. ej. se cortó la conexión mientras se verificaba): no se repite
+            ok, resultado, herramienta, args = previa.estado is EstadoPropuesta.aplicada, previa.resultado, None, None
         else:
-            async with cliente_interno(request.app) as cliente:
-                ok, resultado = await ejecutar(cliente, herramienta, args)
-        estado_final = EstadoPropuesta.aplicada if ok else EstadoPropuesta.fallida
-        asistente.auditoria.guardar(pendiente)
-        asistente.auditoria.decidir(pendiente.id, estado_final, resultado)
-    finally:
+            try:
+                # Se vuelve a validar: lo guardado en el grafo no se da por bueno sin más
+                herramienta, args = validar(pendiente.herramienta, pendiente.parametros)
+            except ErrorHerramienta as error:
+                ok, resultado, herramienta, args = False, str(error), None, None
+            else:
+                async with cliente_interno(request.app) as cliente:
+                    ok, resultado = await ejecutar(cliente, herramienta, args)
+            asistente.auditoria.guardar(pendiente)
+            asistente.auditoria.decidir(
+                pendiente.id, EstadoPropuesta.aplicada if ok else EstadoPropuesta.fallida, resultado
+            )
+    except BaseException:
         _en_curso.discard(pendiente.id)
-    actualizada = pendiente.model_copy(update={"estado": estado_final, "resultado": resultado})
-    return _sse(
-        asistente.reanudar(hilo_id, {"aprobada": True, "ok": ok, "resultado": resultado}),
-        primero={"tipo": "resultado", "propuesta": actualizada.model_dump(mode="json")},
+        raise
+    actualizada = pendiente.model_copy(
+        update={"estado": EstadoPropuesta.aplicada if ok else EstadoPropuesta.fallida, "resultado": resultado}
     )
+
+    async def eventos():
+        try:
+            yield {"tipo": "resultado", "propuesta": actualizada.model_dump(mode="json")}
+            decision_operador = {"aprobada": True, "ok": ok, "resultado": resultado}
+            if ok:
+                verificada = previa if previa and previa.verificacion else None
+                if verificada is None and herramienta is not None:
+                    en_curso = actualizada.model_copy(update={"verificacion": "verificando"})
+                    yield {"tipo": "verificacion", "propuesta": en_curso.model_dump(mode="json")}
+                    async with cliente_interno(request.app) as cliente:
+                        v = await verificar(cliente, herramienta.nombre, args.model_dump())
+                    asistente.auditoria.verificar(pendiente.id, v.estado, v.detalle)
+                    cambios = {"verificacion": v.estado, "verificacion_detalle": v.detalle}
+                    if v.estado == "error":  # el laboratorio terminó con error: la acción ha fallado
+                        asistente.auditoria.decidir(pendiente.id, EstadoPropuesta.fallida, resultado)
+                        cambios["estado"] = EstadoPropuesta.fallida
+                    verificada = actualizada.model_copy(update=cambios)
+                if verificada is not None:
+                    final = actualizada.model_copy(
+                        update={
+                            "estado": verificada.estado,
+                            "verificacion": verificada.verificacion,
+                            "verificacion_detalle": verificada.verificacion_detalle,
+                        }
+                    )
+                    yield {"tipo": "verificacion", "propuesta": final.model_dump(mode="json")}
+                    decision_operador.update(
+                        verificacion=verificada.verificacion, verificacion_detalle=verificada.verificacion_detalle
+                    )
+            _en_curso.discard(pendiente.id)
+            async for evento in asistente.reanudar(hilo_id, decision_operador):
+                yield evento
+        finally:
+            _en_curso.discard(pendiente.id)
+
+    return _sse(eventos())
 
 
 @router.post("/hilos/{hilo_id}/rechazar")

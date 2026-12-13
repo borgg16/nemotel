@@ -1532,3 +1532,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - `scripts/evaluar_asistente.sh` (lógica en `backend/app/modules/asistente/evaluacion.py`) pasa 13 casos fijos contra cada nivel del continuo por separado, con el agente completo, datos de ejemplo y un laboratorio simulado con el control activado. Comprueba herramientas consultadas, acciones propuestas y sus valores, rechazos del filtro y contenido de la respuesta; los casos dependen del perfil (informe de turno en los avanzados; en los básicos, que expliquen que necesitan uno avanzado). Opciones `--niveles`, `--casos` y `--salida` (informe en Markdown). Termina con error si falla algún caso.
 - **Resultados:** Cloud (`qwen4-35B-A3B-Q6`) 12/12, 5,2 s de media; Edge (`qwen3.5:9b`) 12/12, 3,5 s. Como comprobación de que detecta fallos, Edge con `lfm2.5:8b`: 9/12.
 - Las comprobaciones se prueban sin modelos (`tests/test_asistente_evaluacion.py`). **Pruebas:** 522 pasan.
+
+### 2026-12-13 · Verificación del efecto de las acciones
+
+- Las acciones del laboratorio se ejecutan en segundo plano y la ruta respondía «… en curso»: el asistente daba por hecha una acción que aún no había terminado (y que podía fallar). Ahora, tras aprobarla, espera a que el laboratorio termine, comprueba si fue con error y verifica el efecto (gNB con enlace N2, UE parado, limitado o bloqueado, simulador activo…) en `verificacion.py`.
+- La tarjeta muestra «Comprobando…» y después Verificada / No verificada / Error / Sin verificar con el detalle; si el laboratorio terminó con error, la propuesta queda Fallida. El modelo recibe el resultado para explicarlo y queda en la auditoría (columnas nuevas, con migración).
+- Si se corta la conexión durante la verificación, aprobar de nuevo no repite la acción: se usa el resultado de la auditoría.
+- Sin laboratorio, probado con un Seguridad UE simulado (acción en curso que termina después) y el aspecto de la tarjeta con capturas. **Pruebas:** 537 pasan.
