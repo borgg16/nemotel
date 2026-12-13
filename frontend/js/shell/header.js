@@ -30,9 +30,17 @@ const WINDOWS = [
   { id: "24h", label: "24 h" },
 ];
 
+/** En una pantalla estrecha las pestañas se desplazan en horizontal: la activa se trae a la vista. */
+function mostrarPestana(link) {
+  const tabs = link.parentElement;
+  if (!tabs || tabs.scrollWidth <= tabs.clientWidth) return;
+  const reducir = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  link.scrollIntoView({ block: "nearest", inline: "center", behavior: reducir ? "auto" : "smooth" });
+}
+
 export function mountHeader(root) {
-  const lab = h("span", { class: "chip mono" });
-  const plmn = h("span", { class: "chip mono" });
+  const lab = h("span", { class: "chip mono topbar__extra" });
+  const plmn = h("span", { class: "chip mono topbar__extra" });
   const mock = h(
     "span",
     {
@@ -47,7 +55,7 @@ export function mountHeader(root) {
 
   const led = h("span", { class: "led", "aria-hidden": "true" });
   const liveText = h("span", { class: "mono" });
-  const updated = h("span", { class: "mono muted" });
+  const updated = h("span", { class: "mono muted topbar__extra" });
   const pause = pauseButton(store, { pauseLabel: "Pausar vista", resumeLabel: "Reanudar vista", showKbd: true });
 
   const themeButton = h("button", { class: "btn btn--icon", type: "button", onClick: toggleTheme });
@@ -171,7 +179,9 @@ export function mountHeader(root) {
     renderUpdated(state);
 
     for (const link of tabLinks) {
-      if (link.dataset.id === state.activeModule) link.setAttribute("aria-current", "page");
+      const activa = link.dataset.id === state.activeModule;
+      if (activa && !link.hasAttribute("aria-current")) requestAnimationFrame(() => mostrarPestana(link));
+      if (activa) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
 

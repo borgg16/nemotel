@@ -32,7 +32,7 @@ export function gnbSelect(store) {
 /** Botón que pausa y reanuda el flujo de datos. */
 export function pauseButton(store, { pauseLabel, resumeLabel, showKbd = false }) {
   const iconSlot = h("span", { class: "icon" });
-  const label = h("span");
+  const label = h("span", { class: "btn__texto" });
   const button = h(
     "button",
     {

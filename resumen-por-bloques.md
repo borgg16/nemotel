@@ -140,6 +140,7 @@ timeline
     11-12 : Evidencias y trazabilidad
           : Idiomas ES/EN · pestaña Resumen
     13-12 : Rama proyecto-unificado · verificación con ECC (779 pruebas)
+          : Refactor de complejidad · interfaz WCAG 2.2 · README guiado
 ```
 
 ## 4. Backend de Salud: contrato, ejemplo y rutas (Fases 0 y 1)
@@ -263,6 +264,8 @@ flowchart TB
 
 - **Archify:** vista general rehecha para `proyecto-unificado` (siete módulos, núcleo, `lab.sh` y Edge-Cloud) y los detalles de Salud, Seguridad UE, Asistente y Logs rehechos sobre el mismo código, con referencias a líneas de código verificadas. Análisis de código: 0 errores, 0 avisos y 13 notas, tras resolver los dos avisos iniciales (la complejidad 28 del recorte del contexto de Edge-Cloud y un ciclo de imports en Logs) (informe, sección 4.52).
 - **Análisis → refactor:** de 12 a 4 hallazgos de complejidad (máxima de 31 a 16), sin cambiar el comportamiento (las pruebas pasaron de 429 a 462).
+- **Segundo refactor (13-12, informe 4.53):** las 18 funciones con más ramas (13 de Python y 5 de JavaScript) pasan a tablas de despacho y funciones de una sola responsabilidad; Archify ya no encuentra ningún hallazgo de complejidad y las 779 pruebas pasan sin cambios.
+- **Interfaz y usabilidad (13-12, informe 4.53):** escala tipográfica de 7 tamaños (antes 15), controles de al menos 24 px (WCAG 2.2), cabecera compacta en móvil con la pestaña activa visible y `README.md` reescrito como guía de cada pestaña. Se mantuvo el aspecto actual, elegido entre cuatro propuestas.
 - **Deuda de estructura resuelta:** los dos clientes del WebSocket del gNB son ahora uno (`core/gnb_ws.py`). Queda: el Asistente importa esquemas de Seguridad UE.
 - **Verificación con ECC (13-12, informe 4.51):** compilación, `mypy`, `ruff`, pruebas con cobertura (94 %), búsqueda de secretos, navegador a 375 px y cuatro revisiones. Corregido: `POST /modo` sin `proteger()`, enlaces simbólicos en evidencias, carpeta de estado de `lab.sh`, `nemotel.env` limitado a `NEMOTEL_*`, doble aprobación en el Asistente, Direcciones (500 y bloqueo), `?t=` del Mapa, foco y regiones vivas, contraste y desbordamiento en móvil.
 
@@ -438,7 +441,8 @@ flowchart TB
 5. Seguridad UE para **cualquier UE**, no solo el del laboratorio.
 6. Reloj al arrancar, **temperatura del SoC** (92-95 °C) y umbrales con carga real.
 7. GitHub: protección de `main` y `CODEOWNERS`.
-8. **Hallazgos de ECC sin tocar** (demo o decisión del equipo): `Host` local en todas las rutas, `/tmp/ue.log` por defecto, `shell=True` en las acciones, Edge-Cloud que repite a mitad de respuesta, Asistente con varios UEs y auditoría SQLite (informe, sección 11).
+8. **Filtro por capas de Logs** que no recorta espacios (conservado en el refactor; corregirlo es una línea).
+9. **Hallazgos de ECC sin tocar** (demo o decisión del equipo): `Host` local en todas las rutas, `/tmp/ue.log` por defecto, `shell=True` en las acciones, Edge-Cloud que repite a mitad de respuesta, Asistente con varios UEs y auditoría SQLite (informe, sección 11).
 
 ---
 

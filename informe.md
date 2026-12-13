@@ -16,7 +16,7 @@ actualizado: 2026-12-13
 > NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + core Open5GS + UEs srsue con radio ZeroMQ). Tiene seis módulos sobre un núcleo común: **Resumen**, **Salud** (estado en tiempo real con Prometheus, el WebSocket del gNB, el core y `/proc`), **Laboratorio** (arrancar y parar con la contraseña de `sudo` en una terminal), **Logs** (registros y capturas con filtros rápidos y evidencias), **Seguridad UE** (detección por reglas explicables, limitar y bloquear) y **Asistente** (agente LangGraph + Ollama que propone acciones con aprobación humana), además de la pestaña **Mapa**. Todo está unido en la rama `proyecto-unificado` (sección 4.51). Este informe explica la estructura (sección 3), cada pieza (sección 4), la API (8.7), el estado de las ramas (4.41 y 6), lo pendiente (11), Seguridad UE (13) y el registro de avance con las pruebas (14): 779 pruebas pasan en `proyecto-unificado`.
 
 > [!info] Estado a 2026-12-13
-> Hechos, con pruebas y **unidos en la rama `proyecto-unificado`**: **Resumen, Salud (con IPs y puertos, T21), Laboratorio, Logs, Seguridad UE, Asistente (con el continuo Edge-Cloud y la tarjeta de estado) y Mapa (T23, T35)**, interfaz en español e inglés y token de acciones. **779 pruebas** pasan (94 % de cobertura) tras la verificación con ECC y sus correcciones (sección 4.51); la arquitectura completa está analizada con Archify (sección 4.52). Pendiente: llevar `proyecto-unificado` a `main`, probar el Asistente con Ollama real y las acciones reales con `sudo` en el laboratorio, validar en la VM (T32) y montar la radio para varios UEs. Detalle en las secciones 4.51 y 11.
+> Hechos, con pruebas y **unidos en la rama `proyecto-unificado`**: **Resumen, Salud (con IPs y puertos, T21), Laboratorio, Logs, Seguridad UE, Asistente (con el continuo Edge-Cloud y la tarjeta de estado) y Mapa (T23, T35)**, interfaz en español e inglés y token de acciones. **779 pruebas** pasan (94 % de cobertura) tras la verificación con ECC y sus correcciones (sección 4.51); la arquitectura completa está analizada con Archify (sección 4.52), y el código refactorizado, la interfaz revisada (WCAG 2.2) y el README reescrito como guía (sección 4.53). Pendiente: llevar `proyecto-unificado` a `main`, probar el Asistente con Ollama real y las acciones reales con `sudo` en el laboratorio, validar en la VM (T32) y montar la radio para varios UEs. Detalle en las secciones 4.51 y 11.
 
 > [!info] Estado a 2026-12-02 (histórico)
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
@@ -2099,9 +2099,40 @@ La vista general de la sección 4.34 se hizo el 2026-12-09, antes del módulo La
 |---|---|---|
 | ~~Complejidad 28~~ resuelto | `ajustar_al_contexto` (`asistente/continuum.py`) | El recorte del historial para que quepa en el contexto de cada nivel. Se dividió en un paso por cada regla de recorte (`_Recortador`: consultas, respuestas, acortar y omitir mensajes del operador) más `_partir` y `_con_nota`; ninguna parte llega a complejidad 15. Mismo comportamiento: las 779 pruebas pasan sin cambios |
 | ~~Ciclo de imports (diferido)~~ resuelto | `logs/fuentes.py` ↔ `logs/portal.py` | `fuentes.py` importaba `portal.py` dentro de una función solo para saber la ruta del log del portal. Esa ruta pasó a `fuentes.ruta_portal()`, que es quien sabe dónde está cada registro, y `portal.ruta()` la llama: ahora la dependencia va en un solo sentido (`portal` → `fuentes`). Las 779 pruebas pasan sin cambios |
-| Complejidad 15-21 (13 funciones) | `Asistente.mensajes`, `componer` (Laboratorio), `paquetes` (tshark), `Criterio.admite`, `calcular` (Direcciones), `_recomendacion`… | Señales de mantenimiento, no defectos; ninguna supera la complejidad máxima tras el refactor de la sección 4.35 salvo la del recorte |
+| ~~Complejidad 15-21 (13 funciones)~~ resuelto | `Asistente.mensajes`, `componer` (Laboratorio), `paquetes` (tshark), `Criterio.admite`, `calcular` (Direcciones), `_recomendacion`… | Señales de mantenimiento, no defectos. Se refactorizaron todas en la sección 4.53: el análisis ya no encuentra ninguna |
 
 Sin hallazgos de acoplamiento entre módulos (centros, concentración o fugas internas): los módulos solo se comunican por HTTP o por `core/`.
+
+### 4.53 Refactor de complejidad, mejora de la interfaz y README guiado (rama `proyecto-unificado`, 2026-12-13)
+
+**Objetivo.** Aprovechar que todo está unido para (1) reducir la complejidad por cadenas de `if/else`, acercar el código a SOLID y a un estilo limpio, sin cambiar el comportamiento; (2) mejorar el aspecto y la usabilidad de la interfaz; y (3) escribir un README que guíe el uso de cada pestaña.
+
+**Skills elegidas** (con el buscador de skills de ECC, `skill-scout`):
+
+| Para | Skills |
+|---|---|
+| Refactor, SOLID y código limpio | `coding-standards`, `python-patterns`, `fastapi-patterns`, `error-handling`, `code-simplifier` y la revisión de `python-reviewer` |
+| Interfaz y usabilidad | `frontend-design-direction`, `design-system` (modo auditoría) y `accessibility` (WCAG 2.2) |
+
+**Refactor (commit `bf13522`, 20 ficheros).** Se rehicieron las 18 funciones con más ramas que señalaba el análisis de Archify (13 en Python y 5 en JavaScript). Patrones usados, siempre con el mismo resultado observable:
+
+- **Tablas de despacho en lugar de cadenas `if/elif`:** eventos del progreso del laboratorio (`laboratorio/progreso.py`), generadores de eventos de ejemplo (`logs/collectors/mock.py`), recomendaciones de Seguridad UE (`seguridad_ue/reglas.py`) y errores de Ollama (`asistente/agente.py`).
+- **Una responsabilidad por función:** `Criterio.admite` (`logs/filtros.py`) pasa a ser `all(...)` sobre un filtro pequeño por criterio; las comprobaciones de Direcciones usan las clases de datos `_Plan` y `_Visto`; `gnb_ws._bucle` se separa en conectar, escuchar y recibir; las filas del diagnóstico de `seguridad_ue/ajustes.py`, una función por grupo.
+- **Frontend:** el analizador de markdown del Asistente es ahora una clase `Lector` con una lista ordenada de manejadores (`MANEJADORES`); las tablas de Seguridad UE, Logs y Salud se pintan con una función por celda o por bloque.
+
+Resultado: el análisis de Archify pasa de 13 hallazgos de complejidad en Python y 5 en JavaScript a **ninguno** en los dos lenguajes; las **779 pruebas** y las pruebas de JavaScript pasan sin cambios; las seis pestañas se cargan sin errores de consola. Detalles que se conservaron a propósito: en `gnb_ws` la espera entre reintentos vuelve al valor inicial tras una conexión buena, y en `logs/router.py` las **capas** del filtro no se recortan de espacios (como antes; ver «Abierto» abajo).
+
+**Interfaz (auditoría con las skills de diseño y accesibilidad).** Se midió en el navegador el contraste, el tamaño de los objetivos táctiles, la escala tipográfica y la vista a 375 px. Con el visto bueno del usuario se aplicó:
+
+- **Escala tipográfica:** había 15 tamaños de letra distintos; ahora hay 7 fichas en `frontend/css/tokens.css` (`--fs-xs` 11 px … `--fs-2xl` 24 px) y todo el CSS las usa (109 líneas). Son 7 y no 5 porque juntar 13 y 14 px cambiaba las tablas densas. Nada queda por debajo de 11 px.
+- **Accesibilidad (WCAG 2.2, 2.5.8):** los selectores segmentados (ventana, Tabla/Gráficas, modos de Seguridad UE), los enlaces de cada UE en Resumen y Seguridad UE y los botones de tipo enlace miden al menos 24 px de alto. El contraste ya cumplía: la medida inicial de 3,8:1 en los ejes de la gráfica era un error de medición (se leyó `color` en lugar del `fill` del SVG); la real es 5,13:1.
+- **Cabecera en móvil (≤ 767 px):** se ocultan los atajos de teclado, los chips de laboratorio y PLMN y el «Actualizado hace…»; la pausa queda como icono (su texto sigue para el lector de pantalla). La cabecera pasa de ocupar media pantalla a 308 px y la pestaña activa se desplaza sola a la vista (respetando «reducir movimiento»).
+- **Aspecto:** se propusieron cuatro estilos (NOC cálido actual, azul técnico, claro operativo y grafito de alto contraste) y el usuario eligió **mantener el actual**.
+- **Sin tocar, a propósito:** el botón «Ajustes (próximamente)» y el avatar «Usuario» de la cabecera son marcadores de funciones futuras (aún no hay usuarios).
+
+**README.** `README.md` se reescribió como guía: arranque en dos minutos con datos de ejemplo, la pantalla de un vistazo, una guía paso a paso de cada pestaña (Resumen, Salud con el control del laboratorio, Mapa, Seguridad UE con políticas, simulador e historial, Logs con registros, capturas y sesiones, y Asistente con aprobación y continuo Edge-Cloud), el paso al laboratorio real (`nemotel.env`, enlace con token, `scripts/lab.sh`), atajos, pruebas, diagramas de Archify y estructura del repositorio.
+
+**Abierto.** En `logs/router.py` el filtro por capas no recorta espacios (`?capas=RRC, NGAP` no encuentra « NGAP»), a diferencia de los demás filtros. Se dejó igual para no cambiar el comportamiento en un refactor; corregirlo es una línea si se decide.
 
 ## 5. Cómo viaja una petición
 
@@ -2265,7 +2296,7 @@ Estados posibles: `ok`, `warning`, `serious`, `critical`, `nodata` y `na`. Si un
 - [x] Datos reales en lugar de los de ejemplo (Fase 4); el chip «Datos de ejemplo» solo aparece con la fuente `mock`.
 - [x] «Sincronizar» llama a `POST /api/salud/sync` y avisa si falla (Fase 5).
 - [ ] WebSocket en lugar de sondeo (aplazado).
-- [ ] Revisar el aspecto por debajo de 1024 px y en móvil.
+- [x] Revisar el aspecto por debajo de 1024 px y en móvil: cabecera compacta y pestaña activa visible a 375 px (sección 4.53).
 - [ ] Auditoría de accesibilidad con teclado y lector de pantalla.
 - [ ] Comparar con las capturas del diseño y ajustar diferencias.
 - [ ] «Ajustes» y el avatar son marcadores sin función (aún no hay usuarios).
@@ -2537,11 +2568,12 @@ Sin corregir a propósito (parte de demostración o decisión pendiente del equi
 - [ ] **Asistente con varios UEs:** `controlar_laboratorio` no lleva `ue`; con dos UEs falla después de aprobar.
 - [ ] **Auditoría SQLite:** un error (`database is locked`) la apaga hasta reiniciar.
 - [ ] **Accesibilidad pendiente:** marcador textual de la línea del evento en el visor de evidencias, detalle de las direcciones solo en `title`, secuencia del laboratorio que se repinta (foco) y bienvenida del Asistente sin traducir.
+- [ ] **Filtro por capas de Logs:** no recorta espacios (`?capas=RRC, NGAP`), a diferencia de los demás filtros; se conservó en el refactor (sección 4.53).
 - [ ] **Tipado:** 92 avisos de `mypy` (sin fallos reales comprobados).
 
 ### Pendiente: frontend y diseño
 
-- [ ] Revisar el aspecto por debajo de 1024 px y en móvil.
+- [x] Revisar el aspecto por debajo de 1024 px y en móvil: cabecera compacta y pestaña activa visible a 375 px (sección 4.53).
 - [ ] Auditoría de accesibilidad con teclado y lector de pantalla; contrastar con una herramienta los dos ajustes de contraste respecto al diseño.
 - [ ] Comparar con las capturas del diseño y ajustar diferencias; revisar tipografías (Inter y JetBrains Mono necesitan internet).
 - [ ] Decidir qué hacer con «Ajustes» y el avatar, que hoy no tienen función.
@@ -2997,3 +3029,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Verificación con ECC: compilación, `mypy`, `ruff`, pruebas con cobertura, búsqueda de secretos, navegador a 375 px y cuatro revisiones (seguridad, Python/FastAPI y accesibilidad). Se corrigieron los grupos aprobados: `/modo` protegido, enlaces simbólicos, carpeta de estado de `lab.sh`, `nemotel.env`, doble aprobación del Asistente, Direcciones, `?t=` del Mapa, accesibilidad y móvil.
 - **Pruebas:** 779 correctas, 94 % de cobertura. Sin probar aquí: Asistente con Ollama real y acciones con `sudo` en el laboratorio.
 - Informe unificado y `resumen-por-bloques.md` añadidos a la rama; arquitectura completa analizada con Archify (sección 4.52).
+
+### 2026-12-13 · Refactor de complejidad, interfaz y README guiado
+
+- Refactor de las 18 funciones con más ramas (13 de Python y 5 de JavaScript) con tablas de despacho y funciones de una sola responsabilidad: Archify ya no encuentra hallazgos de complejidad.
+- Interfaz: escala tipográfica de 7 tamaños, controles de al menos 24 px (WCAG 2.2) y cabecera compacta en móvil con la pestaña activa siempre visible. Se mantiene el aspecto visual actual, elegido entre cuatro propuestas.
+- `README.md` reescrito como guía de uso de cada pestaña.
+- **Pruebas:** 779 correctas y pruebas de JavaScript correctas; seis pestañas sin errores de consola, en escritorio y a 375 px (sección 4.53).

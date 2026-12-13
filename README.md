@@ -1,85 +1,283 @@
 # NEMOTEL
 
-Consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue).
-Unifica cuatro módulos, cada uno en su pestaña:
+Consola web de operación para una red 5G privada de laboratorio: gNB **OCUDU**, core **Open5GS** y
+uno o varios UEs **srsue** unidos por ZeroMQ. Desde un solo sitio se ve la salud de la red, se
+vigila el comportamiento de cada UE, se leen los logs y las capturas, y se puede preguntar a un
+asistente local (Ollama) que propone acciones que siempre aprueba una persona.
 
-| Pestaña | Estado | Rama de trabajo |
-|---|---|---|
-| Salud | En desarrollo | `main` |
-| Logs | Hecho: registros y capturas con filtros rápidos (informe §4.40) | `logs` |
-| Seguridad UE | Integrado | `feat/seguridad-ue` |
-| Asistente | En desarrollo (necesita Ollama; ver `backend/app/modules/asistente/README.md`) | `feat/asistente` |
+Esta guía va de menos a más: primero se arranca con datos de ejemplo (no hace falta laboratorio),
+luego se recorre cada pestaña y al final se explica cómo pasar al laboratorio real.
 
-## Estructura
+---
 
-```
-nemotel/
-├─ backend/        API en FastAPI. Un paquete por módulo en app/modules/
-├─ frontend/       Interfaz web: una carpeta por pestaña (HTML, CSS y JavaScript sin compilar)
-├─ deploy/         Pila de monitorización: Prometheus y exporters (Fase 2)
-├─ design/         Referencia visual: DESIGN.md, pantallas y logo
-├─ docs/           Guías: cómo desarrollar un módulo (MODULOS.md)
-├─ .github/        Revisores (CODEOWNERS), pruebas automáticas y plantilla de pull request
-├─ CONTRIBUTING.md Cómo colaborar (ramas, módulos, convenciones)
-└─ README.md
-```
+## Índice
 
-## Arrancar el backend
+1. [Primeros pasos en 2 minutos (datos de ejemplo)](#1-primeros-pasos-en-2-minutos-datos-de-ejemplo)
+2. [La pantalla de un vistazo](#2-la-pantalla-de-un-vistazo)
+3. [Guía de cada pestaña](#3-guía-de-cada-pestaña)
+4. [Con el laboratorio real](#4-con-el-laboratorio-real)
+5. [Atajos de teclado y accesibilidad](#5-atajos-de-teclado-y-accesibilidad)
+6. [Pruebas](#6-pruebas)
+7. [Arquitectura y análisis del código](#7-arquitectura-y-análisis-del-código)
+8. [Estructura del repositorio](#8-estructura-del-repositorio)
+9. [Más documentación](#9-más-documentación)
+
+---
+
+## 1. Primeros pasos en 2 minutos (datos de ejemplo)
+
+Requisitos: Python 3.11 o superior. No hace falta Node, Docker ni el laboratorio.
 
 ```bash
 cd backend
 python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+./.venv/bin/pip install -r requirements.txt
+cd ..
+scripts/arrancar.sh --mock
 ```
+
+Abre **<http://127.0.0.1:8000/>**. En la cabecera aparece la etiqueta «Datos de ejemplo»: todo lo
+que ves está simulado (un gNB, el core, seis UEs, una ruta en el mapa, logs y una captura). Es la
+forma más rápida de aprender a usar la consola sin riesgo.
 
 - Documentación interactiva de la API: <http://127.0.0.1:8000/docs>
 - Comprobación de vida: <http://127.0.0.1:8000/api/health>
-- **Interfaz de NEMOTEL: <http://127.0.0.1:8000/>** (el mismo servidor sirve la API y la interfaz; no hace falta Node)
+- `Ctrl+C` en la terminal para pararlo.
 
-### Arranque con un solo comando
+> El mismo servidor (FastAPI) sirve la API y la interfaz; la interfaz es HTML, CSS y JavaScript sin
+> compilar, así que no hay paso de construcción.
 
-```bash
-scripts/arrancar.sh          # datos reales: levanta la pila de monitorización y la API
-scripts/arrancar.sh --mock   # datos de ejemplo: sin laboratorio ni Docker
-scripts/parar.sh             # para la pila de monitorización (no toca el laboratorio)
+## 2. La pantalla de un vistazo
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Consola NOC  ARM-LAB  PLMN 00101  [estado global]   ● En vivo  ⏸ ☼ EN ? ⚙ 👤 │ ← cabecera
+│ Resumen  Salud  Mapa  Seguridad UE  Logs  Asistente                          │ ← pestañas
+│ Nodo gNB: [gnb0 ▾]   Ventana: [En vivo|15 min|1 h|24 h]      Presiona ? …    │ ← filtros
+├──────────────────────────────────────────────────────────────────────────────┤
+│                              contenido de la pestaña                         │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Fuente de datos: variable `NEMOTEL_SOURCE` (`mock` por defecto, `real` para el laboratorio). El backend corre
-en el equipo, no en un contenedor, porque lee `/proc` y habla con Docker. El core, el gNB y el UE se arrancan aparte.
+- **Estado global** (la píldora de color): resume lo peor que está pasando ahora, p. ej.
+  «Aviso · RAM del gNB al 87 %». Verde = todo bien, ámbar = aviso, rojo = crítico.
+- **En vivo / Actualizado hace…**: si los datos llegan. Si se corta la conexión lo dice aquí.
+- **⏸ Pausar vista** (o la tecla `Espacio`): congela la pantalla para leer con calma; los datos
+  se siguen recogiendo y al reanudar se pone al día.
+- **☼** cambia entre tema oscuro y claro; **EN/ES** cambia el idioma; **?** abre los atajos.
+- **Ajustes** (⚙) y el **avatar** son marcadores de funciones futuras (aún no hay usuarios ni
+  ajustes); no hacen nada todavía, a propósito.
+- **Nodo gNB** y **Ventana** filtran lo que muestran las pestañas: «En vivo» sigue el tiempo real;
+  15 min, 1 h y 24 h muestran el histórico.
 
-## Arquitectura
+En el móvil la cabecera se compacta (se ocultan los datos secundarios y los atajos) y la pestaña
+activa se desplaza sola a la vista.
 
-En `architecture/` hay un diagrama interactivo del proyecto (ábrelo con doble clic): `nemotel-arquitectura.html` es la vista general (con los módulos Laboratorio y Logs) y de ahí se entra al detalle de Salud, Logs, Seguridad UE y Asistente. Para usar el botón **Code Analysis**, que analiza el código Python del backend, ejecuta `architecture/analizar.sh` y abre la dirección que imprime (hace falta Node.js, la herramienta Archify y tener fusionados los tres módulos en la rama activa). Más detalle en la sección 4.34 del informe.
+## 3. Guía de cada pestaña
 
-## Control del laboratorio
+### Resumen — «¿qué está pasando?»
 
-En la pantalla de Salud, el panel «Control del laboratorio» arranca, para y reinicia el core, el gNB, el UE o toda la arquitectura. Cada acción abre una terminal en el equipo y pide la contraseña de `sudo` (la API no tiene privilegios), así que solo puede hacerlo quien la conozca. Necesita datos reales y una sesión gráfica; también se puede ejecutar a mano: `scripts/lab.sh reiniciar_todo`. Admite varios UEs (una configuración `ue_zmq*.conf` por UE, cada una con su `netns`): `scripts/lab.sh parar_ue ue2`. Detalle en la sección 4.38 del informe.
+Es la portada. Úsala para saber en diez segundos si hay algo que mirar.
 
-## Probar
+1. **Qué está en marcha**: core, gNB y UEs, encendidos o no. El botón **Control del laboratorio**
+   lleva directo al panel de arranque (en Salud).
+2. **Direcciones e interfaces**: IPs y puertos de cada pieza (útil para depurar ZeroMQ o N2).
+3. **Última conexión del UE**: los hitos del último registro (RRC, autenticación, sesión PDU) y
+   en qué paso falló, si falló.
+4. **Avisos recientes**: los UEs marcados por Seguridad UE y las líneas de log graves. Cada aviso
+   tiene un botón **Evidencia (n)** que abre exactamente las líneas que lo justifican, y el enlace
+   del UE lleva a su ficha en Seguridad UE.
+
+### Salud — métricas y control del laboratorio
+
+1. **Tarjetas por elemento** (gNB, Core Open5GS, dispositivos UE, servidor host): cada una con su
+   color de estado, las métricas clave (RAM, CPU, disco, UEs registrados, sesiones PDU, bitrate,
+   BLER, temperatura…) y sus direcciones. Los umbrales de aviso y crítico están en el backend.
+2. **Tendencias**: las mini‑gráficas siguen la ventana elegida arriba (15 min, 1 h, 24 h).
+3. **Control del laboratorio**: botones **Iniciar / Parar / Reiniciar** para toda la arquitectura
+   o para el core, el gNB o un UE concreto. Cada acción abre una terminal en el equipo y pide la
+   contraseña de `sudo` (la API no tiene privilegios), así que solo puede hacerlo quien la conozca.
+   Solo con datos reales y sesión gráfica; el equivalente a mano es `scripts/lab.sh reiniciar_todo`.
+   Mientras arranca, una línea de progreso muestra cada paso (gNB arrancado, N2, IP del UE…).
+4. **Inspección de proceso** (gNB): memoria residente, E/S, tiempo encendido.
+5. **Comprobaciones de salud** y **UEs conectados en celda**: alterna entre **Tabla** y
+   **Gráficas** con el selector.
+
+### Mapa — dónde está el UE
+
+Plano del laboratorio con el gNB fijo y el UE recorriendo una ruta simulada. Debajo, la distancia
+al gNB, el tramo y la vuelta. Los botones **×1 / ×2 / ×4** aceleran la animación y **Pausar** la
+detiene. El plano y la ruta se cambian en `backend/app/modules/mapa/escenario.yaml` (ver su README).
+
+### Seguridad UE — detectar y frenar un UE que se comporta mal
+
+Flujo de trabajo típico:
+
+1. **Elige la política de mitigación** arriba:
+   - **Solo avisar**: marca los UEs sospechosos pero no propone acciones.
+   - **Semiautomático** (por defecto): propone la acción y espera a que un operador la apruebe.
+   - **Automático**: la acción se aplicaría sola, visible en el historial y reversible.
+2. **UEs en la celda**: la tabla muestra IP, nivel de seguridad, caudal y registros de cada UE.
+   Pulsa un UE (p. ej. «UE 4603») para ver su detalle.
+3. **Subida frente a lo habitual**: la gráfica compara el caudal actual con su percentil 95
+   habitual; la proporción dice cuántas veces lo supera.
+4. **¿Por qué se marcó?**: los factores que dispararon la alerta, cada uno con su **Evidencia**.
+5. **Recomendación**: **Bloquear**, **Volver a comprobar** o **Ir al control**. Las acciones con
+   efecto real necesitan datos reales, el portal con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`; si
+   falta algo, el botón explica qué.
+6. **Simulador de ataques**: para practicar. Elige dirección (subida/bajada), protocolo (UDP/TCP),
+   caudal y duración, y pulsa **Iniciar simulación** (usa iperf3). En unos segundos el UE debería
+   aparecer marcado: así se comprueba que la detección funciona.
+7. **Historial**: intentos de registro, eventos y acciones tomadas, y las **Reglas de detección**
+   activas. **Configuración del laboratorio** enseña qué rutas, ejecutables y logs se han
+   encontrado (útil cuando algo no aparece).
+
+### Logs — registros, capturas y sesiones
+
+Tres vistas, con el selector de arriba:
+
+1. **Registros**: todas las líneas del gNB, el core, los UEs y el propio portal, en una lista.
+   - **Filtros rápidos** con un clic: «Errores y avisos», «Solo señalización», «Acciones del
+     operador», y por procedimiento (registro del UE, autenticación, sesión PDU, RRC, NGAP/N2,
+     acceso aleatorio…), o solo subida/bajada. Filtran a la vez los registros y la captura.
+   - Contadores por nivel (**Crítico / Grave / Aviso / Info**): pulsa uno para ver ese nivel o más grave.
+   - Filtros por **fuente** y **capa**, y el buscador (tecla `/` para ir a él).
+   - Al pulsar una línea se ve la **línea original** y los UEs según su consola.
+2. **Capturas · Wireshark**: los paquetes de la captura del laboratorio decodificados (protocolo,
+   origen, destino, resumen), con los mismos filtros rápidos. Las capturas son los `.pcap` que
+   escriben el gNB (`mac_enable`, `ngap_enable` en su sección `pcap`) y el UE; esos mismos ficheros
+   se abren tal cual en Wireshark.
+3. **Sesiones guardadas**: cada vez que se para el laboratorio se archivan sus logs; aquí se
+   consultan las sesiones anteriores (la casilla filtra las que tuvieron problemas).
+
+### Asistente — preguntar en lenguaje natural
+
+Un modelo local (Ollama) que **consulta** Salud, Seguridad UE y el laboratorio y puede **proponer**
+acciones, pero nunca ejecuta nada por su cuenta.
+
+1. Escribe una pregunta o usa una sugerencia: «¿Cómo está el sistema?», «¿Hay algún UE
+   sospechoso?», «¿Qué está en marcha en el laboratorio?», «Simula un ataque UDP de subida a 30 Mb/s».
+2. Si el modelo propone una acción, aparece una tarjeta con lo que haría y por qué. Pulsa
+   **Aprobar y ejecutar** (se ejecuta con las mismas comprobaciones que Seguridad UE) o **Rechazar**.
+3. **Registro de auditoría**: todas las propuestas y qué se decidió.
+4. **Nueva conversación** empieza de cero. Las preguntas que no tratan de la red se rechazan.
+
+Si dice «El asistente no está disponible», indica qué falta (dependencias, Ollama o el modelo) y
+el botón **Reintentar** vuelve a comprobarlo. Para ponerlo en marcha:
+
+```bash
+ollama serve &               # en otra terminal
+ollama pull qwen3.5:9b       # el modelo por defecto (debe admitir herramientas)
+```
+
+**Continuo Edge‑Cloud**: además del Ollama local (Edge) se pueden declarar un nivel Fog y uno
+Cloud con `NEMOTEL_FOG_OLLAMA_*` y `NEMOTEL_CLOUD_OLLAMA_*`; se usa el más alto disponible y, si
+cae, el siguiente. Todas las variables están en `backend/app/modules/asistente/README.md`.
+
+## 4. Con el laboratorio real
+
+1. **Configura** (solo lo que en tu equipo sea distinto de los valores por defecto):
+
+   ```bash
+   cp nemotel.env.example nemotel.env
+   ```
+
+   El fichero está comentado: usuario del laboratorio, carpeta `~/ARM` con `Config/` y `Logs/`,
+   configuraciones del gNB y de cada UE (`ue_zmq*.conf`, una por UE), ejecutables, contenedores…
+   Lo leen tanto el portal como `scripts/lab.sh`.
+
+2. **Arranca el portal** con datos reales (levanta también Prometheus y los exporters en Docker):
+
+   ```bash
+   scripts/arrancar.sh
+   ```
+
+   Para permitir las acciones de Seguridad UE sobre los UEs y el simulador:
+
+   ```bash
+   sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh
+   ```
+
+3. **Abre el enlace con el token** que el portal escribe en la terminal al arrancar
+   (`http://127.0.0.1:8000/#token=…`). La interfaz guarda el token en el navegador y lo envía en
+   cada acción; sin él, las acciones se rechazan. Así, ni otra web ni otro usuario del equipo
+   pueden disparar acciones. El token se guarda en `~/.config/nemotel/token` y se reutiliza.
+   No lo compartas.
+
+4. **Arranca el laboratorio** desde Salud → Control del laboratorio, o a mano:
+
+   ```bash
+   scripts/lab.sh iniciar_todo      # también: parar_todo, reiniciar_todo, parar_ue ue2…
+   ```
+
+5. Para parar la pila de monitorización: `scripts/parar.sh` (no toca el laboratorio).
+
+Instalación detallada (nativo o máquina virtual, VM sin internet, problemas frecuentes):
+[docs/INSTALAR.md](docs/INSTALAR.md). Monitorización: `./deploy/verificar_fase2.sh` comprueba
+que Prometheus (<http://127.0.0.1:9091>) recibe datos; revisa que los nombres de proceso de
+`deploy/process-exporter/config.yml` coinciden con los de tu equipo.
+
+## 5. Atajos de teclado y accesibilidad
+
+| Tecla | Qué hace |
+|---|---|
+| `g` y luego `r` / `s` / `m` / `u` / `l` / `a` | Ir a Resumen, Salud, Mapa, Seguridad UE, Logs o Asistente |
+| `Espacio` | Pausar o reanudar la vista |
+| `/` | Ir al buscador (en Logs) |
+| `?` | Abrir la ayuda de atajos |
+| `Esc` | Cerrar diálogos |
+
+La interfaz sigue WCAG 2.2 AA: contraste de texto ≥ 4,5:1 en los dos temas, controles de al menos
+24 px, foco visible con teclado, respeto de «reducir movimiento» y una escala tipográfica de siete
+tamaños (nada por debajo de 11 px) definida en `frontend/css/tokens.css`.
+
+## 6. Pruebas
 
 ```bash
 cd backend
-pytest
+./.venv/bin/python -m pytest -q
 ```
 
-## Monitorización (Fase 2)
+Las pruebas del frontend (markdown del asistente y estado) están en `backend/tests/js/` y se
+ejecutan desde las pruebas de Python cuando está instalado `gjs` (si no, se omiten). Las
+pruebas automáticas de GitHub están en `.github/`.
 
-Prometheus, `node_exporter` y `process-exporter` en contenedores. Con el laboratorio en marcha:
+## 7. Arquitectura y análisis del código
 
-```bash
-docker compose -f deploy/compose.monitoring.yml up -d
+En `architecture/` hay diagramas interactivos hechos con Archify (se abren con doble clic):
+
+- `nemotel-arquitectura.html`: vista general (núcleo común, los siete módulos y `scripts/lab.sh`);
+  desde ella se entra al detalle de Salud, Logs, Seguridad UE y Asistente.
+- `nemotel-analisis.html`: el análisis del código (módulos, dependencias, complejidad).
+- `architecture/analizar.sh`: arranca Archify con el botón **Code Analysis** para volver a
+  analizar el código de la rama activa (necesita Node.js y Archify).
+
+## 8. Estructura del repositorio
+
+```
+nemotel/
+├─ backend/           API en FastAPI
+│  └─ app/
+│     ├─ core/        Configuración, seguridad (token), WebSocket del gNB, utilidades comunes
+│     └─ modules/     Un paquete por módulo, montado solo bajo /api/<módulo>:
+│                     salud, mapa, seguridad_ue, logs, laboratorio, asistente (+ _plantilla)
+├─ frontend/          Interfaz: index.html, css/ (tokens.css = colores y tipografía) y
+│  └─ js/             core/ (estado, router), shell/ (cabecera, atajos), shared/ (controles)
+│                     y modules/<pestaña>/
+├─ scripts/           arrancar.sh, parar.sh, lab.sh y el cargador de nemotel.env
+├─ deploy/            Prometheus y exporters (Docker Compose)
+├─ architecture/      Diagramas y análisis de Archify
+├─ design/            Referencia visual (DESIGN.md, pantallas, logo)
+├─ docs/              INSTALAR.md y MODULOS.md
+├─ informe.md         Informe técnico del proyecto (decisiones, pruebas, pendientes)
+└─ resumen-por-bloques.md  Resumen del informe por bloques
 ```
 
-```bash
-./deploy/verificar_fase2.sh
-```
+## 9. Más documentación
 
-Prometheus queda en <http://127.0.0.1:9091>. Antes de arrancar, comprobad en `deploy/process-exporter/config.yml`
-que los nombres de proceso coinciden con los de vuestro equipo (`ps -eo comm | sort -u | grep -E "gnb|srsue|5gc|mongod"`).
-
-## Diseño
-
-La referencia visual estricta es `design/stitch/5g_noc_precision_console/DESIGN.md`.
-El logo (NEMO / NEMOTEL) está en `design/logo/`.
+- [docs/INSTALAR.md](docs/INSTALAR.md): instalación en nativo o en una máquina virtual.
+- [docs/MODULOS.md](docs/MODULOS.md): cómo crear un módulo nuevo (backend y pestaña).
+- [CONTRIBUTING.md](CONTRIBUTING.md): ramas, convenciones y pull requests.
+- README de cada módulo en `backend/app/modules/<módulo>/README.md`.
+- [informe.md](informe.md): el detalle técnico de todo lo anterior.
+- Diseño: `design/stitch/5g_noc_precision_console/DESIGN.md` y el logo en `design/logo/`.

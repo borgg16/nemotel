@@ -13,6 +13,15 @@
   --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
+  /* Escala tipográfica: todo el texto usa uno de estos tamaños (nada por debajo de 11 px) */
+  --fs-xs: 11px;   /* atajos de teclado, etiquetas secundarias */
+  --fs-sm: 12px;   /* etiquetas, chips, ejes y texto de apoyo */
+  --fs-md: 13px;   /* filas densas de tablas y registros */
+  --fs-base: 14px; /* texto normal */
+  --fs-lg: 16px;   /* subtítulos y valores destacados */
+  --fs-xl: 20px;   /* títulos de panel */
+  --fs-2xl: 24px;  /* cifras grandes */
+
   /* Superficies y tinta */
   --canvas: #0d0d0d;
   --surface: #1a1a19;

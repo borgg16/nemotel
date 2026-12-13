@@ -56,7 +56,7 @@
 .mapa-fichero { word-break: break-all; margin: 0; }
 .mapa-lecturas { display: grid; gap: 10px; margin: 0; }
 .mapa-lecturas dd { margin: 2px 0 0; }
-.mapa-lectura__valor { font-size: 1.05rem; overflow-wrap: anywhere; }
+.mapa-lectura__valor { font-size: var(--fs-lg); overflow-wrap: anywhere; }
 .mapa-leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .mapa-leyenda li { display: flex; gap: 8px; align-items: flex-start; }
 .mapa-leyenda li > span:last-child { display: grid; }

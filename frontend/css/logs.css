@@ -22,7 +22,7 @@
 
 .lg-h1 {
   margin: 0;
-  font: 600 20px/28px var(--font-sans);
+  font: 600 var(--fs-xl)/28px var(--font-sans);
   text-wrap: balance;
 }
 
@@ -44,7 +44,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-2);
-  font: 500 13px/16px var(--font-sans);
+  font: 500 var(--fs-md)/16px var(--font-sans);
   cursor: pointer;
 }
 
@@ -85,7 +85,7 @@
 }
 
 .lg-rapidos__ayuda {
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .lg-rapidos__grupos {
@@ -104,7 +104,7 @@
 .lg-rapidos__label {
   margin-right: 2px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -116,7 +116,7 @@
   border-radius: var(--r-ctl);
   background: var(--tile);
   color: var(--text);
-  font: 400 13px/16px var(--font-sans);
+  font: 400 var(--fs-md)/16px var(--font-sans);
   cursor: pointer;
 }
 
@@ -138,7 +138,7 @@
   gap: 6px 12px;
   margin: 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-md);
   text-wrap: pretty;
 }
 
@@ -156,7 +156,7 @@
   border-radius: var(--r-chip);
   background: var(--tile);
   color: var(--text);
-  font: 400 12px/16px var(--font-mono);
+  font: 400 var(--fs-sm)/16px var(--font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -192,7 +192,7 @@
   border-radius: var(--r-ctl);
   background: var(--tile);
   color: var(--text);
-  font: 500 12px/16px var(--font-mono);
+  font: 500 var(--fs-sm)/16px var(--font-mono);
   cursor: pointer;
 }
 
@@ -237,7 +237,7 @@
   min-height: 32px;
   padding: 0 8px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-md);
   cursor: pointer;
 }
 
@@ -271,7 +271,7 @@
   outline: none;
   background: transparent;
   color: var(--text);
-  font: 400 13px/20px var(--font-mono);
+  font: 400 var(--fs-md)/20px var(--font-mono);
 }
 
 .lg-buscador:focus-within {
@@ -289,7 +289,7 @@
 .lg-error {
   margin: 0;
   color: var(--t-critical);
-  font: 400 12px/16px var(--font-mono);
+  font: 400 var(--fs-sm)/16px var(--font-mono);
   white-space: pre-wrap;
 }
 
@@ -334,7 +334,7 @@
 .lg-resumen {
   margin: 0;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .lg-lista {
@@ -388,7 +388,7 @@
 .lg-capa,
 .lg-msg,
 .lg-rep {
-  font: 400 12px/16px var(--font-mono);
+  font: 400 var(--fs-sm)/16px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -426,7 +426,7 @@
   align-items: center;
   gap: 4px;
   color: var(--text-2);
-  font: 600 11px/16px var(--font-mono);
+  font: 600 var(--fs-xs)/16px var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -444,7 +444,7 @@
   border-left: 3px solid var(--c-host);
   border-radius: var(--r-chip);
   color: var(--text);
-  font: 500 11px/18px var(--font-mono);
+  font: 500 var(--fs-xs)/18px var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
   justify-self: start;
@@ -465,7 +465,7 @@
   gap: 4px 16px;
   padding: 8px 16px 12px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .lg-lectura {
@@ -515,7 +515,7 @@
 
 .lg-detalle__titulo {
   margin: 0;
-  font: 600 15px/22px var(--font-mono);
+  font: 600 var(--fs-base)/22px var(--font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -540,7 +540,7 @@
   border-radius: var(--r-ctl);
   background: var(--canvas);
   color: var(--text);
-  font: 400 12px/18px var(--font-mono);
+  font: 400 var(--fs-sm)/18px var(--font-mono);
   white-space: pre;
   tab-size: 4;
 }
@@ -585,17 +585,17 @@
 
 .lg-ue__nombre {
   margin: 0;
-  font: 600 14px/20px var(--font-mono);
+  font: 600 var(--fs-base)/20px var(--font-mono);
 }
 
 .lg-ue__resumen,
 .lg-ue__datos {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .lg-ue__datos {
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .lg-hitos {
@@ -613,7 +613,7 @@
   align-items: flex-start;
   gap: 6px;
   color: var(--text-2);
-  font: 400 12px/18px var(--font-mono);
+  font: 400 var(--fs-sm)/18px var(--font-mono);
 }
 
 .lg-hito .icon {
@@ -642,7 +642,7 @@
   gap: 6px;
   margin: 4px 0 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .lg-tablawrap {
@@ -700,7 +700,7 @@
 .lg-pfila--serious td:first-child { box-shadow: inset 3px 0 var(--st-serious); }
 
 .lg-paquetes td {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   vertical-align: top;
 }
 
@@ -727,7 +727,7 @@
   padding: 0 4px;
   border: 1px solid var(--border);
   border-radius: var(--r-chip);
-  font: 600 11px/16px var(--font-mono);
+  font: 600 var(--fs-xs)/16px var(--font-mono);
   text-align: center;
 }
 
@@ -780,6 +780,6 @@
 }
 .lg-ses__lineas {
   margin: 0; padding: 8px; max-height: 60vh; overflow: auto; border-radius: var(--r-ctl);
-  background: var(--canvas); font-size: 0.75rem; line-height: 1.45; white-space: pre;
+  background: var(--canvas); font-size: var(--fs-sm); line-height: 1.45; white-space: pre;
 }
 @media (max-width: 720px) { .lg-ses__cuerpo { grid-template-columns: minmax(0, 1fr); } }

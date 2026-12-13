@@ -1,6 +1,6 @@
 // Atajos de teclado y diálogo de ayuda.
 //   Espacio  pausar/reanudar el flujo de datos
-//   g + s/l/u/a  ir a Salud, Logs, Seguridad UE o Asistente
+//   g + r/s/m/u/l/a  ir a Resumen, Salud, Mapa, Seguridad UE, Logs o Asistente
 //   ?  abrir esta ayuda
 
 import { h } from "../core/dom.js";
