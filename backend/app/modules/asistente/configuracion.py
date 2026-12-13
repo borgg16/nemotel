@@ -454,8 +454,16 @@ def aplicar(
     )
 
 
-def revertir(propuesta_id: str, carpeta: Path) -> str:
-    """Restaura la copia de un cambio, solo si el fichero sigue como lo dejó ese cambio."""
+@dataclass(frozen=True)
+class Reversion:
+    mensaje: str
+    verificada: bool  # el fichero vuelve a tener el valor de antes
+    detalle: str
+
+
+def revertir(propuesta_id: str, carpeta: Path) -> Reversion:
+    """Restaura la copia de un cambio, solo si el fichero sigue como lo dejó ese cambio, y comprueba que
+    el parámetro vuelve a tener el valor de antes."""
     respaldo = _respaldo(carpeta, propuesta_id)
     try:
         datos = json.loads((respaldo / "cambio.json").read_text(encoding="utf-8"))
@@ -476,7 +484,17 @@ def revertir(propuesta_id: str, carpeta: Path) -> str:
     except OSError as error:
         raise ErrorConfiguracion(f"No se pudo escribir {ruta}: {error.strerror}") from None
     anterior = datos.get("anterior")
-    return (
-        f"Revertido: {datos['parametro']} de {datos['elemento']} vuelve a "
-        f"{anterior if anterior is not None else '(sin definir)'}. Tendrá efecto al reiniciar."
+    texto_anterior = anterior if anterior is not None else "(sin definir)"
+    try:
+        p = parametro(datos["elemento"], datos["parametro"])
+        ahora = leer_valor(ruta.read_text(encoding="utf-8"), FORMATO[tipo_de(datos["elemento"])], p)
+        verificada = ahora == anterior or (anterior is not None and p.igual(ahora, anterior))
+    except (OSError, ErrorConfiguracion):
+        ahora, verificada = None, False
+    detalle = (
+        f"el fichero de {datos['elemento']} vuelve a tener {datos['parametro']} = {texto_anterior}"
+        if verificada
+        else f"el fichero de {datos['elemento']} no ha vuelto al valor de antes ({datos['parametro']} = {ahora})"
     )
+    mensaje = f"Revertido: {datos['parametro']} de {datos['elemento']} vuelve a {texto_anterior}. Tendrá efecto al reiniciar."
+    return Reversion(mensaje, verificada, detalle)

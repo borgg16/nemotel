@@ -345,3 +345,90 @@ def test_cada_respuesta_nueva_del_modelo_empieza_en_otro_parrafo():
         assert texto == "Voy a revisar el laboratorio.\n\nEl control está desactivado."
     finally:
         app.dependency_overrides.clear()
+
+
+
+def test_afirmar_una_accion_sin_hacerla_se_corrige_y_no_se_ensena():
+    """Edge repetía «He cambiado el nivel de log del gNB a debug» (lo dijo Cloud antes) sin ejecutar nada."""
+    pytest.importorskip("langgraph")
+    from fastapi.testclient import TestClient
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from app.main import app
+    from app.modules.asistente import router as router_asistente
+    from app.modules.asistente.agente import Asistente
+    from app.modules.asistente.ajustes import AjustesAsistente
+    from app.modules.asistente.auditoria import Auditoria
+    from app.modules.asistente.prompt import CORRECCION_HECHO, afirma_accion
+
+    assert afirma_accion("He cambiado el nivel de log del gNB a debug.")
+    assert afirma_accion("Hemos reiniciado el gNB")
+    assert not afirma_accion("El core se ha reiniciado a las 10:02 según los logs.")
+    assert afirma_accion("El cambio se ha aplicado correctamente en el archivo de configuración")
+    assert afirma_accion("Se han modificado los parámetros")
+    assert not afirma_accion("El gNB se ha parado a las 10:00 y el UE se ha desconectado.")
+    assert not afirma_accion("No puedo cambiar el nivel de log: necesita un nivel avanzado.")
+
+    class Modelo:
+        def __init__(self):
+            self.llamadas = []
+
+        def bind_tools(self, herramientas):
+            return self
+
+        async def ainvoke(self, mensajes, *a, **k):
+            self.llamadas.append(list(mensajes))
+            if len(self.llamadas) == 1:
+                return AIMessage(content="He cambiado el nivel de log del gNB a debug.")
+            return AIMessage(content="No puedo cambiarlo desde aquí: necesita un nivel avanzado.")
+
+    modelo = Modelo()
+    asistente = Asistente(app, modelo, AjustesAsistente(), Auditoria(None))
+    app.dependency_overrides[router_asistente.obtener_asistente] = lambda: asistente
+    try:
+        c = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5), headers={"X-Nemotel": "1"})
+        ev = [json.loads(l[5:]) for l in c.post("/api/asistente/chat", json={"texto": "Pon el log del gNB en debug"}).text.splitlines()
+              if l.startswith("data:")]
+        texto = "".join(e["texto"] for e in ev if e["tipo"] == "texto")
+        assert "He cambiado" not in texto and "necesita un nivel avanzado" in texto
+        assert any(e["tipo"] == "aviso" and "acción que no se ha ejecutado" in e["detalle"] for e in ev)
+        assert modelo.llamadas[1][-1].content == CORRECCION_HECHO and isinstance(modelo.llamadas[1][-1], HumanMessage)
+        historial = c.get(f"/api/asistente/hilos/{ev[-1]['hilo_id']}").json()
+        assert not any("He cambiado" in (m.get("texto") or "") for m in historial["mensajes"])
+    finally:
+        app.dependency_overrides.clear()
+
+
+
+def test_si_tras_corregirle_sigue_afirmandola_se_sustituye_por_un_texto_fijo():
+    pytest.importorskip("langgraph")
+    from fastapi.testclient import TestClient
+    from langchain_core.messages import AIMessage
+
+    from app.main import app
+    from app.modules.asistente import router as router_asistente
+    from app.modules.asistente.agente import Asistente
+    from app.modules.asistente.ajustes import AjustesAsistente
+    from app.modules.asistente.auditoria import Auditoria
+    from app.modules.asistente.prompt import accion_no_hecha
+
+    class Modelo:
+        def bind_tools(self, herramientas):
+            return self
+
+        async def ainvoke(self, mensajes, *a, **k):
+            return AIMessage(content="El nivel de log del gNB se ha cambiado a debug.",
+                             response_metadata={"nivel_perfil": "basico"})
+
+    asistente = Asistente(app, Modelo(), AjustesAsistente(), Auditoria(None))
+    app.dependency_overrides[router_asistente.obtener_asistente] = lambda: asistente
+    try:
+        c = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5), headers={"X-Nemotel": "1"})
+        ev = [json.loads(l[5:]) for l in c.post("/api/asistente/chat", json={"texto": "Pon el log del gNB en debug"}).text.splitlines()
+              if l.startswith("data:")]
+        texto = "".join(e["texto"] for e in ev if e["tipo"] == "texto")
+        assert texto == accion_no_hecha("basico") and "se ha cambiado" not in texto
+        historial = c.get(f"/api/asistente/hilos/{ev[-1]['hilo_id']}").json()["mensajes"]
+        assert [m["texto"] for m in historial if m["rol"] == "asistente"] == [accion_no_hecha("basico")]
+    finally:
+        app.dependency_overrides.clear()

@@ -2462,3 +2462,13 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
   - Regresión del commit del core: Cloud rechazaba «¿Qué es el BLER?» como fuera de alcance. El filtro previo lo dejaba pasar, pero la regla del prompt principal no mencionaba los conceptos ni las peticiones de funciones que el nivel no tiene. Ahora sí.
 - **Evaluación:** Cloud 18/18, Edge 15/16. El que falla (`informe_basico`) contesta correctamente que no puede hacer el informe de turno, pero sin decir que necesita un nivel avanzado.
 - **Pruebas:** 764 pasan.
+
+### 2026-12-13 · Ensayo automático de la demo y arreglos
+
+- **Ensayo del guion con capturas** (fuera del repositorio): NEMOTEL con datos de ejemplo y un laboratorio simulado que acepta las acciones, un proxy para «apagar» Cloud y Firefox manejado por WebDriver BiDi, con una captura y el texto de cada paso. Cinco pasadas del guion completo (unos 2 min cada una).
+- **Fallo grave encontrado:** tras caer Cloud, Edge respondía «He cambiado el nivel de log del gNB a debug» (o «El cambio se ha aplicado…») sin haber ejecutado nada: repetía la respuesta que Cloud dio antes a la misma pregunta. Ahora:
+  - una corrección nueva (`CORRECCION_HECHO`) salta si el modelo afirma una acción («he cambiado», «se ha aplicado»…) y en esa pregunta no se ha ejecutado ninguna; esa respuesta no se muestra;
+  - si tras la corrección lo sigue afirmando, su respuesta se sustituye por un texto fijo y cierto (`accion_no_hecha`).
+- **Revertir:** la tarjeta y la auditoría seguían mostrando la verificación del cambio deshecho («…= debug»). Ahora se comprueba que el fichero vuelve al valor anterior y se muestra eso.
+- **Resultado estable** en los pasos ①-④ y en el salto a Edge: mismas tarjetas, textos fijos, verificaciones y tiempos parecidos (respuestas de 2 a 10 s).
+- **Pruebas:** 766 pasan.

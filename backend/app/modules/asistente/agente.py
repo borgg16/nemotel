@@ -70,15 +70,18 @@ from .pensamiento import FiltroPensamiento, sin_pensamiento
 from .prompt import (
     CLASIFICADOR,
     CORRECCION,
+    CORRECCION_HECHO,
     CORRECCION_SIN_DATOS,
     FUERA_DE_ALCANCE,
+    FUNCIONES_AVANZADAS,
+    accion_no_hecha,
+    afirma_accion,
     da_datos,
     interpretar_clasificacion,
-    FUNCIONES_AVANZADAS,
     mensaje_para_clasificar,
     nota_basico,
-    prompt_sistema,
     promete_accion,
+    prompt_sistema,
 )
 from .schemas import MensajeHilo, Propuesta
 
@@ -274,6 +277,13 @@ class Asistente:
             return {"messages": [AIMessage(content=aviso)]}
         respuesta = await self._llm.ainvoke([SystemMessage(content=prompt_sistema()), *para_el_modelo(estado["messages"])])
         cambios = {"messages": [respuesta], "pasos": estado.get("pasos", 0) + 1}
+        if estado.get("corregido") and not respuesta.tool_calls:
+            # Ya corregido y sigue diciendo que ha hecho una acción que no se ha ejecutado: no se enseña
+            if afirma_accion(sin_pensamiento(texto_de(respuesta.content))) and not self._hubo_accion(estado["messages"]):
+                metadatos = {**(respuesta.response_metadata or {}), "sustituida": True}
+                perfil = metadatos.get("nivel_perfil")
+                cambios["messages"] = [AIMessage(content=accion_no_hecha(perfil), response_metadata=metadatos)]
+            return cambios
         if respuesta.tool_calls or estado.get("corregido"):
             return cambios
         # Como mucho una corrección por pregunta
@@ -281,6 +291,8 @@ class Asistente:
         correccion = None
         if promete_accion(texto) and not self._hubo_accion(estado["messages"]):
             correccion = CORRECCION  # dice que ha propuesto algo sin llamar a la herramienta
+        elif afirma_accion(texto) and not self._hubo_accion(estado["messages"]):
+            correccion = CORRECCION_HECHO  # dice que ha hecho algo y no se ha ejecutado nada
         elif da_datos(texto, self._texto_conversacion(estado["messages"]) + TEXTO_HERRAMIENTAS) and not self._consulto(
             estado["messages"]
         ):
@@ -434,7 +446,7 @@ class Asistente:
                 continue
             siguiente = mensajes[i + 1] if i + 1 < len(mensajes) else None
             corregida = isinstance(siguiente, HumanMessage) and siguiente.name == AUTOR_CORRECCION
-            if isinstance(m, AIMessage) and corregida and siguiente.content == CORRECCION_SIN_DATOS:
+            if isinstance(m, AIMessage) and corregida and siguiente.content in (CORRECCION_SIN_DATOS, CORRECCION_HECHO):
                 continue  # respuesta con cifras sin consultar: no se mostró en vivo, tampoco aquí
             if isinstance(m, HumanMessage):
                 resultado.append(MensajeHilo(rol="usuario", texto=texto_de(m.content)))
@@ -580,10 +592,13 @@ class _Traductor:
         # el resto del texto (o entero, si el modelo no envió trozos)
         resto = self._filtro.final() if self.hubo_tokens else sin_pensamiento(texto_de(mensaje.content))
         texto = resto if self.consulto else self.retenido + resto
+        if (getattr(mensaje, "response_metadata", None) or {}).get("sustituida"):
+            texto = texto_de(mensaje.content)  # el texto fijo, no lo que escribió el modelo
         correccion = mensajes[-1] if isinstance(mensajes[-1], HumanMessage) else None
         sin_datos = correccion is not None and correccion.content == CORRECCION_SIN_DATOS
-        if sin_datos:
-            texto = ""  # respuesta sin datos consultados: no se enseña
+        hecho = correccion is not None and correccion.content == CORRECCION_HECHO
+        if sin_datos or hecho:
+            texto = ""  # respuesta con datos sin consultar o con una acción que no se ha hecho: no se enseña
         if texto:
             yield self.texto(texto)
         metadatos = getattr(mensaje, "response_metadata", None) or {}
@@ -597,6 +612,8 @@ class _Traductor:
             detalle = (
                 "El asistente revisa su respuesta: iba a contestar sin consultar los datos."
                 if sin_datos
+                else "El asistente revisa su respuesta: decía que había hecho una acción que no se ha ejecutado."
+                if hecho
                 else "El asistente revisa su respuesta: no había creado la propuesta."
             )
             yield {"tipo": "aviso", "detalle": detalle}

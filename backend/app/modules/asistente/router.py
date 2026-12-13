@@ -390,10 +390,12 @@ def revertir(propuesta_id: str, request: Request) -> dict:
     if propuesta.estado is not EstadoPropuesta.aplicada:
         raise HTTPException(status_code=409, detail=f"Solo se revierte un cambio aplicado (este está {propuesta.estado.value}).")
     try:
-        mensaje = cfg.revertir(propuesta_id, carpeta_respaldos())
+        reversion = cfg.revertir(propuesta_id, carpeta_respaldos())
     except cfg.ErrorConfiguracion as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
-    datos.decidir(propuesta_id, EstadoPropuesta.revertida, mensaje)
+    datos.decidir(propuesta_id, EstadoPropuesta.revertida, reversion.mensaje)
+    # La comprobación de ahora (el valor de antes), no la del cambio que se ha deshecho
+    datos.verificar(propuesta_id, "verificada" if reversion.verificada else "no_verificada", reversion.detalle)
     return datos.obtener(propuesta_id).model_dump(mode="json")
 
 

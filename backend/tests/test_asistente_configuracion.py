@@ -158,7 +158,8 @@ def test_aplicar_guarda_copia_y_revertir_la_restaura(lab, tmp_path):
     assert (respaldos / "p1" / "original").read_text(encoding="utf-8") == GNB
     assert json.loads((respaldos / "p1" / "cambio.json").read_text())["anterior"] == "0"
 
-    assert "vuelve a 0" in cfg.revertir("p1", respaldos)
+    r = cfg.revertir("p1", respaldos)
+    assert "vuelve a 0" in r.mensaje and r.verificada and r.detalle == "el fichero de gnb vuelve a tener ru_sdr.tx_gain = 0"
     assert (lab / "gnb_zmq.yaml").read_text(encoding="utf-8") == GNB
 
 
@@ -251,6 +252,8 @@ def test_proponer_aplicar_verificar_y_revertir(asistente, lab):
     assert c.post("/api/asistente/propuestas/c1/revertir", headers={"X-Nemotel": ""}).status_code == 403
     r = c.post("/api/asistente/propuestas/c1/revertir")
     assert r.status_code == 200 and r.json()["estado"] == "revertida"
+    assert (r.json()["verificacion"], r.json()["verificacion_detalle"]) == (
+        "verificada", "el fichero de gnb vuelve a tener log.all_level = info")
     assert (lab / "gnb_zmq.yaml").read_text(encoding="utf-8") == GNB
     assert c.post("/api/asistente/propuestas/c1/revertir").status_code == 409  # ya revertido
 

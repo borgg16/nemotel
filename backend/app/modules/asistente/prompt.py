@@ -86,6 +86,45 @@ def promete_accion(texto: str) -> bool:
     return bool(_PROMESA.search(texto or ""))
 
 
+# --- Corrección de «acción hecha sin hacerla» -------------------------------------------------------
+# Un modelo pequeño puede repetir una respuesta anterior de la conversación («He cambiado el nivel de
+# log…») aunque ahora no se haya ejecutado nada. Solo cuenta la primera persona: describir lo que dicen
+# los datos («el core se ha reiniciado») no es afirmar una acción. En impersonal solo cuentan los verbos
+# de cambiar algo («el cambio se ha aplicado»), que no salen al describir los logs.
+_HECHO = re.compile(
+    r"\b(he|hemos)\s+(cambiado|aplicado|modificado|limitado|bloqueado|liberado|reiniciado|iniciado|arrancado|"
+    r"parado|detenido|lanzado|activado|desactivado|ejecutado|revertido|puesto|configurado)\b"
+    r"|\bse\s+ha(n)?\s+(aplicado|cambiado|modificado|configurado|ejecutado|realizado)\b",
+    re.IGNORECASE,
+)
+
+CORRECCION_HECHO = (
+    "Aviso del sistema: tu respuesta dice que has hecho una acción, pero en esta pregunta no se ha ejecutado "
+    "nada. Tú nunca ejecutas acciones: las propones con su herramienta y las ejecuta el operador al aprobar "
+    "la tarjeta. Si la acción procede y tienes su herramienta, llámala ahora; si no la tienes, explica que no "
+    "puedes hacerla y por qué. No digas que está hecha. " + NO_MENCIONAR
+)
+
+
+def afirma_accion(texto: str) -> bool:
+    return bool(_HECHO.search(texto or ""))
+
+
+def accion_no_hecha(perfil: str | None) -> str:
+    """Lo que se muestra si, tras corregirle, el modelo sigue diciendo que ha hecho una acción que no se
+    ha ejecutado: un texto fijo y cierto en vez de su respuesta."""
+    if perfil == "basico":
+        return (
+            "No he hecho ese cambio: ahora responde un nivel básico del continuo, que no tiene las funciones "
+            f"avanzadas ({FUNCIONES_AVANZADAS}). Cuando vuelva un nivel avanzado (Cloud o Fog), pídemelo otra "
+            "vez y te mostraré la tarjeta para aprobarlo."
+        )
+    return (
+        "No he ejecutado ninguna acción: solo las propongo, y se ejecutan cuando apruebas su tarjeta. "
+        "Si quieres hacerla, pídemela de nuevo."
+    )
+
+
 # --- Corrección de «datos sin consultar» -------------------------------------------------------
 # A veces un modelo pequeño responde con cifras sin haber llamado a ninguna herramienta, es decir,
 # inventadas. Si en la pregunta actual no se ha consultado nada y la respuesta trae números, se le
