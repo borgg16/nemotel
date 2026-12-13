@@ -2443,3 +2443,9 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Pendiente de reiniciar:** `configuracion_laboratorio` compara el fichero con el entorno del contenedor (`docker inspect`) y dice qué cambios faltan por aplicar.
 - **Secretos:** el diff oculta los valores de `SUBSCRIBER_DB`, `k`, `opc` y `op` (salían como contexto junto a `DEBUG`).
 - **Evaluación:** caso `config_core` en Cloud, correcto. **Pruebas:** 762 pasan (con una terminal disponible).
+
+### 2026-12-13 · ptyxis en el control del laboratorio
+
+- El módulo Laboratorio abre una terminal gráfica para pedir la contraseña de `sudo`, y solo buscaba `gnome-terminal`, `konsole`, `xfce4-terminal`, `xterm` y `x-terminal-emulator`. En Fedora 41 o posterior la terminal por defecto es `ptyxis`, a veces la única: el control quedaba desactivado («No se encuentra ninguna terminal gráfica») y fallaban 12 pruebas de `test_laboratorio.py`.
+- Añadido `ptyxis --new-window -T <título> -- <orden>`, detrás de `gnome-terminal`. Probado en este equipo: abre la ventana y la orden recibe sus argumentos (también con espacios); con `abrir_terminal` y un `lab.sh` falso, el script recibe la acción.
+- **Pruebas:** 763 pasan sin terminal simulada.

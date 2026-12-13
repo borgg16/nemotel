@@ -23,6 +23,8 @@ TITULO = "NEMOTEL · control del laboratorio"
 # Cada emulador de terminal pasa de una forma distinta el comando que debe ejecutar
 EMULADORES: list[tuple[str, Callable[[str, list[str]], list[str]]]] = [
     ("gnome-terminal", lambda exe, cmd: [exe, f"--title={TITULO}", "--", *cmd]),
+    # La terminal por defecto de Fedora desde la 41 (y de GNOME): a veces es la única instalada
+    ("ptyxis", lambda exe, cmd: [exe, "--new-window", "-T", TITULO, "--", *cmd]),
     ("konsole", lambda exe, cmd: [exe, "-e", *cmd]),
     ("xfce4-terminal", lambda exe, cmd: [exe, f"--title={TITULO}", "-x", *cmd]),
     ("xterm", lambda exe, cmd: [exe, "-T", TITULO, "-e", *cmd]),
@@ -60,7 +62,7 @@ def motivo_no_disponible(
     if not hay_pantalla(env):
         return "No hay sesión gráfica en el equipo donde corre el backend: abre una terminal tú y ejecuta scripts/lab.sh."
     if not any(buscar(nombre) for nombre, _ in EMULADORES):
-        return "No se encuentra ninguna terminal gráfica (gnome-terminal, konsole, xfce4-terminal o xterm)."
+        return "No se encuentra ninguna terminal gráfica (gnome-terminal, ptyxis, konsole, xfce4-terminal o xterm)."
     return None
 
 
