@@ -154,6 +154,14 @@ export default {
       );
     }
 
+    const firmas = {};
+    function siCambia(clave, datos, pintar) {
+      const firma = JSON.stringify(datos, (_, v) => (v instanceof Error ? `${v.name}:${v.message}` : v));
+      if (firmas[clave] === firma) return;
+      firmas[clave] = firma;
+      pintar();
+    }
+
     // --- Lectura periódica (cada panel por su cuenta: si uno falla, los demás siguen) --------------
     async function leer() {
       const [lab, hist, pan, ev] = await Promise.allSettled([
@@ -163,9 +171,11 @@ export default {
         getJSON("/api/logs/eventos?nivel=warning&limite=20", { timeoutMs: 15000 }),
       ]);
       if (parado) return;
-      if (lab.status === "fulfilled") pintarMarcha(lab.value); else poner(marcha, fallo(lab.reason));
-      if (hist.status === "fulfilled") pintarUltima(hist.value); else poner(ultima, fallo(hist.reason));
-      pintarAvisos(pan.value, ev.value);
+      // Solo se repinta un panel si sus datos cambian: repintar cada 5 s rehace sus botones y
+      // enlaces, y quien navega con teclado o lector perdería el foco (WCAG 2.4.3).
+      siCambia("marcha", lab, () => (lab.status === "fulfilled" ? pintarMarcha(lab.value) : poner(marcha, fallo(lab.reason))));
+      siCambia("ultima", hist, () => (hist.status === "fulfilled" ? pintarUltima(hist.value) : poner(ultima, fallo(hist.reason))));
+      siCambia("avisos", [pan.value, ev.value], () => pintarAvisos(pan.value, ev.value));
       temporizador = setTimeout(leer, CADA_MS);
     }
 

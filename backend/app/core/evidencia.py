@@ -82,13 +82,22 @@ def fragmento(ruta: Path, linea: int, antes: int = 5, despues: int = 5) -> Fragm
 
 
 def dentro_de(ruta: Path, raices: list[Path]) -> bool:
-    """¿Está la ruta (ya resuelta, sin enlaces) dentro de alguna de las carpetas o es uno de los ficheros?"""
+    """¿Está la ruta (ya resuelta, sin enlaces) dentro de alguna de las carpetas o es uno de los ficheros?
+
+    Un enlace simbólico nunca vale, ni como ruta pedida ni como raíz de tipo fichero: si el log está en /tmp
+    (p. ej. /tmp/gnb.log), otro usuario del equipo podría dejar ahí un enlace a /etc/shadow o al token, y
+    resolverlo antes de comparar lo daría por bueno.
+    """
     try:
+        if ruta.is_symlink():
+            return False
         real = ruta.resolve(strict=True)
     except OSError:
         return False
     for raiz in raices:
         try:
+            if raiz.is_symlink() and not raiz.is_dir():
+                continue
             r = raiz.resolve()
         except OSError:
             continue

@@ -56,8 +56,9 @@ export function mountHeader(root) {
   const langButton = h(
     "button",
     { class: "btn btn--icon mono", type: "button", "aria-label": `Cambiar a ${otro.nombre}`, title: `Cambiar a ${otro.nombre}`,
-      lang: otro.id, onClick: () => cambiarIdioma(otro.id) },
-    otro.corto,
+      onClick: () => cambiarIdioma(otro.id) },
+    // Solo el nombre corto va en el otro idioma; la etiqueta accesible está en el idioma actual
+    h("span", { lang: otro.id }, otro.corto),
   );
   const helpButton = h(
     "button",

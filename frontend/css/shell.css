@@ -273,4 +273,7 @@
 @media (max-width: 767px) {
   .topbar__row--tabs { padding-top: 0; padding-bottom: 0; }
   .hint { display: none; }
+  /* En móvil los chips de la cabecera bajan de línea en vez de ensanchar la página */
+  .topbar__left,
+  .topbar__right { flex-wrap: wrap; }
 }

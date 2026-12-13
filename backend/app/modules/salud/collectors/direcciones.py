@@ -48,6 +48,15 @@ def _ipv4(texto: str | None) -> set[str]:
     return set(re.findall(r"inet (\d+\.\d+\.\d+\.\d+)", texto or ""))
 
 
+def _puerto(url, defecto: int) -> int:
+    """El puerto de una URL ya separada, o el de siempre si no lo lleva o está mal escrito (urlparse lanza
+    ValueError al leer .port de «http://127.0.0.1:graf»): una errata en nemotel.env no tumba Salud."""
+    try:
+        return url.port or defecto
+    except ValueError:
+        return defecto
+
+
 def _puerto_abierto(host: str, puerto: int) -> bool:
     try:
         with socket.create_connection((host, puerto), timeout=0.5):
@@ -113,6 +122,7 @@ def calcular(gnb_fresco: bool, c: Comprobador | None = None, contenedor: str | N
     contenedor = contenedor or _env("NEMOTEL_CORE_CONTAINER", "open5gs_5gc")
     ws = urlparse(_env("NEMOTEL_GNB_WS_URL", "ws://172.19.1.1:8001"))
     grafana = urlparse(_env("NEMOTEL_GRAFANA_URL", "http://127.0.0.1:3300"))
+    ws_puerto, grafana_puerto = _puerto(ws, 8001), _puerto(grafana, 3300)
 
     equipo = c.ips_del_equipo()
     del_core = c.ips_del_contenedor(contenedor)
@@ -120,7 +130,7 @@ def calcular(gnb_fresco: bool, c: Comprobador | None = None, contenedor: str | N
     ogstun_ips = c.ips_de_interfaz_en_contenedor(contenedor, "ogstun") if del_core else set()
     ue_ips = c.ips_en_netns(netns, "tun_srsue")
     ruta = c.hay_ruta(subred, core_ip)
-    grafana_ok = c.puerto_abierto(grafana.hostname or "127.0.0.1", grafana.port or 3300)
+    grafana_ok = c.puerto_abierto(grafana.hostname or "127.0.0.1", grafana_puerto)
 
     def en_equipo(ip):
         return f"interfaz {equipo[ip]}" if ip in equipo else "ninguna interfaz del equipo la tiene"
@@ -129,7 +139,7 @@ def calcular(gnb_fresco: bool, c: Comprobador | None = None, contenedor: str | N
     tarjetas = {
         "gnb": [
             _d("N2 y N3 (gNB)", host_ip, _ok(host_ip in equipo), en_equipo(host_ip)),
-            _d("Métricas (WebSocket)", f"{ws.hostname}:{ws.port}", _ok(gnb_fresco),
+            _d("Métricas (WebSocket)", f"{ws.hostname}:{ws_puerto}", _ok(gnb_fresco),
                "llegan mensajes del gNB" if gnb_fresco else "sin mensajes recientes del gNB"),
         ],
         "core": [
@@ -152,29 +162,44 @@ def calcular(gnb_fresco: bool, c: Comprobador | None = None, contenedor: str | N
                 key=lambda x: ipaddress.ip_address(x[0]),
             )
         ]
-        + [_d("Grafana", f"{grafana.hostname}:{grafana.port}", _ok(grafana_ok),
+        + [_d("Grafana", f"{grafana.hostname}:{grafana_puerto}", _ok(grafana_ok),
               "responde" if grafana_ok else "no responde")],
     }
     return tarjetas
 
 
 class Direcciones:
-    """calcular() con memoria de TTL_S segundos."""
+    """calcular() con memoria de TTL_S segundos.
+
+    calcular() lanza órdenes (docker, ip) de hasta 3 s cada una: no se hace con el cerrojo cogido. Mientras un
+    hilo recalcula, los demás reciben el último valor en vez de esperar (si docker se cuelga, Salud sigue
+    respondiendo con las direcciones de la lectura anterior).
+    """
 
     def __init__(self, comprobador: Comprobador | None = None, reloj=time.monotonic):
         self._c = comprobador or Comprobador()
         self._reloj = reloj
         self._cerrojo = threading.Lock()
         self._valor: tuple[float, bool, dict] | None = None
+        self._calculando = False
 
     def leer(self, gnb_fresco: bool) -> dict[str, list[Direccion]]:
         with self._cerrojo:
             ahora = self._reloj()
-            if self._valor and ahora - self._valor[0] < TTL_S and self._valor[1] == gnb_fresco:
-                return self._valor[2]
+            anterior = self._valor
+            if anterior and ahora - anterior[0] < TTL_S and anterior[1] == gnb_fresco:
+                return anterior[2]
+            if anterior and self._calculando:
+                return anterior[2]
+            self._calculando = True
+        try:
             valor = calcular(gnb_fresco, self._c)
+        finally:
+            with self._cerrojo:
+                self._calculando = False
+        with self._cerrojo:
             self._valor = (ahora, gnb_fresco, valor)
-            return valor
+        return valor
 
 
 def ejemplo() -> dict[str, list[Direccion]]:

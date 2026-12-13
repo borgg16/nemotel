@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Carga nemotel.env: líneas VARIABLE=valor que se leen como texto (no se ejecuta nada). Lo usan
+# Carga nemotel.env: líneas NEMOTEL_VARIABLE=valor que se leen como texto (no se ejecuta nada). Lo usan
 # scripts/arrancar.sh y scripts/lab.sh, así que el portal y el control del laboratorio ven la misma
 # configuración en nativo y en una máquina virtual.
 #
@@ -17,7 +17,8 @@ cargar_env() {
       linea="${linea%%#*}"
       linea="${linea#"${linea%%[![:space:]]*}"}"
       linea="${linea%"${linea##*[![:space:]]}"}"
-      [[ "$linea" =~ ^(export[[:space:]]+)?([A-Z_][A-Z0-9_]*)=(.*)$ ]] || continue
+      # Solo variables NEMOTEL_*: así el fichero no puede fijar PATH, LD_PRELOAD o BASH_ENV (con sudo, como root)
+      [[ "$linea" =~ ^(export[[:space:]]+)?(NEMOTEL_[A-Z0-9_]*)=(.*)$ ]] || continue
       clave=${BASH_REMATCH[2]}
       valor=${BASH_REMATCH[3]}
       valor="${valor%\"}"; valor="${valor#\"}"; valor="${valor%\'}"; valor="${valor#\'}"

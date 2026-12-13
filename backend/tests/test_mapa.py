@@ -126,6 +126,8 @@ def test_la_posicion_se_puede_pedir_en_un_instante(client, monkeypatch, tmp_path
     r = client.get("/api/mapa/posicion", params={"t": 20 * 1_000_000 + 2.5}).json()
     assert (r["x"], r["y"], r["distancia_m"], r["desde"], r["hacia"]) == (5, 0, 5, "A", "B")
     assert client.get("/api/mapa/posicion").status_code == 200
+    for raro in ("nan", "inf", "-1", "1e20"):  # antes respondían 500
+        assert client.get("/api/mapa/posicion", params={"t": raro}).status_code == 422, raro
 
 
 def test_un_escenario_roto_responde_500_con_el_motivo(client, monkeypatch, tmp_path):

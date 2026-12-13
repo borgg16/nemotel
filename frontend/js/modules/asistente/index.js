@@ -84,7 +84,7 @@ export default {
 
     const subtitulo = h("span", {}, "Ollama local");
     // Indicador del continuo: un chip por nivel configurado (activo, disponible o no disponible)
-    const continuo = h("div", { class: "as-continuo", "aria-label": "Continuo Edge-Cloud" });
+    const continuo = h("div", { class: "as-continuo", role: "group", "aria-label": "Continuo Edge-Cloud" });
     let niveles = []; // último estado de los niveles (GET /estado)
     let nivelActivo = null;
     const nueva = h(
@@ -196,6 +196,9 @@ export default {
             },
             icon(activo ? "check-circle" : n.disponible ? "network" : "slash-circle", { size: 12 }),
             n.etiqueta,
+            // El estado no puede ir solo en la clase y el icono: el lector de pantalla lo lee aquí
+            h("span", { class: "sr-only" },
+              activo ? ": en uso" : n.disponible ? ": disponible" : `: no disponible (${n.motivo ?? "sin motivo"})`),
           ),
         );
       }
@@ -213,7 +216,7 @@ export default {
       const esAsistente = rol === "asistente";
       const etiqueta = h("span", { class: "as-msg__quien" }, esAsistente ? quien(nivel) : "Tú");
       const cuerpo = esAsistente
-        ? h("div", { class: "as-msg__texto as-md" }, markdown(texto))
+        ? h("div", { class: "as-msg__texto as-md", lang: "es" }, markdown(texto))
         : h("p", { class: "as-msg__texto" }, texto);
       log.append(
         h(
@@ -234,6 +237,8 @@ export default {
         },
         anadir(trozo) {
           crudo += trozo;
+          // Mientras llega el texto, el lector espera a que termine en lugar de releerlo a trozos
+          cuerpo.setAttribute("aria-busy", "true");
           if (pendiente) return;
           pendiente = true;
           requestAnimationFrame(() => {
@@ -333,6 +338,7 @@ export default {
     }
 
     async function correr(peticion) {
+      const teniaFoco = document.activeElement === entrada;
       ocupado = true;
       refrescarControles();
       try {
@@ -341,7 +347,10 @@ export default {
         if (error?.name !== "AbortError") lineaError(error.message || String(error));
       } finally {
         ocupado = false;
+        for (const b of log.querySelectorAll('[aria-busy="true"]')) b.removeAttribute("aria-busy");
         refrescarControles();
+        // Deshabilitar la entrada al enviar le quita el foco: se le devuelve al terminar
+        if (teniaFoco && !entrada.disabled) entrada.focus();
       }
     }
 

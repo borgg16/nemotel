@@ -363,7 +363,7 @@ def client():
 
     cliente = TestClient(app)
     yield cliente
-    cliente.post("/api/seguridad_ue/modo?modo=semiautomatico")  # deja el modo como estaba
+    _pantalla(cliente).post("/api/seguridad_ue/modo?modo=semiautomatico")  # deja el modo como estaba
 
 
 def test_el_panorama_responde_con_el_contrato(client):
@@ -380,6 +380,13 @@ def test_un_ue_existente_y_uno_que_no_existe(client):
     assert r.json() == {"detail": "UE 'zzz' no encontrado"}
 
 
+def _pantalla(cliente):
+    """El mismo backend, llamado como la pantalla: desde 127.0.0.1, con X-Nemotel y el token."""
+    from fastapi.testclient import TestClient
+
+    return TestClient(cliente.app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers=PANTALLA)
+
+
 def test_la_ruta_de_reglas_publica_los_umbrales(client):
     r = client.get("/api/seguridad_ue/reglas")
     assert r.status_code == 200
@@ -388,14 +395,15 @@ def test_la_ruta_de_reglas_publica_los_umbrales(client):
 
 def test_el_modo_se_puede_consultar_y_cambiar(client):
     assert client.get("/api/seguridad_ue/modo").json()["modo"] == "semiautomatico"
-    r = client.post("/api/seguridad_ue/modo?modo=avisar")
+    assert client.post("/api/seguridad_ue/modo?modo=avisar").status_code == 403  # sin cabecera ni token
+    r = _pantalla(client).post("/api/seguridad_ue/modo?modo=avisar")
     assert r.status_code == 200 and r.json()["modo"] == "avisar"
     tramites = {u["recomendacion"]["tramite"] for u in client.get("/api/seguridad_ue/panorama").json()["ues"] if u["recomendacion"]}
     assert tramites == {"solo_aviso"}
 
 
 def test_un_modo_desconocido_se_rechaza(client):
-    assert client.post("/api/seguridad_ue/modo?modo=destruir").status_code == 422
+    assert _pantalla(client).post("/api/seguridad_ue/modo?modo=destruir").status_code == 422
     assert client.get("/api/seguridad_ue/modo").json()["modo"] == "semiautomatico"
 
 

@@ -214,6 +214,23 @@ def test_aprobar_ejecuta_la_accion_una_vez_y_el_modelo_lo_explica(montar, ejecuc
     assert (auditoria[0]["estado"], auditoria[0]["resultado"]) == ("aplicada", "hecho")
 
 
+def test_aprobar_dos_veces_antes_de_reanudar_no_ejecuta_dos_veces(montar, ejecuciones, monkeypatch):
+    # Si el SSE de la primera aprobación no se consume (doble clic, pestaña cerrada), el grafo sigue con la
+    # propuesta pendiente: la segunda aprobación no debe volver a ejecutar la acción.
+    cliente, modelo, ev = _proponer_parar_gnb(montar, AIMessage(content="Hecho."))
+    hilo = ev[-1]["hilo_id"]
+    asistente = app.dependency_overrides[modulo.obtener_asistente]()
+
+    async def sin_reanudar(*_args, **_kwargs):
+        return
+        yield
+
+    monkeypatch.setattr(asistente, "reanudar", sin_reanudar)
+    assert cliente.post(f"/api/asistente/hilos/{hilo}/aprobar", json={"propuesta_id": "accion-1"}).status_code == 200
+    otra = cliente.post(f"/api/asistente/hilos/{hilo}/aprobar", json={"propuesta_id": "accion-1"})
+    assert otra.status_code == 409 and len(ejecuciones) == 1
+
+
 def test_rechazar_no_ejecuta_nada_y_queda_en_la_auditoria(montar, ejecuciones):
     cliente, modelo, ev = _proponer_parar_gnb(montar, AIMessage(content="De acuerdo, no lo paro."))
     hilo = ev[-1]["hilo_id"]

@@ -13,7 +13,7 @@
 //
 // La API es /api/seguridad_ue/... (con guion bajo: es el nombre de la carpeta del backend).
 
-import { getJSON, postJSON } from "../../core/api.js";
+import { getJSON } from "../../core/api.js";
 import { clear, h } from "../../core/dom.js";
 import { fmt, fmt1, withUnit } from "../../core/format.js";
 import { icon } from "../../core/icons.js";
@@ -148,7 +148,7 @@ export default {
       local.changingMode = true;
       if (local.data) renderMode(local.data.modo, local.data.panorama, local.data.control);
       try {
-        const nuevo = await postJSON(`${API}/modo?modo=${encodeURIComponent(modo)}`);
+        const nuevo = await postAccion(`${API}/modo?modo=${encodeURIComponent(modo)}`);
         toast(`Política de mitigación: ${MODOS.find((m) => m.id === nuevo.modo)?.label ?? nuevo.modo}`);
       } catch (error) {
         toast(`No se pudo cambiar la política: ${error.message}`);

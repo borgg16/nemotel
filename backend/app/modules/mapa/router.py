@@ -6,8 +6,9 @@ de la radio real.
 """
 
 from datetime import datetime, timezone
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from . import escenario as esc
 from .schemas import Escenario, Posicion
@@ -28,8 +29,12 @@ def escenario() -> Escenario:
     return _escenario()
 
 
+# Hasta el año 9999 (lo último que admite datetime); nan e inf no son instantes
+_INSTANTE = Query(ge=0, le=253402300799, allow_inf_nan=False)
+
+
 @router.get("/posicion", response_model=Posicion)
-def posicion(t: float | None = None) -> Posicion:
+def posicion(t: Annotated[float | None, _INSTANTE] = None) -> Posicion:
     """Dónde está el UE simulado ahora (o en el instante `t`, segundos de Unix) y a qué distancia
     del gNB. La pantalla calcula lo mismo para animarlo; esto sirve para comprobarlo o para otros usos."""
     ts = datetime.fromtimestamp(t, timezone.utc) if t is not None else None

@@ -100,6 +100,36 @@ def test_las_direcciones_salen_de_nemotel_env(monkeypatch):
     assert por_etiqueta(t["gnb"])["Métricas (WebSocket)"].value == "172.20.0.1:9001"
 
 
+def test_una_url_mal_escrita_en_nemotel_env_no_tumba_salud(monkeypatch):
+    monkeypatch.setenv("NEMOTEL_GRAFANA_URL", "http://127.0.0.1:graf")  # .port lanzaría ValueError
+    monkeypatch.setenv("NEMOTEL_GNB_WS_URL", "ws://172.19.1.1")  # sin puerto
+    t = calcular(True, Equipo().comprobador())
+    assert por_etiqueta(t["host"])["Grafana"].value == "127.0.0.1:3300"
+    assert por_etiqueta(t["gnb"])["Métricas (WebSocket)"].value == "172.19.1.1:8001"
+
+
+def test_si_las_direcciones_fallan_salud_sigue_con_sus_tarjetas():
+    from tests.fakes_salud import construir, fuentes, tarjeta
+
+    class Rota:
+        def leer(self, gnb_fresco):
+            raise RuntimeError("docker colgado")
+
+    f = fuentes()
+    f.direcciones = Rota()
+    assert tarjeta(construir(f), "gnb").addresses is None
+
+
+def test_mientras_se_recalcula_se_sirve_el_ultimo_valor():
+    equipo, reloj = Equipo(), {"t": 0.0}
+    d = Direcciones(equipo.comprobador(), reloj=lambda: reloj["t"])
+    primero = d.leer(True)
+    reloj["t"] = 11
+    d._calculando = True  # otro hilo está lanzando las órdenes (docker, ip)
+    llamadas = equipo.llamadas
+    assert d.leer(True) is primero and equipo.llamadas == llamadas
+
+
 def test_se_comprueban_como_mucho_cada_diez_segundos():
     equipo, reloj = Equipo(), {"t": 0.0}
     d = Direcciones(equipo.comprobador(), reloj=lambda: reloj["t"])

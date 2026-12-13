@@ -66,6 +66,16 @@ def test_dentro_de_rechaza_lo_que_esta_fuera_y_los_enlaces(logs, tmp_path):
     assert not dentro_de(logs / "no-existe.log", [logs])
 
 
+def test_dentro_de_no_acepta_una_raiz_fichero_que_es_un_enlace(tmp_path):
+    # Log en /tmp: otro usuario deja /tmp/gnb.log -> /etc/shadow antes de que arranque el gNB
+    secreto = tmp_path / "shadow"
+    secreto.write_text("root:x\n")
+    raiz = tmp_path / "gnb.log"
+    raiz.symlink_to(secreto)
+    assert not dentro_de(raiz, [raiz])
+    assert not dentro_de(secreto, [raiz])
+
+
 def test_evidencia_recorta_textos_largos():
     e = Evidencia.de_orden("ip -4 addr", "x" * 10_000)
     assert e.tipo == "orden" and len(e.texto) == 4000

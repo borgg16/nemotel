@@ -54,6 +54,9 @@ DEPENDENCIAS = ("langgraph", "langchain_core", "langchain_ollama")
 _asistente = None
 _auditoria: BaseDeDatos | None = None
 _en_curso: set[str] = set()  # propuestas que se están aprobando o rechazando ahora (evita la doble pulsación)
+# Propuestas ya decididas. La decisión solo llega al grafo cuando se consume el SSE de reanudar(): hasta
+# entonces pendiente() sigue devolviendo la misma propuesta, y un doble clic la ejecutaría dos veces.
+_decididas: set[tuple[str, str]] = set()  # (hilo, propuesta)
 
 
 def auditoria() -> BaseDeDatos:
@@ -121,6 +124,7 @@ def reiniciar() -> None:
     global _asistente, _auditoria, _disponibilidad
     _asistente, _auditoria, _disponibilidad = None, None, None
     _en_curso.clear()
+    _decididas.clear()
 
 
 # --- Streaming -------------------------------------------------------------------------------
@@ -220,6 +224,9 @@ async def _pendiente_o_409(asistente, hilo_id: str, propuesta_id: str):
         )
     if propuesta_id in _en_curso:
         raise HTTPException(status_code=409, detail="Esa propuesta ya se está procesando.")
+    auditada = asistente.auditoria.obtener(propuesta_id)
+    if (hilo_id, propuesta_id) in _decididas or (auditada is not None and auditada.estado != EstadoPropuesta.propuesta):
+        raise HTTPException(status_code=409, detail="Esa propuesta ya se decidió: no se vuelve a ejecutar.")
     return pendiente
 
 
@@ -243,6 +250,7 @@ async def aprobar(
         estado_final = EstadoPropuesta.aplicada if ok else EstadoPropuesta.fallida
         asistente.auditoria.guardar(pendiente)
         asistente.auditoria.decidir(pendiente.id, estado_final, resultado)
+        _decididas.add((hilo_id, pendiente.id))
     finally:
         _en_curso.discard(pendiente.id)
     actualizada = pendiente.model_copy(update={"estado": estado_final, "resultado": resultado})
@@ -260,6 +268,7 @@ async def rechazar(
     pendiente = await _pendiente_o_409(asistente, hilo_id, decision.propuesta_id)
     asistente.auditoria.guardar(pendiente)
     asistente.auditoria.decidir(pendiente.id, EstadoPropuesta.rechazada, "rechazada por el operador")
+    _decididas.add((hilo_id, pendiente.id))
     actualizada = pendiente.model_copy(update={"estado": EstadoPropuesta.rechazada, "resultado": "rechazada por el operador"})
     return _sse(
         asistente.reanudar(hilo_id, {"aprobada": False}),

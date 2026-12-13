@@ -320,6 +320,8 @@
 /* Tablas de telemetría */
 .table-wrap {
   overflow-x: auto;
+  /* Contiene los .sr-only (position: absolute) de las cabeceras: si no, ensanchan la página en móvil */
+  position: relative;
 }
 
 .data {

@@ -237,6 +237,9 @@ export default {
       estado.frame = requestAnimationFrame(pintar);
     }
 
+    // Quien pide menos movimiento ve el mapa en pausa; puede ponerlo en marcha con «Seguir»
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) alternarPausa();
+
     getJSON(`${API}/escenario`)
       .then(montar)
       .catch((error) => {

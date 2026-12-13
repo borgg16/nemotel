@@ -296,7 +296,6 @@ export function createControl({ toast, getUes = () => 0 }) {
       toast(r.mensaje);
       esperaba = true; // la ejecuta el script de la terminal: se sigue hasta que termine
       progreso.textContent = "Esperando la contraseña de sudo en la terminal del equipo…";
-      progreso.hidden = false;
     } catch (e) {
       toast(`No se pudo ${nombreAccion(pieza, accion)}: ${e instanceof ApiError && e.detail ? e.detail : e.message}`);
     }
@@ -324,7 +323,8 @@ export function createControl({ toast, getUes = () => 0 }) {
   // --- Estructura del panel ------------------------------------------------------------------
   const aviso = h("div", { class: "ctl__aviso" });
   const progreso = h("p", { class: "ctl__progreso mono", role: "status", "aria-live": "polite" });
-  progreso.hidden = true;
+  // La región viva está siempre en el DOM (vacía no ocupa sitio: .ctl__progreso:empty); una región que
+  // aparece a la vez que su texto no siempre se anuncia (WCAG 4.1.3)
   const secuencia = vistaSecuencia(); // T24: la acción en curso o la última, paso a paso
 
   /** La fila de una pieza: nombre, estado, botones y los motivos de los deshabilitados. */
@@ -453,7 +453,6 @@ export function createControl({ toast, getUes = () => 0 }) {
     }
 
     progreso.textContent = textoProgreso();
-    progreso.hidden = !progreso.textContent;
     secuencia.pintar(control?.secuencia ?? null);
   }
 

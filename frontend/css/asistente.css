@@ -68,7 +68,6 @@
 
 .as-nivel--caido {
   border-style: dashed;
-  opacity: 0.7;
   text-decoration: line-through;
 }
 
@@ -252,6 +251,12 @@
 
 .as-sugerencia {
   cursor: pointer;
+  /* Una sugerencia larga se parte en varias líneas en lugar de salirse en móvil */
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+  text-align: left;
 }
 
 .as-sugerencia:hover:not(:disabled) {

@@ -79,10 +79,21 @@ ARCHIVO="${NEMOTEL_LAB_ARCHIVO:-$LOGS/old}"    # sesiones guardadas
 GUARDAR="${NEMOTEL_LAB_KEEP:-50}"              # cuántas sesiones se conservan (las más antiguas se borran)
 ESPERA_ARRANQUE="${NEMOTEL_LAB_ESPERA:-90}" # segundos que se espera al gNB y al UE
 
-RUN="${NEMOTEL_CONTROL_DIR:-${XDG_RUNTIME_DIR:-/tmp}/nemotel-control-$(id -u)}"
+# Carpeta de estado. Como root (sudo suele quitar XDG_RUNTIME_DIR) va a /run y no a /tmp: en /tmp otro
+# usuario podría crearla antes con enlaces dentro y hacer que root sobrescribiera cualquier fichero.
+if [ "$(id -u)" = 0 ] && [ -z "${NEMOTEL_CONTROL_DIR:-}" ]; then
+  RUN="/run/nemotel-control"
+else
+  RUN="${NEMOTEL_CONTROL_DIR:-${XDG_RUNTIME_DIR:-/tmp}/nemotel-control-$(id -u)}"
+fi
 GNB_PROC="$(basename "$GNB_BIN")"; GNB_PROC="${GNB_PROC:0:15}" # pgrep -x compara 15 caracteres
 
 mkdir -p "$RUN" "$LOGS"
+# Solo se usa una carpeta propia y real (no un enlace): si es de otro usuario, se para aquí
+if [ -L "$RUN" ] || [ ! -O "$RUN" ]; then
+  echo "lab.sh: $RUN no es una carpeta de $(id -un); bórrala o fija NEMOTEL_CONTROL_DIR" >&2
+  exit 1
+fi
 chmod 700 "$RUN"
 ESTADO="$RUN/estado.json"
 PASOS="$RUN/pasos.jsonl"

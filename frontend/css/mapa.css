@@ -32,7 +32,7 @@
 .mapa-mueble { fill: var(--grid); stroke: none; }
 .mapa-puerta { stroke: var(--surface); stroke-width: 0.25; }
 .mapa-anillo { fill: none; stroke: var(--c-gnb); stroke-width: 0.04; stroke-dasharray: 0.3 0.25; opacity: 0.55; }
-.mapa-anillo__texto { fill: var(--c-gnb); font-size: 0.45px; opacity: 0.8; }
+.mapa-anillo__texto { fill: var(--c-gnb); font-size: 0.45px; }
 .mapa-ruta { fill: none; stroke: var(--c-ue); stroke-width: 0.08; stroke-dasharray: 0.35 0.25; opacity: 0.6; }
 .mapa-punto { fill: var(--c-ue); opacity: 0.7; }
 .mapa-gnb__fondo { fill: var(--c-gnb); }
@@ -43,6 +43,9 @@
 .mapa-etiqueta--gnb { fill: var(--c-gnb); }
 .mapa-etiqueta--ue { fill: var(--c-ue); }
 .mapa-ue { fill: var(--c-ue); stroke: var(--surface); stroke-width: 0.1; }
+/* En el tema claro el verde del UE no llega a 3:1 sobre la superficie: se oscurece en el mapa (WCAG 1.4.3/1.4.11) */
+:root[data-theme="light"] .mapa-etiqueta--ue,
+:root[data-theme="light"] .mapa-ue { fill: #0e7a54; }
 .mapa-estela { fill: none; stroke: var(--c-ue); stroke-width: 0.12; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
 .mapa-distancia { stroke: var(--text-3); stroke-width: 0.04; stroke-dasharray: 0.15 0.15; }
 .mapa-distancia__texto { fill: var(--text-2); font-size: 0.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 0.12; }

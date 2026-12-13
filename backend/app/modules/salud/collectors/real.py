@@ -14,6 +14,7 @@ Principios:
 Todo se calcula a partir de UNA lectura de las fuentes, para que los bloques de la pantalla coincidan entre sí.
 """
 
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -42,6 +43,8 @@ from .direcciones import Direcciones
 from .gnb_ws import ColectorGnb, Medicion
 from .proceso import info_proceso
 from .prometheus import ErrorPrometheus, Prometheus
+
+log = logging.getLogger(__name__)
 
 FUENTE_PROM = "prometheus"
 FUENTE_GNB = "gnb-websocket"
@@ -717,7 +720,11 @@ def construir_todo(f: Fuentes, ventana: str = "15m", ahora: datetime | None = No
         _tarjeta_host(f, ahora, m, etiqueta),
     ]
     if f.direcciones is not None:  # T21: IPs y puertos de cada componente, comprobados en vivo
-        por_tarjeta = f.direcciones.leer(fresco)
+        try:
+            por_tarjeta = f.direcciones.leer(fresco)
+        except Exception:  # noqa: BLE001 - un fallo de este bloque extra no puede dejar Salud sin tarjetas
+            log.exception("No se pudieron comprobar las direcciones de las tarjetas")
+            por_tarjeta = {}
         for tarjeta in tarjetas:
             tarjeta.addresses = por_tarjeta.get(tarjeta.id)
     comprobaciones = _comprobaciones(f, ahora, m, medicion, edad, fresco, core)

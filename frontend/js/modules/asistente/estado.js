@@ -46,7 +46,6 @@ export function tarjetaEstado(resumen) {
     "section",
     {
       class: `as-estado as-estado--${estado}`,
-      role: "status",
       "aria-label": `Estado del sistema: ${STATES[estado].label}. ${resumen.titular ?? ""}`,
     },
     h(

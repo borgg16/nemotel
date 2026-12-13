@@ -242,11 +242,14 @@ def ver_modo() -> EstadoModo:
 
 
 @router.post("/modo", response_model=EstadoModo)
-def cambiar_modo(modo: Modo) -> EstadoModo:
+def cambiar_modo(modo: Modo, request: Request) -> EstadoModo:
     """Cambia la política de mitigación: /modo?modo=avisar|semiautomatico|automatico.
 
-    Solo cambia cómo se tramitan las recomendaciones; no ejecuta ninguna acción.
+    Solo cambia cómo se tramitan las recomendaciones; no ejecuta ninguna acción. Aun así pasa por
+    proteger(): pasar a «avisar» apaga las mitigaciones, y sin la comprobación cualquier web abierta en
+    el navegador podría hacerlo con un POST simple (sin cuerpo y sin cabeceras, no necesita CORS).
     """
+    proteger(request)
     with _cerrojo:
         anterior, _modo["actual"] = _modo["actual"], modo
     if anterior is not modo:
