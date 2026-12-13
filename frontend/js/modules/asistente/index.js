@@ -364,6 +364,7 @@ export default {
             // El nivel del continuo que ha respondido (puede cambiar en mitad de la conversación)
             nivelEnCurso = ev.nivel;
             actual?.etiquetar(ev.nivel);
+            if (nivelActivo && ev.nivel !== nivelActivo) comprobarEstado(); // la cabecera: qué nivel ha caído o ha vuelto
             usarNivel(ev.nivel, ev.modelo, ev.perfil);
             break;
           case "estado":

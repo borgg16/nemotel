@@ -2449,3 +2449,16 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - El módulo Laboratorio abre una terminal gráfica para pedir la contraseña de `sudo`, y solo buscaba `gnome-terminal`, `konsole`, `xfce4-terminal`, `xterm` y `x-terminal-emulator`. En Fedora 41 o posterior la terminal por defecto es `ptyxis`, a veces la única: el control quedaba desactivado («No se encuentra ninguna terminal gráfica») y fallaban 12 pruebas de `test_laboratorio.py`.
 - Añadido `ptyxis --new-window -T <título> -- <orden>`, detrás de `gnome-terminal`. Probado en este equipo: abre la ventana y la orden recibe sus argumentos (también con espacios); con `abrir_terminal` y un `lab.sh` falso, el script recibe la acción.
 - **Pruebas:** 763 pasan sin terminal simulada.
+
+### 2026-12-13 · Preparación de la demo: salto Cloud → Edge y arreglos
+
+- **Salto del continuo probado de verdad:** un proxy local hacia el Cloud real que se «apaga» a mitad de conversación. Con Cloud devolviendo 502 (llama-swap parado detrás de un proxy inverso) o con la conexión rechazada, la siguiente pregunta la responde Edge en unos 5 s, con el aviso «Cambio de nivel: Cloud → Edge…» y el mismo contexto. Al volver Cloud, regresa solo en menos de 30 s (caducidad de la disponibilidad), con su aviso. En una conversación nueva no hay aviso de cambio: no hay nivel anterior.
+- **Arreglos encontrados al ensayarlo:**
+  - El aviso de cambio a Edge no mencionaba los cambios de configuración entre las funciones avanzadas.
+  - Edge se disculpaba ante la corrección de datos sin consultar («Tienes razón, disculpa la confusión»): la corrección le pide que no la mencione al consultar los datos.
+  - Edge ofrecía «¿Quieres que proponga…?» un cambio de configuración que no puede hacer, en bucle: la nota del nivel básico pone ejemplos y le pide no ofrecerlo.
+  - La cabecera del continuo no marcaba Cloud como caído hasta el siguiente refresco (hasta 60 s): ahora se refresca al cambiar de nivel.
+  - Con el backend arrancado con `sudo`, los cambios de configuración buscaban `~/Config` en `/root`: ahora usan la carpeta de quien lanzó `sudo`.
+  - Regresión del commit del core: Cloud rechazaba «¿Qué es el BLER?» como fuera de alcance. El filtro previo lo dejaba pasar, pero la regla del prompt principal no mencionaba los conceptos ni las peticiones de funciones que el nivel no tiene. Ahora sí.
+- **Evaluación:** Cloud 18/18, Edge 15/16. El que falla (`informe_basico`) contesta correctamente que no puede hacer el informe de turno, pero sin decir que necesita un nivel avanzado.
+- **Pruebas:** 764 pasan.

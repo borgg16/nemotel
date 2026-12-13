@@ -307,3 +307,15 @@ def test_core_cambios_pendientes_de_reiniciar(lab, monkeypatch):
     core = cfg.valores()["core"]
     assert core["en_uso"]["DEBUG"] == "false" and core["pendiente_de_reiniciar"] == ["DEBUG"]
     assert "SUBSCRIBER_DB" not in core["en_uso"]  # del contenedor solo se lee lo de la lista
+
+
+def test_con_sudo_busca_en_la_carpeta_de_quien_lo_lanzo(tmp_path, monkeypatch):
+    from app.modules.seguridad_ue import ajustes as su_ajustes
+
+    casa = tmp_path / "casa"
+    (casa / "Config").mkdir(parents=True)
+    (casa / "Config" / "gnb_zmq.yaml").write_text(GNB, encoding="utf-8")
+    monkeypatch.setattr(su_ajustes, "carpeta_personal", lambda: casa)
+    env = {"HOME": "/root", "SUDO_USER": "vega"}
+    assert cfg.ficheros(env)["gnb"] == casa / "Config" / "gnb_zmq.yaml"
+    assert cfg.ficheros({"HOME": str(casa)})["gnb"] == casa / "Config" / "gnb_zmq.yaml"  # sin sudo, igual

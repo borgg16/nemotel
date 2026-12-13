@@ -174,10 +174,20 @@ def parametro(elemento: str, nombre: str) -> Parametro:
 
 def ficheros(env: dict[str, str] | None = None) -> dict[str, Path]:
     """elemento (gnb, ue1, ue2…) → su fichero de configuración."""
-    env = os.environ if env is None else env
+    env = _con_casa_del_usuario(os.environ if env is None else env)
     patron = Path(descubrir_ues.patron_de_configuraciones(env))
     gnb = Path(os.path.expanduser(env["NEMOTEL_GNB_CONFIG"])) if env.get("NEMOTEL_GNB_CONFIG") else patron.parent / "gnb_zmq.yaml"
     return {"gnb": gnb, "core": fichero_core(env), **{ue.id: ue.config for ue in descubrir_ues.descubrir(env)}}
+
+
+def _con_casa_del_usuario(env) -> dict[str, str]:
+    """Con sudo, HOME es /root: las configuraciones del laboratorio están en la carpeta de quien lanzó
+    sudo (mismo criterio que Seguridad UE, carpeta_personal)."""
+    if not env.get("SUDO_USER"):
+        return env
+    from ..seguridad_ue.ajustes import carpeta_personal
+
+    return {**env, "HOME": str(carpeta_personal())}
 
 
 def fichero_core(env: dict[str, str] | None = None) -> Path:

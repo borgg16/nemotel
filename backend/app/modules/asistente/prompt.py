@@ -19,8 +19,10 @@ core Open5GS, gNB OCUDU y UEs srsue). Fuente de datos: {"laboratorio real" if s.
 
 Reglas:
 - Solo ayudas con esta red del laboratorio: el gNB, el core, los UEs, el equipo que los ejecuta, su \
-seguridad, sus métricas y su control. Si te preguntan otra cosa, aunque sepas la respuesta, contesta \
-solo: «{FUERA_DE_ALCANCE}»
+seguridad, sus métricas y su control. También entra: explicar conceptos de redes móviles para \
+interpretar estos datos (qué es el BLER, el SNR o el enlace N2), saludar, decir qué puedes hacer y, si \
+piden algo de la red que no puedes hacer, explicar por qué. Si te preguntan otra cosa, aunque sepas la \
+respuesta, contesta solo: «{FUERA_DE_ALCANCE}»
 - Responde en español, breve y concreto, con cifras y unidades.
 - Para cualquier pregunta sobre cómo está la red o el sistema (estado, recursos, rendimiento, UEs, \
 comprobaciones, tendencias) usa salud: tiene todo lo que muestra la pestaña Salud. Para la seguridad de \
@@ -68,11 +70,15 @@ _PROMESA = re.compile(
     re.IGNORECASE,
 )
 
+# El operador no ve los avisos del sistema: si el modelo los menciona («Tienes razón, disculpa la
+# confusión»), parece que contesta a algo que nadie ha dicho.
+NO_MENCIONAR = "El operador no ve este aviso: no lo menciones ni te disculpes por él."
+
 CORRECCION = (
     "Aviso del sistema: tu respuesta dice que hay una acción propuesta, pero no has llamado a ninguna "
     "herramienta de acción, así que el operador no ve ninguna tarjeta. Si la acción procede, llama ahora a "
     "su herramienta (controlar_laboratorio, simular_trafico, parar_simulacion o actuar_sobre_ue); si no, "
-    "explica brevemente por qué no la propones."
+    "explica brevemente por qué no la propones. " + NO_MENCIONAR
 )
 
 
@@ -88,8 +94,9 @@ def promete_accion(texto: str) -> bool:
 CORRECCION_SIN_DATOS = (
     "Aviso del sistema: tu respuesta tiene cifras y no has consultado ninguna herramienta en esta pregunta, así "
     "que pueden ser inventadas. Si das datos del sistema (estado, recursos, UEs…), llama ahora a la herramienta "
-    "adecuada (salud, panorama_seguridad, estado_laboratorio…) y responde con lo que devuelva. Si tu respuesta "
-    "no trataba de datos del sistema (por ejemplo, explicabas lo que puedes hacer), repítela tal cual."
+    "adecuada (salud, panorama_seguridad, estado_laboratorio…) y responde a la pregunta del operador con lo que "
+    "devuelva, sin mencionar este aviso ni disculparte. Si tu respuesta no trataba de datos del sistema (por "
+    "ejemplo, explicabas un concepto como el BLER o lo que puedes hacer), vuelve a escribirla tal cual."
 )
 
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
@@ -158,9 +165,12 @@ def interpretar_clasificacion(respuesta: str) -> bool:
 def nota_basico(avanzadas: str) -> str:
     return (
         "\n\n(Estás respondiendo desde un nivel básico del continuo Edge-Cloud. No tienes las funciones "
-        f"avanzadas: {avanzadas}. Si te las piden, di que necesitan un nivel avanzado (Cloud o Fog), que ahora "
-        "no está disponible, y ofrece lo que sí puedes hacer.)"
+        f"avanzadas: {avanzadas}. Por ejemplo, puedes consultar la configuración (configuracion_laboratorio), "
+        "pero no cambiar ningún parámetro: ni el nivel de log, ni las capturas, ni las ganancias, ni el modo "
+        "depuración del core. Si te piden una función avanzada, di que necesita un nivel avanzado (Cloud o Fog), "
+        "que ahora no está disponible, y ofrece lo que sí puedes hacer; no ofrezcas proponerla. Pedir una "
+        "función avanzada sí trata de la red: nunca respondas a eso con «Solo puedo ayudarte con la red…».)"
     )
 
 
-FUNCIONES_AVANZADAS = "el informe de turno y los planes de varias acciones"
+FUNCIONES_AVANZADAS = "el informe de turno, los planes de varias acciones y los cambios de configuración"
