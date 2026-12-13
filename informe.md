@@ -2093,12 +2093,12 @@ La vista general de la sección 4.34 se hizo el 2026-12-09, antes del módulo La
   - **Seguridad UE:** el antiguo «Control del laboratorio» pasa a ser «Acciones sobre el UE» (`acciones.py`: limitar, bloquear, liberar y simular con `tc`, `ip netns` e `iperf3`); arrancar y parar ya es del módulo Laboratorio. `proteger()` incluye el token y protege también el cambio de modo.
   - **Asistente:** añade el continuo Edge-Cloud (Cloud → Fog → Edge, sondeo, respaldo y recorte del contexto), que usan el filtro y el modelo; las acciones aprobadas pueden ir a Laboratorio, y una propuesta solo se decide una vez.
   - **Logs:** mismo contenido, con las líneas actualizadas (por ejemplo, la comprobación del `Host` local está ahora en `logs/router.py:39`).
-- **Análisis de código:** `architecture/nemotel-analisis.html` (Code Analysis de Archify sobre el backend Python, 81 ficheros sin contar pruebas): **0 errores, 1 aviso y 13 notas** (había 2 avisos; el de complejidad se resolvió dividiendo la función, ver la fila «resuelto»).
+- **Análisis de código:** `architecture/nemotel-analisis.html` (Code Analysis de Archify sobre el backend Python, 81 ficheros sin contar pruebas): **0 errores, 0 avisos y 13 notas** (había 2 avisos; los dos se resolvieron, ver las filas «resuelto»).
 
 | Hallazgo | Dónde | Lectura |
 |---|---|---|
 | ~~Complejidad 28~~ resuelto | `ajustar_al_contexto` (`asistente/continuum.py`) | El recorte del historial para que quepa en el contexto de cada nivel. Se dividió en un paso por cada regla de recorte (`_Recortador`: consultas, respuestas, acortar y omitir mensajes del operador) más `_partir` y `_con_nota`; ninguna parte llega a complejidad 15. Mismo comportamiento: las 779 pruebas pasan sin cambios |
-| Ciclo de imports (diferido) | `logs/fuentes.py` ↔ `logs/portal.py` | El import va dentro de una función: no falla al cargar, pero acopla los dos ficheros |
+| ~~Ciclo de imports (diferido)~~ resuelto | `logs/fuentes.py` ↔ `logs/portal.py` | `fuentes.py` importaba `portal.py` dentro de una función solo para saber la ruta del log del portal. Esa ruta pasó a `fuentes.ruta_portal()`, que es quien sabe dónde está cada registro, y `portal.ruta()` la llama: ahora la dependencia va en un solo sentido (`portal` → `fuentes`). Las 779 pruebas pasan sin cambios |
 | Complejidad 15-21 (13 funciones) | `Asistente.mensajes`, `componer` (Laboratorio), `paquetes` (tshark), `Criterio.admite`, `calcular` (Direcciones), `_recomendacion`… | Señales de mantenimiento, no defectos; ninguna supera la complejidad máxima tras el refactor de la sección 4.35 salvo la del recorte |
 
 Sin hallazgos de acoplamiento entre módulos (centros, concentración o fugas internas): los módulos solo se comunican por HTTP o por `core/`.

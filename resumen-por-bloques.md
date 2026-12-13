@@ -261,7 +261,7 @@ flowchart TB
 
 ## 9. Arquitectura y calidad del código
 
-- **Archify:** vista general rehecha para `proyecto-unificado` (siete módulos, núcleo, `lab.sh` y Edge-Cloud) y los detalles de Salud, Seguridad UE, Asistente y Logs rehechos sobre el mismo código, con referencias a líneas de código verificadas. Análisis de código: 0 errores, 1 aviso (un ciclo de imports diferido en Logs) y 13 notas; la complejidad 28 del recorte del contexto de Edge-Cloud ya está resuelta (informe, sección 4.52).
+- **Archify:** vista general rehecha para `proyecto-unificado` (siete módulos, núcleo, `lab.sh` y Edge-Cloud) y los detalles de Salud, Seguridad UE, Asistente y Logs rehechos sobre el mismo código, con referencias a líneas de código verificadas. Análisis de código: 0 errores, 0 avisos y 13 notas, tras resolver los dos avisos iniciales (la complejidad 28 del recorte del contexto de Edge-Cloud y un ciclo de imports en Logs) (informe, sección 4.52).
 - **Análisis → refactor:** de 12 a 4 hallazgos de complejidad (máxima de 31 a 16), sin cambiar el comportamiento (las pruebas pasaron de 429 a 462).
 - **Deuda de estructura resuelta:** los dos clientes del WebSocket del gNB son ahora uno (`core/gnb_ws.py`). Queda: el Asistente importa esquemas de Seguridad UE.
 - **Verificación con ECC (13-12, informe 4.51):** compilación, `mypy`, `ruff`, pruebas con cobertura (94 %), búsqueda de secretos, navegador a 375 px y cuatro revisiones. Corregido: `POST /modo` sin `proteger()`, enlaces simbólicos en evidencias, carpeta de estado de `lab.sh`, `nemotel.env` limitado a `NEMOTEL_*`, doble aprobación en el Asistente, Direcciones (500 y bloqueo), `?t=` del Mapa, foco y regiones vivas, contraste y desbordamiento en móvil.

@@ -13,8 +13,6 @@ o la carpeta temporal del sistema (por ejemplo, con datos de ejemplo en un equip
 """
 
 import logging
-import os
-import tempfile
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -27,13 +25,9 @@ MAX_BYTES = 5 * 1024 * 1024  # se rota a los 5 MB (se conserva uno anterior)
 
 
 def ruta(env: dict[str, str] | None = None) -> Path:
-    env = os.environ if env is None else env
-    if env.get("NEMOTEL_PORTAL_LOG"):
-        return Path(os.path.expanduser(env["NEMOTEL_PORTAL_LOG"]))
-    logs = fu.rutas(env).logs
-    if logs.is_dir() and os.access(logs, os.W_OK):
-        return logs / "nemotel_portal.log"
-    return Path(tempfile.gettempdir()) / f"nemotel_portal-{os.getuid()}.log"
+    """Dónde se escribe el log del portal. Lo decide fuentes.py, que es quien sabe dónde está cada
+    registro; así fuentes.py no necesita importar este módulo."""
+    return fu.ruta_portal(env)
 
 
 class Formato(logging.Formatter):

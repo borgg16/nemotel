@@ -15,6 +15,7 @@ import configparser
 import glob
 import os
 import re
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -235,14 +236,24 @@ def descubrir(env: dict[str, str] | None = None) -> tuple[list[Definicion], list
         "control", ruta=control,
     ))
     # El log del propio portal (portal.py lo escribe con el formato de srsRAN)
-    from . import portal  # aquí para no crear un import circular (portal usa rutas())
-
-    del_portal = portal.ruta(env)
+    del_portal = ruta_portal(env)
     registros.append(Definicion(
         _fichero("portal", "Portal NEMOTEL", "control", "log", del_portal, ausente="El portal todavía no ha escrito nada"),
         "srsran", ruta=del_portal,
     ))
     return registros, capturas, lista_ues
+
+
+def ruta_portal(env: dict[str, str] | None = None) -> Path:
+    """El log del propio portal: NEMOTEL_PORTAL_LOG, o <logs del laboratorio>/nemotel_portal.log si esa
+    carpeta existe y se puede escribir, o la carpeta temporal del sistema."""
+    env = os.environ if env is None else env
+    if env.get("NEMOTEL_PORTAL_LOG"):
+        return Path(os.path.expanduser(env["NEMOTEL_PORTAL_LOG"]))
+    logs = rutas(env).logs
+    if logs.is_dir() and os.access(logs, os.W_OK):
+        return logs / "nemotel_portal.log"
+    return Path(tempfile.gettempdir()) / f"nemotel_portal-{os.getuid()}.log"
 
 
 def archivo(env: dict[str, str] | None = None) -> Path:
