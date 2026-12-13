@@ -10,7 +10,7 @@
     "repository": {
       "url": "https://github.com/borgg16/nemotel.git",
       "link_mode": "local-only",
-      "revision": "e8e417d4ff4b576c136a0b0462da3f74f6024f6e"
+      "revision": "5127963a87ceb94a91e43e49f3303e14392753d4"
     },
     "feedback_links": false
   },
@@ -49,8 +49,8 @@
         },
         {
           "path": "frontend/js/modules/logs/comun.js",
-          "line": 9,
-          "end_line": 16,
+          "line": 10,
+          "end_line": 20,
           "label": "las cinco llamadas a /api/logs"
         }
       ]
@@ -69,20 +69,20 @@
       "sources": [
         {
           "path": "backend/app/modules/logs/router.py",
-          "line": 27,
-          "end_line": 35,
+          "line": 39,
+          "end_line": 47,
           "label": "403 si el Host no es local"
         },
         {
           "path": "backend/app/modules/logs/router.py",
-          "line": 69,
-          "end_line": 100,
+          "line": 82,
+          "end_line": 113,
           "label": "GET /eventos"
         },
         {
           "path": "backend/app/modules/logs/router.py",
-          "line": 102,
-          "end_line": 123,
+          "line": 115,
+          "end_line": 134,
           "label": "GET /paquetes"
         }
       ],
@@ -102,14 +102,14 @@
       "sources": [
         {
           "path": "backend/app/modules/logs/collectors/mock.py",
-          "line": 185,
-          "end_line": 199,
+          "line": 210,
+          "end_line": 228,
           "label": "eventos por fuente"
         },
         {
           "path": "backend/app/modules/logs/collectors/mock.py",
-          "line": 449,
-          "end_line": 466,
+          "line": 458,
+          "end_line": 474,
           "label": "paquetes por filtro"
         }
       ]
@@ -218,20 +218,20 @@
       "sources": [
         {
           "path": "backend/app/modules/logs/fuentes.py",
-          "line": 74,
-          "end_line": 83,
+          "line": 71,
+          "end_line": 76,
           "label": "variables NEMOTEL_*"
         },
         {
           "path": "backend/app/modules/logs/fuentes.py",
-          "line": 118,
-          "end_line": 150,
+          "line": 112,
+          "end_line": 145,
           "label": "un UE por configuración"
         },
         {
           "path": "backend/app/modules/logs/fuentes.py",
-          "line": 187,
-          "end_line": 243,
+          "line": 181,
+          "end_line": 246,
           "label": "registros y capturas"
         }
       ]
@@ -354,8 +354,8 @@
       "sources": [
         {
           "path": "backend/app/modules/logs/fuentes.py",
-          "line": 85,
-          "end_line": 106,
+          "line": 79,
+          "end_line": 100,
           "label": "lee el YAML del gNB"
         }
       ]
@@ -374,8 +374,8 @@
       "sources": [
         {
           "path": "backend/app/modules/logs/fuentes.py",
-          "line": 236,
-          "end_line": 242,
+          "line": 237,
+          "end_line": 246,
           "label": "nemotel_control.log"
         }
       ]
@@ -394,8 +394,8 @@
       "sources": [
         {
           "path": "backend/app/modules/logs/fuentes.py",
-          "line": 82,
-          "end_line": 82,
+          "line": 76,
+          "end_line": 76,
           "label": "NEMOTEL_CORE_CONTAINER"
         }
       ]
@@ -414,8 +414,8 @@
       "sources": [
         {
           "path": "backend/app/modules/logs/fuentes.py",
-          "line": 85,
-          "end_line": 106,
+          "line": 79,
+          "end_line": 100,
           "label": "mac_filename y ngap_filename"
         }
       ]

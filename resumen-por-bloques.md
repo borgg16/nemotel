@@ -16,7 +16,7 @@ fuente: informe.md de la rama proyecto-unificado (informes de todas las ramas de
 | Ramas / pull requests | 19 ramas; 15 pull requests (solo el #1 fusionado en `main`) |
 | Fases de Salud | 0 a 6, completas y probadas con el laboratorio real |
 | `gnb.log` real | 41,9 MB leído en **0,16 s** (antes, 1,8 s para solo 8 MB) |
-| Diagramas de arquitectura | 5 vistas Archify, 101+ referencias a código verificadas |
+| Diagramas de arquitectura | 5 vistas Archify al día, 152 referencias a código verificadas |
 | Complejidad | De 12 hallazgos a 4; máxima de 31 a 16 |
 | Verificación con ECC | 4 revisiones (seguridad, Python/FastAPI, accesibilidad, navegador) y sus correcciones aprobadas (bloque 9) |
 
@@ -261,7 +261,7 @@ flowchart TB
 
 ## 9. Arquitectura y calidad del código
 
-- **Archify:** vista general rehecha para `proyecto-unificado` (siete módulos, núcleo, `lab.sh` y Edge-Cloud) más los detalles de Salud, Seguridad UE, Asistente y Logs, con referencias a líneas de código verificadas. Análisis de código: 0 errores, 2 avisos (complejidad 28 en el recorte del contexto de Edge-Cloud y un ciclo de imports diferido en Logs) y 13 notas (informe, sección 4.52).
+- **Archify:** vista general rehecha para `proyecto-unificado` (siete módulos, núcleo, `lab.sh` y Edge-Cloud) y los detalles de Salud, Seguridad UE, Asistente y Logs rehechos sobre el mismo código, con referencias a líneas de código verificadas. Análisis de código: 0 errores, 2 avisos (complejidad 28 en el recorte del contexto de Edge-Cloud y un ciclo de imports diferido en Logs) y 13 notas (informe, sección 4.52).
 - **Análisis → refactor:** de 12 a 4 hallazgos de complejidad (máxima de 31 a 16), sin cambiar el comportamiento (las pruebas pasaron de 429 a 462).
 - **Deuda de estructura resuelta:** los dos clientes del WebSocket del gNB son ahora uno (`core/gnb_ws.py`). Queda: el Asistente importa esquemas de Seguridad UE.
 - **Verificación con ECC (13-12, informe 4.51):** compilación, `mypy`, `ruff`, pruebas con cobertura (94 %), búsqueda de secretos, navegador a 375 px y cuatro revisiones. Corregido: `POST /modo` sin `proteger()`, enlaces simbólicos en evidencias, carpeta de estado de `lab.sh`, `nemotel.env` limitado a `NEMOTEL_*`, doble aprobación en el Asistente, Direcciones (500 y bloqueo), `?t=` del Mapa, foco y regiones vivas, contraste y desbordamiento en móvil.

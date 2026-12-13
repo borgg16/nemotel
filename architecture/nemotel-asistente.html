@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark light">
   <meta name="generator" content="archify 3.3.5">
   <meta name="archify-reader-contract" content="declared-wide-v1">
-  <title>NEMOTEL · Asistente: un agente que propone y el operador decide · Diagrama</title>
+  <title>NEMOTEL · Asistente: chat con aprobación y continuo Edge-Cloud · Diagrama</title>
   <script>
     // Resolve the theme before first paint so light-preference users don't
     // see a dark flash. The toolbar script below re-applies with UI state.
@@ -6260,19 +6260,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
            data-preset-badge-blueprint="PLANO / REV 01"
            data-preset-badge-editorial="EDITORIAL / NOTA DE CAMPO">
         <div class="pulse-dot"></div>
-        <h1>NEMOTEL · Asistente: un agente que propone y el operador decide</h1>
+        <h1>NEMOTEL · Asistente: chat con aprobación y continuo Edge-Cloud</h1>
       </div>
     </div>
 
+    <script id="archify-explanations-data" type="application/json">{"continuo":"ModeloContinuo prueba los niveles configurados del más potente al local. Disponibilidad sondea cada nivel y recuerda el resultado; si uno falla antes de responder, se marca caído y se pasa al siguiente. Antes de enviar, ajustar_al_contexto recorta la conversación para que quepa en la ventana del nivel elegido."}</script>
 
-
-    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/borgg16/nemotel","revision":"d3f01ee144252b98b956049205b1a0be239fb2ad","shortRevision":"d3f01ee","label":"borgg16/nemotel","linkMode":"local-only"},"referenceCount":20,"nodes":{"pestana":[{"path":"frontend/js/modules/asistente/api.js","line":20,"endLine":45,"label":"fetch con X-Nemotel y lectura en streaming"},{"path":"frontend/js/modules/asistente/index.js","line":227,"endLine":228,"label":"aprobar o rechazar"}],"router":[{"path":"backend/app/modules/asistente/router.py","line":121,"endLine":155,"label":"estado: Ollama, modelo y dependencias"},{"path":"backend/app/modules/asistente/router.py","line":163,"endLine":170,"label":"chat exige X-Nemotel"},{"path":"backend/app/modules/asistente/router.py","line":190,"endLine":216,"label":"aprobar ejecuta la acción"}],"filtro":[{"path":"backend/app/modules/asistente/agente.py","line":168,"endLine":183,"label":"rechazo fijo si no trata de la red"},{"path":"backend/app/modules/asistente/agente.py","line":127,"endLine":138,"label":"clasificador con el mismo modelo"}],"modelo":[{"path":"backend/app/modules/asistente/agente.py","line":185,"endLine":203,"label":"máximo de pasos y una corrección"},{"path":"backend/app/modules/asistente/agente.py","line":110,"endLine":124,"label":"ChatOllama"}],"herramientas":[{"path":"backend/app/modules/asistente/agente.py","line":234,"endLine":274,"label":"ejecuta lecturas; una sola acción"},{"path":"backend/app/modules/asistente/herramientas.py","line":89,"endLine":105,"label":"lectura o acción"},{"path":"backend/app/modules/asistente/herramientas.py","line":353,"endLine":359,"label":"cliente en proceso (ASGI)"}],"aprobacion":[{"path":"backend/app/modules/asistente/agente.py","line":280,"endLine":288,"label":"interrupt y reanudación"},{"path":"backend/app/modules/asistente/agente.py","line":151,"endLine":151,"label":"checkpointer en memoria"}],"api":[{"path":"backend/app/modules/asistente/herramientas.py","line":136,"endLine":160,"label":"lecturas de Salud y Seguridad UE"},{"path":"backend/app/modules/asistente/herramientas.py","line":387,"endLine":395,"label":"ejecutar la acción aprobada"}],"proteger":[{"path":"backend/app/core/seguridad.py","line":25,"endLine":33,"label":"rechaza con 403"}],"auditoria":[{"path":"backend/app/modules/asistente/auditoria.py","line":17,"endLine":34,"label":"tabla propuestas"},{"path":"backend/app/modules/asistente/auditoria.py","line":35,"endLine":40,"label":"Auditoria"}],"ollama":[{"path":"backend/app/modules/asistente/ajustes.py","line":44,"endLine":47,"label":"NEMOTEL_OLLAMA_URL"}]}}</script>
+    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/borgg16/nemotel","revision":"5127963a87ceb94a91e43e49f3303e14392753d4","shortRevision":"5127963","label":"borgg16/nemotel","linkMode":"local-only"},"referenceCount":26,"nodes":{"pestana":[{"path":"frontend/js/modules/asistente/api.js","line":23,"endLine":30,"label":"POST con X-Nemotel y el token"},{"path":"frontend/js/modules/asistente/index.js","line":87,"endLine":87,"label":"chips del continuo"},{"path":"frontend/js/modules/asistente/index.js","line":276,"endLine":277,"label":"aprobar o rechazar"}],"router":[{"path":"backend/app/modules/asistente/router.py","line":148,"endLine":195,"label":"estado de cada nivel"},{"path":"backend/app/modules/asistente/router.py","line":203,"endLine":210,"label":"chat exige X-Nemotel"},{"path":"backend/app/modules/asistente/router.py","line":218,"endLine":260,"label":"aprobar: una vez y ejecuta"}],"filtro":[{"path":"backend/app/modules/asistente/agente.py","line":183,"endLine":198,"label":"rechazo fijo si no trata de la red"},{"path":"backend/app/modules/asistente/agente.py","line":142,"endLine":154,"label":"clasificador sobre el continuo"}],"modelo":[{"path":"backend/app/modules/asistente/agente.py","line":200,"endLine":219,"label":"máximo de pasos por pregunta"},{"path":"backend/app/modules/asistente/agente.py","line":134,"endLine":140,"label":"modelo_continuo"}],"herramientas":[{"path":"backend/app/modules/asistente/agente.py","line":254,"endLine":310,"label":"lecturas y una sola acción"},{"path":"backend/app/modules/asistente/herramientas.py","line":146,"endLine":256,"label":"HERRAMIENTAS"},{"path":"backend/app/modules/asistente/herramientas.py","line":375,"endLine":380,"label":"cliente en proceso (ASGI)"}],"aprobacion":[{"path":"backend/app/modules/asistente/agente.py","line":315,"endLine":325,"label":"interrupt y reanudación"},{"path":"backend/app/modules/asistente/agente.py","line":166,"endLine":166,"label":"checkpointer en memoria"}],"api":[{"path":"backend/app/modules/asistente/herramientas.py","line":156,"endLine":200,"label":"lecturas"},{"path":"backend/app/modules/asistente/herramientas.py","line":205,"endLine":240,"label":"acciones: laboratorio y simulador"},{"path":"backend/app/modules/asistente/herramientas.py","line":439,"endLine":460,"label":"ejecutar la acción aprobada"}],"proteger":[{"path":"backend/app/core/seguridad.py","line":131,"endLine":146,"label":"rechaza con 403"}],"auditoria":[{"path":"backend/app/modules/asistente/auditoria.py","line":17,"endLine":34,"label":"tabla propuestas"},{"path":"backend/app/modules/asistente/auditoria.py","line":91,"endLine":115,"label":"guardar y decidir"}],"ollama":[{"path":"backend/app/modules/asistente/ajustes.py","line":53,"endLine":58,"label":"NEMOTEL_OLLAMA_URL, MODELO y TOKEN"},{"path":"backend/app/modules/asistente/continuum.py","line":72,"endLine":104,"label":"niveles NEMOTEL_CLOUD/FOG/EDGE"}],"continuo":[{"path":"backend/app/modules/asistente/continuum.py","line":294,"endLine":361,"label":"ModeloContinuo: prueba nivel a nivel"},{"path":"backend/app/modules/asistente/continuum.py","line":112,"endLine":168,"label":"Disponibilidad: sondeo con TTL"},{"path":"backend/app/modules/asistente/continuum.py","line":218,"endLine":271,"label":"ajustar_al_contexto"}]}}</script>
     <script id="archify-i18n-data" type="application/json">{"locale":"es","messages":{"viewer.kind.frontend":"Frontend","viewer.kind.backend":"Backend","viewer.kind.database":"Base de datos","viewer.kind.cloud":"Nube","viewer.kind.security":"Seguridad","viewer.kind.messagebus":"Bus de mensajes","viewer.kind.external":"Externo","viewer.kind.neutral":"Neutral","viewer.kind.node":"Nodo","viewer.kind.start":"Inicio","viewer.kind.active":"Activo","viewer.kind.waiting":"En espera","viewer.kind.decision":"Decisión","viewer.kind.success":"Éxito","viewer.kind.failure":"Fallo","viewer.toolbar.actions":"Acciones del diagrama","viewer.diagnosis.button":"Análisis de código","viewer.diagnosis.title":"Diagnóstico de arquitectura","viewer.diagnosis.local":"Integrado en Archify, se ejecuta en tu equipo","viewer.diagnosis.starMapTitle":"Mapa estelar radial","viewer.diagnosis.starMap":"Explora las dependencias entre archivos y funciones en un mapa estelar radial.","viewer.diagnosis.modelTitle":"Modelo 3D giratorio","viewer.diagnosis.model":"Gira un modelo 3D para ver cómo se conectan los módulos.","viewer.diagnosis.countsTitle":"Problemas por componente","viewer.diagnosis.counts":"Consulta cuántos problemas hay en cada componente del diagrama, las zonas con más dependencias, los ciclos y las dependencias que el diagrama no muestra.","viewer.diagnosis.findingsTitle":"Código fuente y correcciones con IA","viewer.diagnosis.findings":"Abre el código fuente de cada hallazgo y encárgale a una IA que lo corrija.","viewer.diagnosis.ask":"Pídele a tu asistente de IA:","viewer.diagnosis.prompt":"Usa Archify para crear un diagrama de arquitectura de este proyecto e iniciar el diagnóstico de arquitectura.","viewer.diagnosis.copy":"Copiar instrucción","viewer.theme.toggle.title":"Cambiar tema (T)","viewer.theme.toggle":"Cambiar tema de color","viewer.theme.dark":"Oscuro","viewer.theme.light":"Claro","viewer.preset.choose.title":"Elegir estilo visual (S alterna)","viewer.preset.choose":"Elegir estilo visual","viewer.preset.style":"Estilo","viewer.preset.menu":"Estilo visual","viewer.preset.identity":"Identidad visual","viewer.preset.cycles":"alterna","viewer.preset.classic":"Clásico","viewer.preset.classic.short":"Clásico","viewer.preset.classic.hint":"Predeterminado técnico estable","viewer.preset.flow":"Flujo de señal","viewer.preset.flow.short":"Flujo","viewer.preset.flow.hint":"Presentación con énfasis en el movimiento","viewer.preset.blueprint":"Plano","viewer.preset.blueprint.hint":"Revisión de ingeniería","viewer.preset.editorial":"Editorial","viewer.preset.editorial.hint":"Notas de publicación y lanzamiento","viewer.preset.badge.signalFlow":"FLUJO DE SEÑAL","viewer.preset.badge.blueprint":"PLANO / REV 01","viewer.preset.badge.editorial":"EDITORIAL / NOTA DE CAMPO","viewer.preset.badge.editorialPlate":"ARCHIFY / LÁMINA 04","viewer.preset.current":"Estilo visual: {style}. Elegir estilo visual","viewer.motion.live":"Activa","viewer.motion.still":"Fija","viewer.motion.pause":"Pausar animación","viewer.motion.resume":"Reanudar animación","viewer.motion.reduced":"Animación pausada por la preferencia de movimiento reducido","viewer.motion.hidden":"Animación pausada mientras esta página está oculta","viewer.motion.yielding":"Pausar animación; cediendo a {owner}","viewer.motion.yielding.title":"Vista previa en vivo activada · cediendo a {owner}","viewer.owner.route":"Sonda de ruta","viewer.owner.lens":"Lente semántico","viewer.owner.relationship":"Vista previa de relación","viewer.owner.intent":"Traza de intención","viewer.owner.focus":"enfoque semántico","viewer.owner.legend":"vista previa de la leyenda","viewer.owner.reader":"interacción del lector","viewer.present.enter":"Entrar al modo presentación","viewer.present.enter.title":"Modo presentación (F)","viewer.present.exit":"Salir del modo presentación","viewer.present.exit.title":"Salir del modo presentación (F o Escape)","viewer.present.present":"Presentar","viewer.present.exit.label":"Salir","viewer.export.button":"Exportar","viewer.export.button.title":"Exportar diagrama (E)","viewer.export.diagram":"Exportar diagrama","viewer.export.menu":"Exportar","viewer.export.subtitle":"Salidas portables y limpias","viewer.export.share":"Compartir","viewer.export.shareCard":"Tarjeta para compartir","viewer.export.routeShareCard":"Tarjeta de ruta para compartir","viewer.export.reachShareCard":"Tarjeta de alcance para compartir","viewer.export.copyDiagram":"Copiar diagrama","viewer.export.clipboardPng":"PNG al portapapeles","viewer.export.raster":"Imágenes rasterizadas","viewer.export.image":"Imagen","viewer.export.lossless":"Imagen sin pérdida","viewer.export.compact":"Imagen compacta","viewer.export.modern":"Imagen moderna","viewer.export.vectorMotion":"Vector y movimiento","viewer.export.vectorMotion.heading":"Vector y movimiento","viewer.export.editable":"Vector editable","viewer.export.svg.auto":"SVG · Auto","viewer.export.svg.auto.hint":"Coincide con el tema del host","viewer.export.svg.light":"SVG · Claro","viewer.export.svg.light.hint":"Siempre claro","viewer.export.svg.dark":"SVG · Oscuro","viewer.export.svg.dark.hint":"Siempre oscuro","viewer.export.motion6s":"Movimiento de 6 s","viewer.export.unsupported":"No compatible con este navegador","viewer.export.clipboardUnsupported":"Este navegador no admite escribir imágenes en el portapapeles","viewer.export.clipboardUnsupported.short":"Escritura de imágenes en el portapapeles no admitida en este navegador.","viewer.export.motionUnavailable":"Captura de movimiento no disponible en este navegador","viewer.export.webmUnavailable":"WebM no disponible en este navegador","viewer.export.failed":"Falló la exportación: {message}","viewer.export.unknownVariant":"Variante de tarjeta para compartir desconocida: {variant}","viewer.export.routeRequired":"Traza una ruta antes de exportar una tarjeta de ruta para compartir","viewer.export.reachRequired":"Traza el alcance definido antes de exportar una tarjeta de alcance para compartir","viewer.export.unknown":"desconocido","viewer.export.routeFailed":"Falló la exportación de la tarjeta de ruta para compartir: {message}","viewer.export.reachFailed":"Falló la exportación de la tarjeta de alcance para compartir: {message}","viewer.export.copyFailed":"Error al copiar: {message}","viewer.export.copiedPng":"PNG copiado al portapapeles","viewer.export.downloadedRoute":"Tarjeta de ruta para compartir descargada","viewer.export.downloadedReach":"Tarjeta de alcance para compartir descargada","viewer.export.downloadedWebm":"WebM descargado","viewer.export.recording":"Grabando 6 segundos de movimiento…","viewer.export.card.routeSummary.one":"Ruta: {source} → {target} · {count} paso","viewer.export.card.routeSummary.other":"Ruta: {source} → {target} · {count} pasos","viewer.export.card.reachSummary":"Alcance definido {direction} desde {origin} · {nodes} · {links} · máx {hops}","viewer.export.card.node.one":"{count} nodo","viewer.export.card.node.other":"{count} nodos","viewer.export.card.link.one":"{count} enlace","viewer.export.card.link.other":"{count} enlaces","viewer.export.card.hop.one":"{count} salto","viewer.export.card.hop.other":"{count} saltos","viewer.export.card.routeBadge":"ARCHIFY · RUTA · {hops}","viewer.export.card.reachBadge":"ARCHIFY · ALCANCE {direction}","viewer.export.direction.upstream":"Ascendente","viewer.export.direction.downstream":"Descendente","viewer.export.error.canvasUnavailable":"Lienzo no disponible para {label}","viewer.export.error.contextUnavailable":"Contexto de lienzo 2D no disponible para {label}","viewer.export.error.toBlobUnavailable":"canvas.toBlob no disponible para {label}","viewer.export.error.toBlobNull":"canvas.toBlob no devolvió datos para {label}","viewer.export.error.variantsCombined":"Las variantes de tarjeta para compartir no se pueden combinar","viewer.export.error.viewerState":"La exportación de la tarjeta para compartir no pudo quitar el estado temporal del visor","viewer.export.error.routeState":"La exportación de la tarjeta de ruta no pudo preservar la ruta resuelta de forma segura","viewer.export.error.reachState":"La exportación de la tarjeta de alcance no pudo preservar el alcance definido de forma segura","viewer.export.error.webmRequirements":"La exportación de movimiento WebM requiere una animación de traza y compatibilidad del navegador con MediaRecorder","viewer.export.error.mediaRecorder":"MediaRecorder falló","viewer.export.error.emptyWebm":"MediaRecorder produjo un WebM vacío","viewer.export.error.webmBackground":"No se pudo cargar el fondo SVG para la exportación WebM","viewer.guide.title":"Explorar este sistema","viewer.focus.selectedNodes":"{count} nodos seleccionados","viewer.guide.eyebrow":"Guía del diagrama","viewer.guide.close":"Cerrar la guía del diagrama","viewer.guide.inspecting":"Inspeccionando la semántica compilada","viewer.guide.actions":"Acciones de exploración del diagrama","viewer.guide.find":"Buscar cualquier nodo","viewer.guide.find.hint":"Busca por etiquetas, responsabilidades, tipos e IDs estables.","viewer.guide.route":"Trazar una ruta","viewer.guide.route.aria":"Trazar una ruta dirigida","viewer.guide.route.hint":"Pregunta cómo se conectan dos nodos semánticos en el sentido definido.","viewer.guide.map":"Ver todo el sistema","viewer.guide.map.hint":"Abre el Radar semántico con un viewport en vivo y nodos estables.","viewer.guide.lens":"Comparar tipos semánticos","viewer.guide.lens.hint":"Cuenta roles, revela su tráfico y compara enlaces directos definidos.","viewer.guide.present":"Entrar al modo presentación","viewer.guide.present.hint":"Dale al diagrama en vivo todo el viewport sin cambiar la exportación.","viewer.guide.shortcuts":"Atajos de teclado adicionales","viewer.guide.shortcut.export":"Exportar","viewer.guide.shortcut.theme":"Tema","viewer.guide.shortcut.style":"Estilo","viewer.guide.shortcut.reset":"Restablecer","viewer.guide.shortcut.zoomIn":"Acercar","viewer.guide.shortcut.zoomOut":"Alejar","viewer.guide.shortcut.close":"Cerrar","viewer.guide.credit":"¿Te resulta útil Archify? Una estrella en GitHub ayuda","viewer.guide.star":"Star","viewer.feedback.label":"Comentarios y apoyo","viewer.feedback.tagline":"Convierte cualquier idea que quieras entender, planificar o compartir en una visualización interactiva.","viewer.feedback.trigger":"Comentarios","viewer.feedback.issue":"Abrir un issue","viewer.feedback.issueHint":"Reportar un error o sugerencia","viewer.feedback.email":"Enviar correo","viewer.feedback.copyEmail":"Copiar correo","viewer.feedback.starPrompt":"Si Archify te ayudó","viewer.feedback.star":"Dar Star","viewer.feedback.starLabel":"Dar estrella a Archify en GitHub","viewer.feedback.starTitle":"Apoya a Archify en GitHub","viewer.feedback.starBody":"Cada estrella nos ayuda a seguir mejorándolo en abierto.","viewer.guide.facts":"{nodes} · {relationships}","viewer.guide.fact.node.one":"{count} nodo semántico","viewer.guide.fact.node.other":"{count} nodos semánticos","viewer.guide.fact.relationship.one":"{count} relación","viewer.guide.fact.relationship.other":"{count} relaciones","viewer.guide.open":"Abrir la guía del diagrama","viewer.finder.title":"Buscar un nodo","viewer.finder.close":"Cerrar el buscador de nodos","viewer.finder.placeholder":"Buscar etiquetas o IDs","viewer.finder.search":"Buscar nodos del diagrama","viewer.finder.results":"Nodos del diagrama","viewer.finder.empty":"No hay nodos coincidentes","viewer.finder.result.focus":"Enfocar {label}","viewer.finder.result.routeStart":"Elegir {label} como inicio de la ruta","viewer.finder.result.routeTarget":"Elegir {label} como destino de la ruta, {links}","viewer.finder.status.empty":"No hay nodos coincidentes","viewer.finder.status.count.one":"{count} nodo coincidente","viewer.finder.status.count.other":"{count} nodos coincidentes","viewer.finder.noun.nodes":"nodos","viewer.finder.link.one":"{count} enlace","viewer.finder.link.other":"{count} enlaces","viewer.finder.result.focus.one":"Enfocar {label}, {count} conexión relacionada","viewer.finder.result.focus.other":"Enfocar {label}, {count} conexiones relacionadas","viewer.finder.status.filtered":"{visible} de {available} {noun}","viewer.finder.status.all":"{available} {noun}","viewer.passport.eyebrow":"Pasaporte semántico","viewer.passport.metadata":"Metadatos del nodo","viewer.passport.evidence":"Evidencia de fuente verificada","viewer.passport.verified":"Fuente verificada","viewer.passport.verificationScope":"Verificado contra el Git local en la revisión fijada. No se ha comprobado el acceso remoto.","viewer.passport.payload":"Carga","viewer.passport.payload.role.request":"Solicitud","viewer.passport.payload.role.response":"Respuesta","viewer.passport.payload.role.flow":"Flujo","viewer.passport.payload.diff":"{added} añadidos · {removed} eliminados · {modified} cambiados · {unchanged} sin cambios","viewer.passport.payload.unchanged":"{count} campos sin cambios","viewer.passport.payload.sample":"Carga de ejemplo (solo lectura)","viewer.passport.payload.after":"Carga tras este cambio (solo lectura)","viewer.passport.payload.before":"Carga antes de este cambio (solo lectura)","viewer.passport.payload.field.added":"Añadido {path}: {after}","viewer.passport.payload.field.removed":"Eliminado {path}: {before}","viewer.passport.payload.field.modified":"Cambiado {path}: {before} → {after}","viewer.passport.payload.field.unchanged":"{path}: {after}","viewer.passport.reach":"Alcance definido","viewer.passport.reach.trace":"Trazar la alcanzabilidad definida","viewer.passport.upstream":"Ascendente","viewer.passport.downstream":"Descendente","viewer.passport.upstream.trace":"Trazar la alcanzabilidad definida ascendente","viewer.passport.downstream.trace":"Trazar la alcanzabilidad definida descendente","viewer.passport.close":"Cerrar el pasaporte semántico","viewer.passport.move":"Mover el pasaporte semántico. Arrastra, usa las flechas o pulsa Inicio para restablecer.","viewer.passport.copy":"Copiar enlace","viewer.passport.copy.focus":"Copiar enlace al nodo enfocado","viewer.passport.relations":"Relaciones","viewer.passport.relations.show":"Mostrar relaciones conectadas","viewer.passport.relations.hide":"Ocultar relaciones conectadas","viewer.passport.relations.list":"Relaciones conectadas","viewer.passport.copyRelation":"Copiar relación","viewer.passport.copyNode":"Copiar nodo","viewer.passport.copyPinned":"Copiar enlace a la relación fijada","viewer.passport.copySource":"Copiar enlace al nodo de origen","viewer.passport.copy.focused.success":"Enlace del nodo enfocado copiado","viewer.passport.copy.pinned.success":"Enlace de la relación fijada copiado","viewer.passport.copy.focused.failed":"No se pudo copiar el enlace del nodo enfocado","viewer.passport.copy.pinned.failed":"No se pudo copiar el enlace de la relación fijada","viewer.passport.relationship.none":"No hay relaciones conectadas","viewer.passport.relationship.count.one":"{count} relación","viewer.passport.relationship.count.other":"{count} relaciones","viewer.passport.relationship.show.one":"Mostrar {count} relación conectada","viewer.passport.relationship.show.other":"Mostrar {count} relaciones conectadas","viewer.passport.relationship.summary":"{out} salientes · {in} entrantes{loops}","viewer.passport.relationship.loops":" · {count} bucle","viewer.passport.relationship.explorer":"Explorador de relaciones directas","viewer.passport.relationship.help":"Usa las flechas para explorar las relaciones. Pulsa Enter o Espacio para fijar detalles; Escape las borra.","viewer.passport.relationship.loopsBack":"vuelve sobre sí mismo","viewer.passport.relationship.connectsTo":"conecta a","viewer.passport.relationship.connectsFrom":"conecta desde","viewer.passport.relationship.pinned":"Relación fijada · {from} → {to} · {label}","viewer.passport.relationship.inspect":"Inspeccionar relación {index} de {total}: {from} a {to}, {label}. Pulsa Enter para ver detalles.","viewer.passport.relationship.group.out":"Salientes","viewer.passport.relationship.group.in":"Entrantes","viewer.passport.relationship.group.loop":"Bucles propios","viewer.passport.relationship.row":"{group}: {relationship}, {neighbor}","viewer.passport.relationship.direction.out":"SAL →","viewer.passport.relationship.direction.in":"← ENT","viewer.passport.relationship.direction.loop":"BUCLE","viewer.passport.sourceCount.one":"{count} referencia de fuente verificada","viewer.passport.sourceCount.other":"{count} referencias de fuente verificadas","viewer.passport.repository.open":"Abrir la revisión verificada del repositorio {revision}","viewer.passport.source.open":"Abrir la fuente verificada {path} en la revisión {revision}","viewer.passport.source.openLink":"Abrir ↗","viewer.passport.reach.upstream.one":"Trazar {count} nodo definido ascendente","viewer.passport.reach.upstream.other":"Trazar {count} nodos definidos ascendentes","viewer.passport.reach.downstream.one":"Trazar {count} nodo definido descendente","viewer.passport.reach.downstream.other":"Trazar {count} nodos definidos descendentes","viewer.passport.reach.noUpstream":"No hay nodos definidos ascendentes","viewer.passport.reach.noDownstream":"No hay nodos definidos descendentes","viewer.passport.reach.status":"{direction} · {nodes} nodos · {links} enlaces · máx {hops} saltos","viewer.route.eyebrow":"Ruta","viewer.route.start":"Haz clic donde empieza la ruta","viewer.route.start.find":"Buscar inicio","viewer.route.start.find.aria":"Buscar un inicio de ruta","viewer.route.copy":"Copiar enlace","viewer.route.copy.aria":"Copiar enlace a la ruta trazada","viewer.route.clear":"Borrar","viewer.route.clear.aria":"Borrar la sonda de ruta","viewer.route.traced":"Ruta","viewer.route.pickTwo":"Haz clic en dos nodos del diagrama","viewer.route.pickOne":"Haz clic en un nodo del diagrama","viewer.route.controls":"Controles del recorrido de la ruta","viewer.route.previous":"Posición anterior de la ruta","viewer.route.play":"Reproducir el recorrido de la ruta","viewer.route.pause":"Pausar el recorrido de la ruta","viewer.route.replay":"Repetir el recorrido de la ruta","viewer.route.next":"Posición siguiente de la ruta","viewer.route.journey":"Recorrido","viewer.route.pause.label":"Pausar","viewer.route.replay.label":"Repetir","viewer.route.overview":"Vista general","viewer.route.overview.aria":"Mostrar la vista general completa de la ruta","viewer.route.instructions":"Haz clic en un inicio y luego en un final. La ruta sigue las flechas.","viewer.route.destination":"¿Dónde termina la ruta desde {label}?","viewer.route.destination.find":"Buscar destino","viewer.route.destination.find.aria":"Buscar un destino de ruta alcanzable","viewer.route.differentDestination":"Elige un destino diferente","viewer.route.distinct":"Elige dos nodos distintos.","viewer.route.unreachable":"No se llega a {label} desde aquí","viewer.route.unreachable.detail":"No se llega a {target} desde {source} siguiendo las flechas. Elige un nodo resaltado.","viewer.route.start.instructions":"Luego elige el final. Solo se iluminan los nodos alcanzables.","viewer.route.copy.success":"Enlace de la ruta trazada copiado","viewer.route.copy.failed":"No se pudo copiar el enlace de la ruta trazada","viewer.route.position":"Posición de la ruta {index} de {total}: {label}","viewer.route.step":"Paso {index} de {total} · {phase} · {label}","viewer.route.motionRequired":"El recorrido automático requiere la animación Activa","viewer.route.trigger.clear":"Borrar la ruta trazada","viewer.route.overview.status":"{nodes} · {hops} · ruta más corta","viewer.route.overview.node.one":"{count} nodo","viewer.route.overview.node.other":"{count} nodos","viewer.route.overview.hop.one":"{count} paso","viewer.route.overview.hop.other":"{count} pasos","viewer.route.phase.playing":"Reproduciendo","viewer.route.phase.complete":"Completo","viewer.route.phase.inspecting":"Inspeccionando","viewer.route.destination.count.one":"{count} nodo alcanzable está resaltado. Haz clic en él.","viewer.route.destination.count.other":"{count} nodos alcanzables están resaltados. Haz clic en uno.","viewer.route.noOutgoing":"Ninguna flecha sale de este nodo. Bórralo y elige otro inicio.","viewer.route.result.title":"{source} a {target}","viewer.route.finder.source.title":"Elegir el inicio de la ruta","viewer.route.finder.source.placeholder":"Buscar orígenes de ruta","viewer.route.finder.source.empty":"No hay orígenes de ruta coincidentes","viewer.route.finder.source.results":"Nodos que pueden iniciar una ruta","viewer.route.finder.source.noun":"orígenes de ruta","viewer.route.finder.source.badge":"inicio","viewer.route.finder.target.title":"Destino desde {label}","viewer.route.finder.target.placeholder":"Buscar destinos alcanzables","viewer.route.finder.target.empty":"No hay destinos alcanzables coincidentes","viewer.route.finder.target.results":"Destinos de ruta alcanzables","viewer.route.finder.target.noun":"destinos alcanzables","viewer.route.hop.one":"{count} salto","viewer.route.hop.other":"{count} saltos","viewer.lens.eyebrow":"Lente semántico","viewer.lens.title":"Comparar roles del sistema","viewer.lens.close":"Cerrar el lente semántico","viewer.lens.instruction":"Elige hasta dos tipos semánticos. Uno revela su tráfico real; dos comparan solo las relaciones directas definidas.","viewer.lens.kinds":"Tipos semánticos","viewer.lens.choose":"Elige un tipo para inspeccionar sus nodos y las relaciones que lo tocan.","viewer.lens.copy":"Copiar enlace al lente semántico","viewer.lens.clear":"Borrar el lente semántico","viewer.lens.open":"Abrir el lente semántico","viewer.lens.openActive":"Abrir el lente semántico activo","viewer.lens.legend":"Leyenda semántica","viewer.lens.legend.inspect.one":"Inspeccionar {label}, {count} nodo","viewer.lens.legend.inspect.other":"Inspeccionar {label}, {count} nodos","viewer.lens.kind.count.one":"{label}, {count} nodo","viewer.lens.kind.count.other":"{label}, {count} nodos","viewer.lens.compare.one":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} relación directa","viewer.lens.compare.other":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} relaciones directas","viewer.lens.single":"{nodes} · {relationships} · los pares conectados permanecen visibles","viewer.lens.node.one":"{count} nodo {label}","viewer.lens.node.other":"{count} nodos {label}","viewer.lens.relationship.one":"{count} relación en contacto","viewer.lens.relationship.other":"{count} relaciones en contacto","viewer.radar.title":"Radar semántico","viewer.radar.building":"Construyendo la vista general","viewer.radar.openFull":"Abrir el radar semántico completo","viewer.radar.open":"Abrir el radar","viewer.radar.close":"Cerrar el radar semántico","viewer.radar.surface":"Vista general del diagrama. Haz clic en un nodo para enfocarlo, o usa las flechas para desplazarte.","viewer.radar.click":"Clic en el nodo","viewer.radar.drag":"Arrastra para desplazar","viewer.radar.space":"El radar semántico necesita más espacio de MAPA.","viewer.radar.nodes":"Nodos del radar del diagrama semántico","viewer.radar.focus":"Enfocar {label} desde el Radar semántico","viewer.radar.status":"{count} nodos · {viewport}","viewer.radar.fullMap":"{count} nodos · mapa completo","viewer.radar.compacted":"Radar compactado para no tapar el Pasaporte semántico ni los controles de MAPA.","viewer.radar.cancelWaiting":"Cancelar la espera del radar semántico por más espacio de MAPA","viewer.radar.needsSpace":"El radar semántico necesita más espacio de MAPA visible","viewer.radar.viewport.full":"mapa completo","viewer.radar.viewport.width":"{percent}% de ancho","viewer.radar.viewport.scale":"{percent}% del viewport","viewer.nav.controls":"Controles de vista del diagrama","viewer.nav.route":"Trazar una ruta dirigida","viewer.nav.route.title":"Trazar ruta (R)","viewer.nav.route.short":"RUTA","viewer.nav.radar":"Abrir el radar semántico","viewer.nav.radar.title":"Radar semántico (M)","viewer.nav.radar.short":"MAPA","viewer.nav.lens":"Abrir el lente semántico","viewer.nav.lens.title":"Lente semántico (L)","viewer.nav.lens.short":"LENTE","viewer.nav.find":"Buscar un nodo","viewer.nav.find.title":"Buscar un nodo (/)","viewer.outline.title":"Índice de nodos","viewer.rail.show":"Notas e índice","viewer.rail.controls":"Panel lateral","viewer.rail.collapse":"Contraer panel lateral","viewer.rail.bottom":"Mover el panel debajo","viewer.rail.right":"Mover el panel al lado","viewer.nav.guide":"Abrir la guía del diagrama","viewer.nav.guide.title":"Guía del diagrama (?)","viewer.nav.zoomOut":"Alejar","viewer.nav.zoomOut.title":"Alejar (-)","viewer.nav.reset":"Restablecer la vista del diagrama","viewer.nav.reset.title":"Restablecer vista (0)","viewer.nav.read":"LEER","viewer.nav.zoomIn":"Acercar","viewer.nav.zoomIn.title":"Acercar (+)","viewer.nav.camera":"{hint}. Restablecer la vista del diagrama","viewer.nav.camera.title":"{semantic}{hint} · restablecer vista (0)","viewer.nav.camera.semantic":"Cámara semántica activa · ","viewer.nav.level.map":"MAPA","viewer.nav.level.read":"LEER","viewer.nav.level.full":"COMPLETO","viewer.nav.level.auto":"AUTO","viewer.nav.detail.map":"Acerca para revelar las etiquetas de relación y el contexto de los nodos","viewer.nav.detail.read":"Acerca de nuevo para revelar etiquetas y anotaciones","viewer.nav.detail.full":"Detalle completo del diagrama","viewer.intent.summary":"{label}. {out} salientes, {in} entrantes{loops}. {total} conexiones. Pulsa Enter para ver detalles.","viewer.intent.loops":", {count} bucle propio","viewer.common.copied":"Copiado","viewer.common.copyFailed":"Error al copiar","viewer.common.copyLink":"Copiar enlace","viewer.common.clear":"Borrar","viewer.common.close":"Cerrar","viewer.passport.explain":"Explicar","viewer.passport.explain.show":"Mostrar la explicación de este nodo","viewer.passport.explanation":"Explicación","viewer.passport.explanation.back":"Explicación de {label}. Activar para volver al pasaporte","viewer.passport.explanation.backLink":"Volver al pasaporte","viewer.passport.drilldowns":"Diagramas secundarios","viewer.passport.drilldowns.list":"Abrir un diagrama secundario","viewer.passport.drilldowns.hint":"Ctrl+clic o doble clic abre la primera entrada","viewer.passport.drilldowns.open":"Abrir {label}","viewer.passport.back":"Volver al diagrama principal","viewer.passport.back.aria":"Volver al diagrama principal","viewer.nav.back":"Volver","viewer.nav.back.title":"Volver al diagrama principal"}}</script>
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / LÁMINA 04">
-      <svg viewBox="0 0 864 852" role="img" lang="es" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-parent-href="nemotel-arquitectura.html" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
-        <title id="archify-diagram-title">NEMOTEL · Asistente: un agente que propone y el operador decide</title>
+      <svg viewBox="0 0 943 850" role="img" lang="es" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-parent-href="nemotel-arquitectura.html" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
+        <title id="archify-diagram-title">NEMOTEL · Asistente: chat con aprobación y continuo Edge-Cloud</title>
         <desc id="archify-diagram-description">Un diagrama de arquitectura generado por Archify.</desc>
         <!-- Definitions -->
         <defs>
@@ -6322,223 +6322,243 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <!-- Connection paths (before components for correct z-order) -->
         <g data-graph-role="automatic-crossover" style="--step:0">
-          <path data-graph-role="automatic-crossover-underlay" d="M 196 108 L 196 210" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="pestana" data-edge-to="router" data-edge-label="POST /chat (SSE)" data-edge-key="0" data-edge-id="pestana-router" data-composition-points="196,108;196,210" data-composition-crossover="halo" data-composition-independent="true" d="M 196 108 L 196 210" class="a-emphasis" data-animate="edge" style="--step:0" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 546.4 100 L 546.4 168" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="pestana" data-edge-to="router" data-edge-label="POST /chat (SSE)" data-edge-key="0" data-edge-id="pestana-router" data-composition-points="546.4,100;546.4,168" data-composition-crossover="halo" data-composition-independent="true" d="M 546.4 100 L 546.4 168" class="a-emphasis" data-animate="edge" style="--step:0" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
-          <path data-graph-role="automatic-crossover-underlay" d="M 182 282 L 182 322" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="router" data-edge-to="filtro" data-edge-label="conversar" data-edge-key="1" data-edge-id="router-filtro" data-composition-points="182,282;182,322" data-composition-crossover="halo" data-composition-independent="true" d="M 182 282 L 182 322" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 546.4 240 L 546.4 314" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="router" data-edge-to="filtro" data-edge-label="conversar" data-edge-key="1" data-edge-id="router-filtro" data-composition-points="546.4,240;546.4,314" data-composition-crossover="halo" data-composition-independent="true" d="M 546.4 240 L 546.4 314" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
-          <path data-graph-role="automatic-crossover-underlay" d="M 183 382 L 183 456" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="filtro" data-edge-to="modelo" data-edge-label="si trata de la red" data-edge-key="2" data-edge-id="filtro-modelo" data-composition-points="183,382;183,456" data-composition-crossover="halo" data-composition-independent="true" d="M 183 382 L 183 456" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 553.4 374 L 553.4 448" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="filtro" data-edge-to="modelo" data-edge-label="si trata de la red" data-edge-key="2" data-edge-id="filtro-modelo" data-composition-points="553.4,374;553.4,448" data-composition-crossover="halo" data-composition-independent="true" d="M 553.4 374 L 553.4 448" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
-          <path data-graph-role="automatic-crossover-underlay" d="M 76 366 L 65 366 Q 57 366 57 374 L 57 584" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="filtro" data-edge-to="ollama" data-edge-label="clasifica" data-edge-key="3" data-edge-id="filtro-ollama" data-composition-points="76,366;57,366;57,584" data-composition-crossover="halo" data-composition-independent="true" d="M 76 366 L 65 366 Q 57 366 57 374 L 57 584" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 418.4 492 L 379.9 492 Q 371.9 492 371.9 500 L 371.9 582" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="modelo" data-edge-to="herramientas" data-edge-label="pide herramientas" data-edge-key="3" data-edge-id="modelo-herramientas" data-composition-points="418.4,492;371.9,492;371.9,582" data-composition-crossover="halo" data-composition-independent="true" d="M 418.4 492 L 379.9 492 Q 371.9 492 371.9 500 L 371.9 582" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
-          <path data-graph-role="automatic-crossover-underlay" d="M 161 516 L 161 584" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="modelo" data-edge-to="ollama" data-edge-label="ChatOllama" data-edge-key="4" data-edge-id="modelo-ollama" data-composition-points="161,516;161,584" data-composition-crossover="halo" data-composition-independent="true" d="M 161 516 L 161 584" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 131.89999999999998 598 L 32 598 Q 24 598 24 590 L 24 408 Q 24 400 32 400 L 40 400" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="herramientas" data-edge-to="api" data-edge-label="GET en proceso" data-edge-key="4" data-edge-id="herramientas-api" data-composition-points="131.89999999999998,598;24,598;24,400;40,400" data-composition-crossover="halo" data-composition-independent="true" d="M 131.89999999999998 598 L 32 598 Q 24 598 24 590 L 24 408 Q 24 400 32 400 L 40 400" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
-          <path data-graph-role="automatic-crossover-underlay" d="M 259 516 L 259 584" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="modelo" data-edge-to="herramientas" data-edge-label="pide herramientas" data-edge-key="5" data-edge-id="modelo-herramientas" data-composition-points="259,516;259,584" data-composition-crossover="halo" data-composition-independent="true" d="M 259 516 L 259 584" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 266.9 582 L 266.9 518" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="herramientas" data-edge-to="aprobacion" data-edge-label="acción que procede" data-edge-key="5" data-edge-id="herramientas-aprobacion" data-composition-points="266.9,582;266.9,518" data-composition-crossover="halo" data-composition-independent="true" d="M 266.9 582 L 266.9 518" class="a-security" data-animate="edge" style="--step:5" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
-          <path data-graph-role="automatic-crossover-underlay" d="M 384 644 L 384 718" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="herramientas" data-edge-to="api" data-edge-label="GET en proceso" data-edge-key="6" data-edge-id="herramientas-api" data-composition-points="384,644;384,718" data-composition-crossover="halo" data-composition-independent="true" d="M 384 644 L 384 718" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 418.4 222 L 365.2 222 Q 357.2 222 357.2 230 L 357.2 474 Q 357.2 482 349.2 482 L 296 482" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="router" data-edge-to="aprobacion" data-edge-label="reanuda con la decisión" data-edge-key="6" data-edge-id="router-aprobacion" data-composition-points="418.4,222;357.2,222;357.2,482;296,482" data-composition-crossover="halo" data-composition-independent="true" d="M 418.4 222 L 365.2 222 Q 357.2 222 357.2 230 L 357.2 474 Q 357.2 482 349.2 482 L 296 482" class="a-security" data-animate="edge" style="--step:6" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:7">
-          <path data-graph-role="automatic-crossover-underlay" d="M 269 644 L 269 712" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="herramientas" data-edge-to="aprobacion" data-edge-label="acción que procede" data-edge-key="7" data-edge-id="herramientas-aprobacion" data-composition-points="269,644;269,712" data-composition-crossover="halo" data-composition-independent="true" d="M 269 644 L 269 712" class="a-security" data-animate="edge" style="--step:7" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 674.4 224 L 710.4 224 Q 718.4 224 718.4 232 L 718.4 308" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="router" data-edge-to="proteger" data-edge-label="al aprobar o rechazar" data-edge-key="7" data-edge-id="router-proteger" data-composition-points="674.4,224;718.4,224;718.4,308" data-composition-crossover="halo" data-composition-independent="true" d="M 674.4 224 L 710.4 224 Q 718.4 224 718.4 232 L 718.4 308" class="a-security" data-animate="edge" style="--step:7" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:8">
-          <path data-graph-role="automatic-crossover-underlay" d="M 88 266 L 40 266 Q 32 266 32 274 L 32 720 Q 32 728 40 728 L 48 728" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="router" data-edge-to="aprobacion" data-edge-label="reanuda con la decisión" data-edge-key="8" data-edge-id="router-aprobacion" data-composition-points="88,266;32,266;32,728;48,728" data-composition-crossover="halo" data-composition-independent="true" d="M 88 266 L 40 266 Q 32 266 32 274 L 32 720 Q 32 728 40 728 L 48 728" class="a-security" data-animate="edge" style="--step:8" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 418.4 204 L 345.2 204 Q 337.2 204 337.2 212 L 337.2 378 Q 337.2 386 329.2 386 L 256 386" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="router" data-edge-to="api" data-edge-label="POST si aprueba" data-edge-key="8" data-edge-id="router-api" data-composition-points="418.4,204;337.2,204;337.2,386;256,386" data-composition-crossover="halo" data-composition-independent="true" d="M 418.4 204 L 345.2 204 Q 337.2 204 337.2 212 L 337.2 378 Q 337.2 386 329.2 386 L 256 386" class="a-security" data-animate="edge" style="--step:8" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:9">
-          <path data-graph-role="automatic-crossover-underlay" d="M 288 282 L 288 324 Q 288 332 296 332 L 325.5 332" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="router" data-edge-to="proteger" data-edge-label="al aprobar o rechazar" data-edge-key="9" data-edge-id="router-proteger" data-composition-points="288,282;288,332;325.5,332" data-composition-crossover="halo" data-composition-independent="true" d="M 288 282 L 288 324 Q 288 332 296 332 L 325.5 332" class="a-security" data-animate="edge" style="--step:9" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 418.4 186 L 250 186" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="router" data-edge-to="auditoria" data-edge-label="propuesta y decisión" data-edge-key="9" data-edge-id="router-auditoria" data-composition-points="418.4,186;250,186" data-composition-crossover="halo" data-composition-independent="true" d="M 418.4 186 L 250 186" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:10">
-          <path data-graph-role="automatic-crossover-underlay" d="M 304 260 L 600 260 Q 608 260 608 268 L 608 718" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="router" data-edge-to="api" data-edge-label="POST si aprueba" data-edge-key="10" data-edge-id="router-api" data-composition-points="304,260;608,260;608,718" data-composition-crossover="halo" data-composition-independent="true" d="M 304 260 L 600 260 Q 608 260 608 268 L 608 718" class="a-security" data-animate="edge" style="--step:10" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 674.4 344 L 690.4 344 Q 698.4 344 698.4 352 L 698.4 604 Q 698.4 612 690.4 612 L 674.4 612" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="filtro" data-edge-to="continuo" data-edge-label="clasifica" data-edge-key="10" data-edge-id="filtro-continuo" data-composition-points="674.4,344;698.4,344;698.4,612;674.4,612" data-composition-crossover="halo" data-composition-independent="true" d="M 674.4 344 L 690.4 344 Q 698.4 344 698.4 352 L 698.4 604 Q 698.4 612 690.4 612 L 674.4 612" class="a-default" data-animate="edge" style="--step:10" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:11">
-          <path data-graph-role="automatic-crossover-underlay" d="M 304 226 L 710.5 226 Q 718.5 226 718.5 234 L 718.5 322" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="router" data-edge-to="auditoria" data-edge-label="propuesta y decisión" data-edge-key="11" data-edge-id="router-auditoria" data-composition-points="304,226;718.5,226;718.5,322" data-composition-crossover="halo" data-composition-independent="true" d="M 304 226 L 710.5 226 Q 718.5 226 718.5 234 L 718.5 322" class="a-default" data-animate="edge" style="--step:11" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 553.4 508 L 553.4 576" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="modelo" data-edge-to="continuo" data-edge-label="razona" data-edge-key="11" data-edge-id="modelo-continuo" data-composition-points="553.4,508;553.4,576" data-composition-crossover="halo" data-composition-independent="true" d="M 553.4 508 L 553.4 576" class="a-default" data-animate="edge" style="--step:11" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:12">
+          <path data-graph-role="automatic-crossover-underlay" d="M 546.4 648 L 546.4 722" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="continuo" data-edge-to="ollama" data-edge-label="ChatOllama por nivel" data-edge-key="12" data-edge-id="continuo-ollama" data-composition-points="546.4,648;546.4,722" data-composition-crossover="halo" data-composition-independent="true" d="M 546.4 648 L 546.4 722" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
 
         <!-- Components -->
-        <g id="node-pestana" data-node-id="pestana" data-node-label="Pestaña Asistente" tabindex="0" role="button" aria-label="Enfocar Pestaña Asistente, chat en streaming y tarjeta de propuesta, Componente de arquitectura" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="chat en streaming y tarjeta de propuesta" data-node-context="Componente de arquitectura">
-          <title>Pestaña Asistente · chat en streaming y tarjeta de propuesta · Componente de arquitectura</title>
-          <rect x="48" y="48" width="256" height="60" rx="8" class="c-mask"/>
-          <rect x="48" y="48" width="256" height="60" rx="8" class="c-frontend" data-animate="node" style="--step:0" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(54 54) scale(0.6875)">
+        <g id="node-pestana" data-node-id="pestana" data-node-label="Pestaña Asistente" tabindex="0" role="button" aria-label="Enfocar Pestaña Asistente, chat en streaming, propuesta y continuo, Componente de arquitectura" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="chat en streaming, propuesta y continuo" data-node-context="Componente de arquitectura">
+          <title>Pestaña Asistente · chat en streaming, propuesta y continuo · Componente de arquitectura</title>
+          <rect x="418.4" y="40" width="256" height="60" rx="8" class="c-mask"/>
+          <rect x="418.4" y="40" width="256" height="60" rx="8" class="c-frontend" data-animate="node" style="--step:0" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(424.4 46) scale(0.6875)">
             <rect x="2" y="3" width="12" height="10" rx="2"/>
             <path d="M2 6.5h12"/>
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="176" y="76" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Pestaña Asistente</text>
-        <text data-detail="context" x="176" y="92" class="t-muted" font-size="10.3" text-anchor="middle">chat en streaming y tarjeta de propuesta</text>
+          <text data-node-label="" data-detail-anchor="" x="546.4" y="68" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Pestaña Asistente</text>
+        <text data-detail="context" x="546.4" y="84" class="t-muted" font-size="10.5" text-anchor="middle">chat en streaming, propuesta y continuo</text>
         </g>
 
         <g id="node-router" data-node-id="router" data-node-label="Router del Asistente" tabindex="0" role="button" aria-label="Enfocar Router del Asistente, estado, chat, aprobar, rechazar, Componente de arquitectura" aria-pressed="false" data-node-kind="backend" data-node-sublabel="estado, chat, aprobar, rechazar" data-node-tag="/api/asistente" data-node-context="Componente de arquitectura">
           <title>Router del Asistente · estado, chat, aprobar, rechazar · Componente de arquitectura · /api/asistente</title>
-          <rect x="88" y="210" width="216" height="72" rx="8" class="c-mask"/>
-          <rect x="88" y="210" width="216" height="72" rx="8" class="c-backend" data-animate="node" style="--step:1" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(94 216) scale(0.6875)">
+          <rect x="418.4" y="168" width="256" height="72" rx="8" class="c-mask"/>
+          <rect x="418.4" y="168" width="256" height="72" rx="8" class="c-backend" data-animate="node" style="--step:1" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(424.4 174) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="196" y="244" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Router del Asistente</text>
-        <text data-detail="context" x="196" y="260" class="t-muted" font-size="10.5" text-anchor="middle">estado, chat, aprobar, rechazar</text>
-        <text data-detail="fine" x="196" y="274" class="t-backend" font-size="7" text-anchor="middle">/api/asistente</text>
+          <text data-node-label="" data-detail-anchor="" x="546.4" y="202" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Router del Asistente</text>
+        <text data-detail="context" x="546.4" y="218" class="t-muted" font-size="10.5" text-anchor="middle">estado, chat, aprobar, rechazar</text>
+        <text data-detail="fine" x="546.4" y="232" class="t-backend" font-size="7" text-anchor="middle">/api/asistente</text>
         </g>
 
         <g id="node-filtro" data-node-id="filtro" data-node-label="Filtro de alcance" tabindex="0" role="button" aria-label="Enfocar Filtro de alcance, ¿trata de la red del laboratorio?, Componente de arquitectura" aria-pressed="false" data-node-kind="backend" data-node-sublabel="¿trata de la red del laboratorio?" data-node-context="Componente de arquitectura">
           <title>Filtro de alcance · ¿trata de la red del laboratorio? · Componente de arquitectura</title>
-          <rect x="76" y="322" width="200" height="60" rx="8" class="c-mask"/>
-          <rect x="76" y="322" width="200" height="60" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(82 328) scale(0.6875)">
+          <rect x="418.4" y="314" width="256" height="60" rx="8" class="c-mask"/>
+          <rect x="418.4" y="314" width="256" height="60" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(424.4 320) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="176" y="350" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Filtro de alcance</text>
-        <text data-detail="context" x="176" y="366" class="t-muted" font-size="9" text-anchor="middle">¿trata de la red del laboratorio?</text>
+          <text data-node-label="" data-detail-anchor="" x="546.4" y="342" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Filtro de alcance</text>
+        <text data-detail="context" x="546.4" y="358" class="t-muted" font-size="9" text-anchor="middle">¿trata de la red del laboratorio?</text>
         </g>
 
         <g id="node-modelo" data-node-id="modelo" data-node-label="Modelo" tabindex="0" role="button" aria-label="Enfocar Modelo, prompt del sistema y herramientas, Componente de arquitectura" aria-pressed="false" data-node-kind="backend" data-node-sublabel="prompt del sistema y herramientas" data-node-context="Componente de arquitectura">
           <title>Modelo · prompt del sistema y herramientas · Componente de arquitectura</title>
-          <rect x="68" y="456" width="216" height="60" rx="8" class="c-mask"/>
-          <rect x="68" y="456" width="216" height="60" rx="8" class="c-backend" data-animate="node" style="--step:3" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(74 462) scale(0.6875)">
+          <rect x="418.4" y="448" width="256" height="60" rx="8" class="c-mask"/>
+          <rect x="418.4" y="448" width="256" height="60" rx="8" class="c-backend" data-animate="node" style="--step:3" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(424.4 454) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="176" y="484" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Modelo</text>
-        <text data-detail="context" x="176" y="500" class="t-muted" font-size="10.5" text-anchor="middle">prompt del sistema y herramientas</text>
+          <text data-node-label="" data-detail-anchor="" x="546.4" y="476" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Modelo</text>
+        <text data-detail="context" x="546.4" y="492" class="t-muted" font-size="10.5" text-anchor="middle">prompt del sistema y herramientas</text>
         </g>
 
-        <g id="node-herramientas" data-node-id="herramientas" data-node-label="Herramientas" tabindex="0" role="button" aria-label="Enfocar Herramientas, lecturas y acciones con argumentos validados, Componente de arquitectura" aria-pressed="false" data-node-kind="backend" data-node-sublabel="lecturas y acciones con argumentos validados" data-node-context="Componente de arquitectura">
-          <title>Herramientas · lecturas y acciones con argumentos validados · Componente de arquitectura</title>
-          <rect x="234" y="584" width="256" height="60" rx="8" class="c-mask"/>
-          <rect x="234" y="584" width="256" height="60" rx="8" class="c-backend" data-animate="node" style="--step:6" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(240 590) scale(0.6875)">
+        <g id="node-herramientas" data-node-id="herramientas" data-node-label="Herramientas" tabindex="0" role="button" aria-label="Enfocar Herramientas, lecturas y una acción, argumentos validados, Componente de arquitectura" aria-pressed="false" data-node-kind="backend" data-node-sublabel="lecturas y una acción, argumentos validados" data-node-context="Componente de arquitectura">
+          <title>Herramientas · lecturas y una acción, argumentos validados · Componente de arquitectura</title>
+          <rect x="131.89999999999998" y="582" width="256" height="60" rx="8" class="c-mask"/>
+          <rect x="131.89999999999998" y="582" width="256" height="60" rx="8" class="c-backend" data-animate="node" style="--step:4" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(137.89999999999998 588) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="362" y="612" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Herramientas</text>
-        <text data-detail="context" x="362" y="628" class="t-muted" font-size="9.3" text-anchor="middle">lecturas y acciones con argumentos validados</text>
+          <text data-node-label="" data-detail-anchor="" x="259.9" y="610" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Herramientas</text>
+        <text data-detail="context" x="259.9" y="626" class="t-muted" font-size="9" text-anchor="middle">lecturas y una acción, argumentos validados</text>
         </g>
 
         <g id="node-aprobacion" data-node-id="aprobacion" data-node-label="Aprobación" tabindex="0" role="button" aria-label="Enfocar Aprobación, el grafo se detiene hasta que decide el operador, Componente de arquitectura" aria-pressed="false" data-node-kind="security" data-node-sublabel="el grafo se detiene hasta que decide el operador" data-node-tag="interrupt" data-node-context="Componente de arquitectura">
           <title>Aprobación · el grafo se detiene hasta que decide el operador · Componente de arquitectura · interrupt</title>
-          <rect x="48" y="712" width="256" height="72" rx="8" class="c-mask"/>
-          <rect x="48" y="712" width="256" height="72" rx="8" class="c-security" data-animate="node" style="--step:8" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(54 718) scale(0.6875)">
+          <rect x="40" y="446" width="256" height="72" rx="8" class="c-mask"/>
+          <rect x="40" y="446" width="256" height="72" rx="8" class="c-security" data-animate="node" style="--step:6" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(46 452) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="176" y="746" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Aprobación</text>
-        <text data-detail="context" x="176" y="762" class="t-muted" font-size="8.6" text-anchor="middle">el grafo se detiene hasta que decide el operador</text>
-        <text data-detail="fine" x="176" y="776" class="t-security" font-size="7" text-anchor="middle">interrupt</text>
+          <text data-node-label="" data-detail-anchor="" x="168" y="480" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Aprobación</text>
+        <text data-detail="context" x="168" y="496" class="t-muted" font-size="8.6" text-anchor="middle">el grafo se detiene hasta que decide el operador</text>
+        <text data-detail="fine" x="168" y="510" class="t-security" font-size="7" text-anchor="middle">interrupt</text>
         </g>
 
-        <g id="node-api" data-node-id="api" data-node-label="Rutas de Salud y Seguridad UE" tabindex="0" role="button" aria-label="Enfocar Rutas de Salud y Seguridad UE, las mismas que usa la interfaz, Componente de arquitectura" aria-pressed="false" data-node-kind="backend" data-node-sublabel="las mismas que usa la interfaz" data-node-context="Componente de arquitectura">
-          <title>Rutas de Salud y Seguridad UE · las mismas que usa la interfaz · Componente de arquitectura</title>
-          <rect x="368" y="718" width="256" height="60" rx="8" class="c-mask"/>
-          <rect x="368" y="718" width="256" height="60" rx="8" class="c-backend" data-animate="node" style="--step:7" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(374 724) scale(0.6875)">
+        <g id="node-api" data-node-id="api" data-node-label="Rutas de NEMOTEL" tabindex="0" role="button" aria-label="Enfocar Rutas de NEMOTEL, Salud, Seguridad UE y Laboratorio, Componente de arquitectura" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Salud, Seguridad UE y Laboratorio" data-node-context="Componente de arquitectura">
+          <title>Rutas de NEMOTEL · Salud, Seguridad UE y Laboratorio · Componente de arquitectura</title>
+          <rect x="40" y="356" width="216" height="60" rx="8" class="c-mask"/>
+          <rect x="40" y="356" width="216" height="60" rx="8" class="c-backend" data-animate="node" style="--step:5" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(46 362) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="496" y="746" class="t-primary" font-size="11.9" font-weight="600" text-anchor="middle">Rutas de Salud y Seguridad UE</text>
-        <text data-detail="context" x="496" y="762" class="t-muted" font-size="10.5" text-anchor="middle">las mismas que usa la interfaz</text>
+          <text data-node-label="" data-detail-anchor="" x="148" y="384" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Rutas de NEMOTEL</text>
+        <text data-detail="context" x="148" y="400" class="t-muted" font-size="10.5" text-anchor="middle">Salud, Seguridad UE y Laboratorio</text>
         </g>
 
-        <g id="node-proteger" data-node-id="proteger" data-node-label="proteger()" tabindex="0" role="button" aria-label="Enfocar proteger(), origen local y cabecera X-Nemotel, Componente de arquitectura" aria-pressed="false" data-node-kind="security" data-node-sublabel="origen local y cabecera X-Nemotel" data-node-tag="núcleo" data-node-context="Componente de arquitectura">
-          <title>proteger() · origen local y cabecera X-Nemotel · Componente de arquitectura · núcleo</title>
-          <rect x="325.5" y="316" width="232" height="72" rx="8" class="c-mask"/>
-          <rect x="325.5" y="316" width="232" height="72" rx="8" class="c-security" data-animate="node" style="--step:10" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(331.5 322) scale(0.6875)">
+        <g id="node-proteger" data-node-id="proteger" data-node-label="proteger()" tabindex="0" role="button" aria-label="Enfocar proteger(), este equipo, X-Nemotel y token, Componente de arquitectura" aria-pressed="false" data-node-kind="security" data-node-sublabel="este equipo, X-Nemotel y token" data-node-tag="núcleo" data-node-context="Componente de arquitectura">
+          <title>proteger() · este equipo, X-Nemotel y token · Componente de arquitectura · núcleo</title>
+          <rect x="702.4" y="308" width="200" height="72" rx="8" class="c-mask"/>
+          <rect x="702.4" y="308" width="200" height="72" rx="8" class="c-security" data-animate="node" style="--step:8" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(708.4 314) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="441.5" y="350" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">proteger()</text>
-        <text data-detail="context" x="441.5" y="366" class="t-muted" font-size="10.5" text-anchor="middle">origen local y cabecera X-Nemotel</text>
-        <text data-detail="fine" x="441.5" y="380" class="t-security" font-size="7" text-anchor="middle">núcleo</text>
+          <text data-node-label="" data-detail-anchor="" x="802.4" y="342" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">proteger()</text>
+        <text data-detail="context" x="802.4" y="358" class="t-muted" font-size="10.5" text-anchor="middle">este equipo, X-Nemotel y token</text>
+        <text data-detail="fine" x="802.4" y="372" class="t-security" font-size="7" text-anchor="middle">núcleo</text>
         </g>
 
         <g id="node-auditoria" data-node-id="auditoria" data-node-label="Auditoría" tabindex="0" role="button" aria-label="Enfocar Auditoría, SQLite · propuestas y decisiones, Componente de arquitectura" aria-pressed="false" data-node-kind="database" data-node-sublabel="SQLite · propuestas y decisiones" data-node-context="Componente de arquitectura">
           <title>Auditoría · SQLite · propuestas y decisiones · Componente de arquitectura</title>
-          <rect x="613.5" y="322" width="210" height="60" rx="8" class="c-mask"/>
-          <rect x="613.5" y="322" width="210" height="60" rx="8" class="c-database" data-animate="node" style="--step:12" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(619.5 328) scale(0.6875)">
+          <rect x="40" y="168" width="210" height="60" rx="8" class="c-mask"/>
+          <rect x="40" y="168" width="210" height="60" rx="8" class="c-database" data-animate="node" style="--step:10" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(46 174) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="718.5" y="350" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Auditoría</text>
-        <text data-detail="context" x="718.5" y="366" class="t-muted" font-size="10.5" text-anchor="middle">SQLite · propuestas y decisiones</text>
+          <text data-node-label="" data-detail-anchor="" x="145" y="196" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Auditoría</text>
+        <text data-detail="context" x="145" y="212" class="t-muted" font-size="10.5" text-anchor="middle">SQLite · propuestas y decisiones</text>
         </g>
 
-        <g id="node-ollama" data-node-id="ollama" data-node-label="Ollama" tabindex="0" role="button" aria-label="Enfocar Ollama, LLM local · :11434, Componente de arquitectura" aria-pressed="false" data-node-kind="external" data-node-sublabel="LLM local · :11434" data-node-context="Componente de arquitectura">
-          <title>Ollama · LLM local · :11434 · Componente de arquitectura</title>
-          <rect x="41" y="584" width="136" height="60" rx="8" class="c-mask"/>
-          <rect x="41" y="584" width="136" height="60" rx="8" class="c-external" data-animate="node" style="--step:4" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(47 590) scale(0.6875)">
+        <g id="node-ollama" data-node-id="ollama" data-node-label="Ollama" tabindex="0" role="button" aria-label="Enfocar Ollama, Cloud · Fog · Edge (local :11434), Componente de arquitectura" aria-pressed="false" data-node-kind="external" data-node-sublabel="Cloud · Fog · Edge (local :11434)" data-node-context="Componente de arquitectura">
+          <title>Ollama · Cloud · Fog · Edge (local :11434) · Componente de arquitectura</title>
+          <rect x="418.4" y="722" width="256" height="60" rx="8" class="c-mask"/>
+          <rect x="418.4" y="722" width="256" height="60" rx="8" class="c-external" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(424.4 728) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="109" y="612" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Ollama</text>
-        <text data-detail="context" x="109" y="628" class="t-muted" font-size="10.5" text-anchor="middle">LLM local · :11434</text>
+          <text data-node-label="" data-detail-anchor="" x="546.4" y="750" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Ollama</text>
+        <text data-detail="context" x="546.4" y="766" class="t-muted" font-size="10.5" text-anchor="middle">Cloud · Fog · Edge (local :11434)</text>
+        </g>
+
+        <g id="node-continuo" data-node-id="continuo" data-node-label="Continuo Edge-Cloud" tabindex="0" role="button" aria-label="Enfocar Continuo Edge-Cloud, Cloud → Fog → Edge con respaldo, Componente de arquitectura" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Cloud → Fog → Edge con respaldo" data-node-tag="T23" data-node-context="Componente de arquitectura">
+          <title>Continuo Edge-Cloud · Cloud → Fog → Edge con respaldo · Componente de arquitectura · T23</title>
+          <rect x="418.4" y="576" width="256" height="72" rx="8" class="c-mask"/>
+          <rect x="418.4" y="576" width="256" height="72" rx="8" class="c-backend" data-animate="node" style="--step:11" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(424.4 582) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="546.4" y="610" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Continuo Edge-Cloud</text>
+        <text data-detail="context" x="546.4" y="626" class="t-muted" font-size="10.5" text-anchor="middle">Cloud → Fog → Edge con respaldo</text>
+        <text data-detail="fine" x="546.4" y="640" class="t-backend" font-size="7" text-anchor="middle">T23</text>
         </g>
 
         <!-- Connection labels -->
         <g data-detail="context" data-edge-from="pestana" data-edge-to="router" data-edge-label="POST /chat (SSE)" data-edge-key="0" data-edge-id="pestana-router">
-          <rect x="202" y="152" width="86.8" height="14" rx="3" class="c-mask"/>
-          <text x="245.4" y="162" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="82.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">POST /chat (SSE)</text>
+          <rect x="453.6" y="127" width="86.8" height="14" rx="3" class="c-mask"/>
+          <text x="497" y="137" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="82.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">POST /chat (SSE)</text>
         </g>
         <g data-detail="context" data-edge-from="router" data-edge-to="filtro" data-edge-label="conversar" data-edge-key="1" data-edge-id="router-filtro">
-          <rect x="122.80000000000001" y="295" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="149.4" y="305" class="t-edge-default" font-size="10" font-weight="500" textLength="49.199999999999996" lengthAdjust="spacingAndGlyphs" text-anchor="middle">conversar</text>
+          <rect x="487.19999999999993" y="270" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
+          <text x="513.8" y="280" class="t-edge-default" font-size="10" font-weight="500" textLength="49.199999999999996" lengthAdjust="spacingAndGlyphs" text-anchor="middle">conversar</text>
         </g>
         <g data-detail="context" data-edge-from="filtro" data-edge-to="modelo" data-edge-label="si trata de la red" data-edge-key="2" data-edge-id="filtro-modelo">
-          <rect x="80.60000000000002" y="412" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="128.8" y="422" class="t-edge-default" font-size="10" font-weight="500" textLength="92.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">si trata de la red</text>
+          <rect x="451" y="404" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="499.2" y="414" class="t-edge-default" font-size="10" font-weight="500" textLength="92.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">si trata de la red</text>
         </g>
-        <g data-detail="context" data-edge-from="filtro" data-edge-to="ollama" data-edge-label="clasifica" data-edge-key="3" data-edge-id="filtro-ollama">
-          <rect x="63" y="522.5" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="89.6" y="532.5" class="t-edge-default" font-size="10" font-weight="500" textLength="49.199999999999996" lengthAdjust="spacingAndGlyphs" text-anchor="middle">clasifica</text>
+        <g data-detail="context" data-edge-from="modelo" data-edge-to="herramientas" data-edge-label="pide herramientas" data-edge-key="3" data-edge-id="modelo-herramientas">
+          <rect x="373.3307692307713" y="510" width="91.6" height="14" rx="3" class="c-mask"/>
+          <text x="419.1307692307713" y="520" class="t-edge-default" font-size="10" font-weight="500" textLength="87.6" lengthAdjust="spacingAndGlyphs" text-anchor="middle">pide herramientas</text>
         </g>
-        <g data-detail="context" data-edge-from="modelo" data-edge-to="ollama" data-edge-label="ChatOllama" data-edge-key="4" data-edge-id="modelo-ollama">
-          <rect x="97" y="543" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="126" y="553" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">ChatOllama</text>
+        <g data-detail="context" data-edge-from="herramientas" data-edge-to="api" data-edge-label="GET en proceso" data-edge-key="4" data-edge-id="herramientas-api">
+          <rect x="25" y="537.95" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="63.6" y="547.95" class="t-edge-default" font-size="10" font-weight="500" textLength="73.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">GET en proceso</text>
         </g>
-        <g data-detail="context" data-edge-from="modelo" data-edge-to="herramientas" data-edge-label="pide herramientas" data-edge-key="5" data-edge-id="modelo-herramientas">
-          <rect x="260.2980132450338" y="543" width="91.6" height="14" rx="3" class="c-mask"/>
-          <text x="306.0980132450338" y="553" class="t-edge-default" font-size="10" font-weight="500" textLength="87.6" lengthAdjust="spacingAndGlyphs" text-anchor="middle">pide herramientas</text>
+        <g data-detail="context" data-edge-from="herramientas" data-edge-to="aprobacion" data-edge-label="acción que procede" data-edge-key="5" data-edge-id="herramientas-aprobacion">
+          <rect x="164.5" y="543" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="212.7" y="553" class="t-edge-security" font-size="8" text-anchor="middle">acción que procede</text>
         </g>
-        <g data-detail="context" data-edge-from="herramientas" data-edge-to="api" data-edge-label="GET en proceso" data-edge-key="6" data-edge-id="herramientas-api">
-          <rect x="390" y="674" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="428.6" y="684" class="t-edge-default" font-size="10" font-weight="500" textLength="73.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">GET en proceso</text>
+        <g data-detail="context" data-edge-from="router" data-edge-to="aprobacion" data-edge-label="reanuda con la decisión" data-edge-key="6" data-edge-id="router-aprobacion">
+          <rect x="363.2" y="247.5" width="120.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="423.4" y="257.5" class="t-edge-security" font-size="8" text-anchor="middle">reanuda con la decisión</text>
         </g>
-        <g data-detail="context" data-edge-from="herramientas" data-edge-to="aprobacion" data-edge-label="acción que procede" data-edge-key="7" data-edge-id="herramientas-aprobacion">
-          <rect x="171.2198675496693" y="668" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="219.41986754966928" y="678" class="t-edge-security" font-size="8" text-anchor="middle">acción que procede</text>
+        <g data-detail="context" data-edge-from="router" data-edge-to="proteger" data-edge-label="al aprobar o rechazar" data-edge-key="7" data-edge-id="router-proteger">
+          <rect x="676.7966101694965" y="208" width="110.8" height="14" rx="3" class="c-mask"/>
+          <text x="732.1966101694965" y="218" class="t-edge-security" font-size="10" font-weight="500" textLength="106.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">al aprobar o rechazar</text>
         </g>
-        <g data-detail="context" data-edge-from="router" data-edge-to="aprobacion" data-edge-label="reanuda con la decisión" data-edge-key="8" data-edge-id="router-aprobacion">
-          <rect x="33" y="646.3786407766979" width="120.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="93.19999999999999" y="656.3786407766979" class="t-edge-security" font-size="8" text-anchor="middle">reanuda con la decisión</text>
+        <g data-detail="context" data-edge-from="router" data-edge-to="api" data-edge-label="POST si aprueba" data-edge-key="8" data-edge-id="router-api">
+          <rect x="249.2" y="288" width="82" height="14" rx="3" class="c-mask"/>
+          <text x="290.2" y="298" class="t-edge-security" font-size="10" font-weight="500" textLength="78" lengthAdjust="spacingAndGlyphs" text-anchor="middle">POST si aprueba</text>
         </g>
-        <g data-detail="context" data-edge-from="router" data-edge-to="proteger" data-edge-label="al aprobar o rechazar" data-edge-key="9" data-edge-id="router-proteger">
-          <rect x="294" y="300" width="110.8" height="14" rx="3" class="c-mask"/>
-          <text x="349.4" y="310" class="t-edge-security" font-size="10" font-weight="500" textLength="106.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">al aprobar o rechazar</text>
+        <g data-detail="context" data-edge-from="router" data-edge-to="auditoria" data-edge-label="propuesta y decisión" data-edge-key="9" data-edge-id="router-auditoria">
+          <rect x="281.2" y="166" width="106" height="14" rx="3" class="c-mask"/>
+          <text x="334.2" y="176" class="t-edge-default" font-size="8" text-anchor="middle">propuesta y decisión</text>
         </g>
-        <g data-detail="context" data-edge-from="router" data-edge-to="api" data-edge-label="POST si aprueba" data-edge-key="10" data-edge-id="router-api">
-          <rect x="609.2830188679228" y="302.17757009345803" width="82" height="14" rx="3" class="c-mask"/>
-          <text x="650.2830188679228" y="312.17757009345803" class="t-edge-security" font-size="10" font-weight="500" textLength="78" lengthAdjust="spacingAndGlyphs" text-anchor="middle">POST si aprueba</text>
+        <g data-detail="context" data-edge-from="filtro" data-edge-to="continuo" data-edge-label="clasifica" data-edge-key="10" data-edge-id="filtro-continuo">
+          <rect x="704.4" y="471" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
+          <text x="731" y="481" class="t-edge-default" font-size="10" font-weight="500" textLength="49.199999999999996" lengthAdjust="spacingAndGlyphs" text-anchor="middle">clasifica</text>
         </g>
-        <g data-detail="context" data-edge-from="router" data-edge-to="auditoria" data-edge-label="propuesta y decisión" data-edge-key="11" data-edge-id="router-auditoria">
-          <rect x="506.25" y="211" width="106" height="14" rx="3" class="c-mask"/>
-          <text x="559.25" y="221" class="t-edge-default" font-size="8" text-anchor="middle">propuesta y decisión</text>
+        <g data-detail="context" data-edge-from="modelo" data-edge-to="continuo" data-edge-label="razona" data-edge-key="11" data-edge-id="modelo-continuo">
+          <rect x="508.6" y="535" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="528" y="545" class="t-edge-default" font-size="10" font-weight="500" textLength="34.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">razona</text>
+        </g>
+        <g data-detail="context" data-edge-from="continuo" data-edge-to="ollama" data-edge-label="ChatOllama por nivel" data-edge-key="12" data-edge-id="continuo-ollama">
+          <rect x="434.4" y="678" width="106" height="14" rx="3" class="c-mask"/>
+          <text x="487.4" y="688" class="t-edge-default" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">ChatOllama por nivel</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
@@ -6546,26 +6566,26 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <!-- Legend -->
         <g data-legend="" data-legend-bridge="">
-          <text x="40" y="816" class="t-primary" font-size="12" font-weight="650">Leyenda</text>
-          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="Frontend" data-legend-x="40" data-legend-baseline="836" data-legend-width="93">
-            <rect x="40" y="827" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
-            <text x="62" y="836" class="t-muted" font-size="10" font-weight="500">Frontend</text>
+          <text x="40" y="814" class="t-primary" font-size="12" font-weight="650">Leyenda</text>
+          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="Frontend" data-legend-x="40" data-legend-baseline="834" data-legend-width="93">
+            <rect x="40" y="825" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
+            <text x="62" y="834" class="t-muted" font-size="10" font-weight="500">Frontend</text>
           </g>
-          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Backend" data-legend-x="155" data-legend-baseline="836" data-legend-width="87">
-            <rect x="155" y="827" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
-            <text x="177" y="836" class="t-muted" font-size="10" font-weight="500">Backend</text>
+          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Backend" data-legend-x="155" data-legend-baseline="834" data-legend-width="87">
+            <rect x="155" y="825" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
+            <text x="177" y="834" class="t-muted" font-size="10" font-weight="500">Backend</text>
           </g>
-          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="Base de datos" data-legend-x="264" data-legend-baseline="836" data-legend-width="124">
-            <rect x="264" y="827" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
-            <text x="286" y="836" class="t-muted" font-size="10" font-weight="500">Base de datos</text>
+          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="Base de datos" data-legend-x="264" data-legend-baseline="834" data-legend-width="124">
+            <rect x="264" y="825" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
+            <text x="286" y="834" class="t-muted" font-size="10" font-weight="500">Base de datos</text>
           </g>
-          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="Seguridad" data-legend-x="410" data-legend-baseline="836" data-legend-width="99">
-            <rect x="410" y="827" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
-            <text x="432" y="836" class="t-muted" font-size="10" font-weight="500">Seguridad</text>
+          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="Seguridad" data-legend-x="410" data-legend-baseline="834" data-legend-width="99">
+            <rect x="410" y="825" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
+            <text x="432" y="834" class="t-muted" font-size="10" font-weight="500">Seguridad</text>
           </g>
-          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="Externo" data-legend-x="531" data-legend-baseline="836" data-legend-width="87">
-            <rect x="531" y="827" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
-            <text x="553" y="836" class="t-muted" font-size="10" font-weight="500">Externo</text>
+          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="Externo" data-legend-x="531" data-legend-baseline="834" data-legend-width="87">
+            <rect x="531" y="825" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
+            <text x="553" y="834" class="t-muted" font-size="10" font-weight="500">Externo</text>
           </g>
         </g>
       </svg>
@@ -6774,7 +6794,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>Una herramienta de acción solo crea una propuesta; la acción la ejecuta el router al aprobar el operador</li>
-          <li>Aprobar pasa por proteger(), y la ruta de Seguridad UE sigue exigiendo sudo, control activado y acción recomendada</li>
+          <li>Aprobar pasa por proteger() y una propuesta solo se decide una vez; las rutas destino siguen con sus propias comprobaciones (sudo, control activado…)</li>
           <li>Los argumentos se validan con Pydantic: el modelo no pasa texto libre a ningún comando</li>
         </ul>
       </div>
@@ -6799,7 +6819,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>Las conversaciones y la propuesta pendiente viven en memoria (InMemorySaver)</li>
           <li>La auditoría sí persiste: SQLite con datos reales, memoria con datos de ejemplo</li>
-          <li>Sin Ollama o sin sus dependencias el resto del backend arranca y /estado explica qué falta</li>
+          <li>Sin ningún nivel del continuo o sin sus dependencias el resto del backend arranca y /estado explica qué falta</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>Continuo Edge-Cloud</h3>
+        </div>
+        <ul>
+          <li>Cada respuesta indica qué nivel la dio y si hubo que recortar la conversación</li>
+          <li>Si un nivel cae antes de responder se reintenta en el siguiente; a mitad de respuesta, no (pendiente)</li>
+          <li>Sin NEMOTEL_CLOUD_* ni NEMOTEL_FOG_*, solo hay Edge: el Ollama local</li>
         </ul>
       </div>
     </div>

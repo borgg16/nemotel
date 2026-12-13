@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "NEMOTEL · Asistente: un agente que propone y el operador decide",
+    "title": "NEMOTEL · Asistente: chat con aprobación y continuo Edge-Cloud",
     "locale": "es",
     "output": "architecture/nemotel-asistente.html",
     "quality_profile": "showcase",
@@ -10,7 +10,7 @@
     "repository": {
       "url": "https://github.com/borgg16/nemotel.git",
       "link_mode": "local-only",
-      "revision": "d3f01ee144252b98b956049205b1a0be239fb2ad"
+      "revision": "5127963a87ceb94a91e43e49f3303e14392753d4"
     },
     "feedback_links": false
   },
@@ -22,18 +22,24 @@
       "id": "pestana",
       "type": "frontend",
       "label": "Pestaña Asistente",
-      "sublabel": "chat en streaming y tarjeta de propuesta",
+      "sublabel": "chat en streaming, propuesta y continuo",
       "sources": [
         {
           "path": "frontend/js/modules/asistente/api.js",
-          "line": 20,
-          "end_line": 45,
-          "label": "fetch con X-Nemotel y lectura en streaming"
+          "line": 23,
+          "end_line": 30,
+          "label": "POST con X-Nemotel y el token"
         },
         {
           "path": "frontend/js/modules/asistente/index.js",
-          "line": 227,
-          "end_line": 228,
+          "line": 87,
+          "end_line": 87,
+          "label": "chips del continuo"
+        },
+        {
+          "path": "frontend/js/modules/asistente/index.js",
+          "line": 276,
+          "end_line": 277,
           "label": "aprobar o rechazar"
         }
       ]
@@ -47,21 +53,21 @@
       "sources": [
         {
           "path": "backend/app/modules/asistente/router.py",
-          "line": 121,
-          "end_line": 155,
-          "label": "estado: Ollama, modelo y dependencias"
+          "line": 148,
+          "end_line": 195,
+          "label": "estado de cada nivel"
         },
         {
           "path": "backend/app/modules/asistente/router.py",
-          "line": 163,
-          "end_line": 170,
+          "line": 203,
+          "end_line": 210,
           "label": "chat exige X-Nemotel"
         },
         {
           "path": "backend/app/modules/asistente/router.py",
-          "line": 190,
-          "end_line": 216,
-          "label": "aprobar ejecuta la acción"
+          "line": 218,
+          "end_line": 260,
+          "label": "aprobar: una vez y ejecuta"
         }
       ]
     },
@@ -73,15 +79,15 @@
       "sources": [
         {
           "path": "backend/app/modules/asistente/agente.py",
-          "line": 168,
-          "end_line": 183,
+          "line": 183,
+          "end_line": 198,
           "label": "rechazo fijo si no trata de la red"
         },
         {
           "path": "backend/app/modules/asistente/agente.py",
-          "line": 127,
-          "end_line": 138,
-          "label": "clasificador con el mismo modelo"
+          "line": 142,
+          "end_line": 154,
+          "label": "clasificador sobre el continuo"
         }
       ]
     },
@@ -93,15 +99,15 @@
       "sources": [
         {
           "path": "backend/app/modules/asistente/agente.py",
-          "line": 185,
-          "end_line": 203,
-          "label": "máximo de pasos y una corrección"
+          "line": 200,
+          "end_line": 219,
+          "label": "máximo de pasos por pregunta"
         },
         {
           "path": "backend/app/modules/asistente/agente.py",
-          "line": 110,
-          "end_line": 124,
-          "label": "ChatOllama"
+          "line": 134,
+          "end_line": 140,
+          "label": "modelo_continuo"
         }
       ]
     },
@@ -109,24 +115,24 @@
       "id": "herramientas",
       "type": "backend",
       "label": "Herramientas",
-      "sublabel": "lecturas y acciones con argumentos validados",
+      "sublabel": "lecturas y una acción, argumentos validados",
       "sources": [
         {
           "path": "backend/app/modules/asistente/agente.py",
-          "line": 234,
-          "end_line": 274,
-          "label": "ejecuta lecturas; una sola acción"
+          "line": 254,
+          "end_line": 310,
+          "label": "lecturas y una sola acción"
         },
         {
           "path": "backend/app/modules/asistente/herramientas.py",
-          "line": 89,
-          "end_line": 105,
-          "label": "lectura o acción"
+          "line": 146,
+          "end_line": 256,
+          "label": "HERRAMIENTAS"
         },
         {
           "path": "backend/app/modules/asistente/herramientas.py",
-          "line": 353,
-          "end_line": 359,
+          "line": 375,
+          "end_line": 380,
           "label": "cliente en proceso (ASGI)"
         }
       ]
@@ -140,14 +146,14 @@
       "sources": [
         {
           "path": "backend/app/modules/asistente/agente.py",
-          "line": 280,
-          "end_line": 288,
+          "line": 315,
+          "end_line": 325,
           "label": "interrupt y reanudación"
         },
         {
           "path": "backend/app/modules/asistente/agente.py",
-          "line": 151,
-          "end_line": 151,
+          "line": 166,
+          "end_line": 166,
           "label": "checkpointer en memoria"
         }
       ]
@@ -155,19 +161,25 @@
     {
       "id": "api",
       "type": "backend",
-      "label": "Rutas de Salud y Seguridad UE",
-      "sublabel": "las mismas que usa la interfaz",
+      "label": "Rutas de NEMOTEL",
+      "sublabel": "Salud, Seguridad UE y Laboratorio",
       "sources": [
         {
           "path": "backend/app/modules/asistente/herramientas.py",
-          "line": 136,
-          "end_line": 160,
-          "label": "lecturas de Salud y Seguridad UE"
+          "line": 156,
+          "end_line": 200,
+          "label": "lecturas"
         },
         {
           "path": "backend/app/modules/asistente/herramientas.py",
-          "line": 387,
-          "end_line": 395,
+          "line": 205,
+          "end_line": 240,
+          "label": "acciones: laboratorio y simulador"
+        },
+        {
+          "path": "backend/app/modules/asistente/herramientas.py",
+          "line": 439,
+          "end_line": 460,
           "label": "ejecutar la acción aprobada"
         }
       ]
@@ -176,13 +188,13 @@
       "id": "proteger",
       "type": "security",
       "label": "proteger()",
-      "sublabel": "origen local y cabecera X-Nemotel",
+      "sublabel": "este equipo, X-Nemotel y token",
       "tag": "núcleo",
       "sources": [
         {
           "path": "backend/app/core/seguridad.py",
-          "line": 25,
-          "end_line": 33,
+          "line": 131,
+          "end_line": 146,
           "label": "rechaza con 403"
         }
       ]
@@ -201,9 +213,9 @@
         },
         {
           "path": "backend/app/modules/asistente/auditoria.py",
-          "line": 35,
-          "end_line": 40,
-          "label": "Auditoria"
+          "line": 91,
+          "end_line": 115,
+          "label": "guardar y decidir"
         }
       ]
     },
@@ -211,13 +223,47 @@
       "id": "ollama",
       "type": "external",
       "label": "Ollama",
-      "sublabel": "LLM local · :11434",
+      "sublabel": "Cloud · Fog · Edge (local :11434)",
       "sources": [
         {
           "path": "backend/app/modules/asistente/ajustes.py",
-          "line": 44,
-          "end_line": 47,
-          "label": "NEMOTEL_OLLAMA_URL"
+          "line": 53,
+          "end_line": 58,
+          "label": "NEMOTEL_OLLAMA_URL, MODELO y TOKEN"
+        },
+        {
+          "path": "backend/app/modules/asistente/continuum.py",
+          "line": 72,
+          "end_line": 104,
+          "label": "niveles NEMOTEL_CLOUD/FOG/EDGE"
+        }
+      ]
+    },
+    {
+      "id": "continuo",
+      "type": "backend",
+      "label": "Continuo Edge-Cloud",
+      "sublabel": "Cloud → Fog → Edge con respaldo",
+      "tag": "T23",
+      "explanation": "ModeloContinuo prueba los niveles configurados del más potente al local. Disponibilidad sondea cada nivel y recuerda el resultado; si uno falla antes de responder, se marca caído y se pasa al siguiente. Antes de enviar, ajustar_al_contexto recorta la conversación para que quepa en la ventana del nivel elegido.",
+      "sources": [
+        {
+          "path": "backend/app/modules/asistente/continuum.py",
+          "line": 294,
+          "end_line": 361,
+          "label": "ModeloContinuo: prueba nivel a nivel"
+        },
+        {
+          "path": "backend/app/modules/asistente/continuum.py",
+          "line": 112,
+          "end_line": 168,
+          "label": "Disponibilidad: sondeo con TTL"
+        },
+        {
+          "path": "backend/app/modules/asistente/continuum.py",
+          "line": 218,
+          "end_line": 271,
+          "label": "ajustar_al_contexto"
         }
       ]
     }
@@ -241,18 +287,6 @@
       "from": "filtro",
       "to": "modelo",
       "label": "si trata de la red"
-    },
-    {
-      "id": "filtro-ollama",
-      "from": "filtro",
-      "to": "ollama",
-      "label": "clasifica"
-    },
-    {
-      "id": "modelo-ollama",
-      "from": "modelo",
-      "to": "ollama",
-      "label": "ChatOllama"
     },
     {
       "id": "modelo-herramientas",
@@ -299,6 +333,24 @@
       "from": "router",
       "to": "auditoria",
       "label": "propuesta y decisión"
+    },
+    {
+      "id": "filtro-continuo",
+      "from": "filtro",
+      "to": "continuo",
+      "label": "clasifica"
+    },
+    {
+      "id": "modelo-continuo",
+      "from": "modelo",
+      "to": "continuo",
+      "label": "razona"
+    },
+    {
+      "id": "continuo-ollama",
+      "from": "continuo",
+      "to": "ollama",
+      "label": "ChatOllama por nivel"
     }
   ],
   "cards": [
@@ -307,7 +359,7 @@
       "title": "El modelo nunca ejecuta",
       "items": [
         "Una herramienta de acción solo crea una propuesta; la acción la ejecuta el router al aprobar el operador",
-        "Aprobar pasa por proteger(), y la ruta de Seguridad UE sigue exigiendo sudo, control activado y acción recomendada",
+        "Aprobar pasa por proteger() y una propuesta solo se decide una vez; las rutas destino siguen con sus propias comprobaciones (sudo, control activado…)",
         "Los argumentos se validan con Pydantic: el modelo no pasa texto libre a ningún comando"
       ]
     },
@@ -326,7 +378,16 @@
       "items": [
         "Las conversaciones y la propuesta pendiente viven en memoria (InMemorySaver)",
         "La auditoría sí persiste: SQLite con datos reales, memoria con datos de ejemplo",
-        "Sin Ollama o sin sus dependencias el resto del backend arranca y /estado explica qué falta"
+        "Sin ningún nivel del continuo o sin sus dependencias el resto del backend arranca y /estado explica qué falta"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Continuo Edge-Cloud",
+      "items": [
+        "Cada respuesta indica qué nivel la dio y si hubo que recortar la conversación",
+        "Si un nivel cae antes de responder se reintenta en el siguiente; a mitad de respuesta, no (pendiente)",
+        "Sin NEMOTEL_CLOUD_* ni NEMOTEL_FOG_*, solo hay Edge: el Ollama local"
       ]
     }
   ]

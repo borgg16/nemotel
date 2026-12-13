@@ -10,7 +10,7 @@
     "repository": {
       "url": "https://github.com/borgg16/nemotel.git",
       "link_mode": "local-only",
-      "revision": "d3f01ee144252b98b956049205b1a0be239fb2ad"
+      "revision": "5127963a87ceb94a91e43e49f3303e14392753d4"
     },
     "feedback_links": false
   },
@@ -26,19 +26,19 @@
       "sources": [
         {
           "path": "frontend/js/modules/salud/index.js",
-          "line": 32,
+          "line": 33,
           "end_line": 45,
           "label": "un snapshot por la ventana elegida"
         },
         {
           "path": "frontend/js/modules/salud/index.js",
-          "line": 73,
-          "end_line": 73,
+          "line": 74,
+          "end_line": 74,
           "label": "sondeo cada 1 s"
         },
         {
           "path": "frontend/js/modules/salud/index.js",
-          "line": 78,
+          "line": 79,
           "end_line": 84,
           "label": "Sincronizar llama a sync"
         }
@@ -60,7 +60,7 @@
         {
           "path": "backend/app/modules/salud/router.py",
           "line": 72,
-          "end_line": 100,
+          "end_line": 98,
           "label": "snapshot con errores por bloque"
         },
         {
@@ -79,7 +79,7 @@
       "sources": [
         {
           "path": "backend/app/modules/salud/collectors/mock.py",
-          "line": 125,
+          "line": 127,
           "end_line": 140,
           "label": "overview de ejemplo"
         }
@@ -94,20 +94,20 @@
       "sources": [
         {
           "path": "backend/app/modules/salud/collectors/real.py",
-          "line": 670,
-          "end_line": 676,
+          "line": 695,
+          "end_line": 730,
           "label": "construir_todo lee una vez"
         },
         {
           "path": "backend/app/modules/salud/collectors/real.py",
-          "line": 713,
-          "end_line": 714,
-          "label": "caché por ventana"
+          "line": 792,
+          "end_line": 801,
+          "label": "caché de 1 s por ventana"
         },
         {
           "path": "backend/app/modules/salud/collectors/real.py",
-          "line": 748,
-          "end_line": 753,
+          "line": 784,
+          "end_line": 789,
           "label": "forzar: vacía y relee el core"
         }
       ]
@@ -156,19 +156,19 @@
       "id": "colector",
       "type": "backend",
       "label": "Colector del gNB",
-      "sublabel": "hilo con reconexión y edad del dato",
+      "sublabel": "adaptador: última medición y su edad",
       "sources": [
         {
           "path": "backend/app/modules/salud/collectors/gnb_ws.py",
-          "line": 56,
+          "line": 25,
           "end_line": 66,
-          "label": "arranca el hilo"
+          "label": "ColectorGnb sobre el cliente común"
         },
         {
           "path": "backend/app/modules/salud/collectors/gnb_ws.py",
-          "line": 102,
-          "end_line": 109,
-          "label": "metrics_subscribe"
+          "line": 83,
+          "end_line": 96,
+          "label": "procesa cada mensaje"
         }
       ]
     },
@@ -187,7 +187,7 @@
         {
           "path": "backend/app/modules/salud/collectors/core_metricas.py",
           "line": 48,
-          "end_line": 70,
+          "end_line": 72,
           "label": "MetricasCore con TTL"
         }
       ]
@@ -200,8 +200,8 @@
       "sources": [
         {
           "path": "backend/app/modules/salud/collectors/proceso.py",
-          "line": 27,
-          "end_line": 40,
+          "line": 49,
+          "end_line": 60,
           "label": "info_proceso"
         }
       ]
@@ -242,9 +242,9 @@
       "sources": [
         {
           "path": "backend/app/core/config.py",
-          "line": 31,
-          "end_line": 36,
-          "label": "contenedor y versión"
+          "line": 34,
+          "end_line": 34,
+          "label": "NEMOTEL_CORE_CONTAINER"
         }
       ]
     },
@@ -259,6 +259,54 @@
           "line": 9,
           "end_line": 9,
           "label": "import psutil"
+        }
+      ]
+    },
+    {
+      "id": "cliente",
+      "type": "backend",
+      "label": "Cliente WebSocket común",
+      "sublabel": "core/gnb_ws.py · uno para todos",
+      "explanation": "Un único hilo conectado al gNB que reparte cada mensaje a los suscriptores (Salud y Seguridad UE). Envía solo metrics_subscribe y reconecta con espera creciente.",
+      "sources": [
+        {
+          "path": "backend/app/core/gnb_ws.py",
+          "line": 100,
+          "end_line": 118,
+          "label": "bucle con metrics_subscribe"
+        },
+        {
+          "path": "backend/app/core/gnb_ws.py",
+          "line": 125,
+          "end_line": 130,
+          "label": "compartido()"
+        }
+      ]
+    },
+    {
+      "id": "direcciones",
+      "type": "backend",
+      "label": "Direcciones (T21)",
+      "sublabel": "IPs y puertos · cada 10 s",
+      "explanation": "Comprueba las IPs de nemotel.env: interfaces del equipo, IP del contenedor del core, ogstun, tun_srsue del UE, ruta a los UEs y Grafana. Lo que no se puede comprobar queda «sin datos». Si falla, Salud sigue sin el bloque; mientras recalcula, sirve el último valor.",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/direcciones.py",
+          "line": 68,
+          "end_line": 111,
+          "label": "Comprobador: docker, ip, socket"
+        },
+        {
+          "path": "backend/app/modules/salud/collectors/direcciones.py",
+          "line": 171,
+          "end_line": 206,
+          "label": "caché sin bloquear"
+        },
+        {
+          "path": "backend/app/modules/salud/collectors/real.py",
+          "line": 722,
+          "end_line": 729,
+          "label": "un fallo no tumba Salud"
         }
       ]
     }
@@ -321,12 +369,6 @@
       "label": "HTTP /api/v1"
     },
     {
-      "id": "colector-gnb",
-      "from": "colector",
-      "to": "gnb",
-      "label": "WebSocket"
-    },
-    {
       "id": "metricas-core",
       "from": "metricascore",
       "to": "core",
@@ -337,6 +379,36 @@
       "from": "proceso",
       "to": "sistema",
       "label": "psutil"
+    },
+    {
+      "id": "colector-cliente",
+      "from": "colector",
+      "to": "cliente",
+      "label": "se suscribe"
+    },
+    {
+      "id": "cliente-gnb",
+      "from": "cliente",
+      "to": "gnb",
+      "label": "WebSocket"
+    },
+    {
+      "id": "real-direcciones",
+      "from": "real",
+      "to": "direcciones",
+      "label": "IPs por tarjeta"
+    },
+    {
+      "id": "direcciones-core",
+      "from": "direcciones",
+      "to": "core",
+      "label": "docker inspect / exec"
+    },
+    {
+      "id": "direcciones-sistema",
+      "from": "direcciones",
+      "to": "sistema",
+      "label": "ip addr · ip route"
     }
   ],
   "cards": [
@@ -364,7 +436,16 @@
       "items": [
         "Un bloque que falla se reporta en errors y el resto del snapshot sigue",
         "Prometheus sin respuesta no se interpreta como «gNB detenido»: sale como sin datos",
-        "El WebSocket del gNB y el core se leen aparte, sin pasar por Prometheus"
+        "El WebSocket del gNB y el core se leen aparte, sin pasar por Prometheus",
+        "Direcciones va aparte: si falla, las tarjetas llegan sin IPs y el resto sigue"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "En la misma pestaña",
+      "items": [
+        "El panel «Control del laboratorio» de Salud habla con /api/laboratorio, no con este router",
+        "Ese módulo abre una terminal con scripts/lab.sh, que pide la contraseña de sudo"
       ]
     }
   ]
