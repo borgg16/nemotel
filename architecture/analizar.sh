@@ -60,7 +60,10 @@ for componente in ir["components"]:
         if fuente["path"] not in vistas:
             vistas.add(fuente["path"])
             rutas.append({"path": fuente["path"]})
-    componente["sources"] = rutas
+    if rutas:
+        componente["sources"] = rutas
+    else:
+        componente.pop("sources", None)  # p. ej. el operador: no cita código y una lista vacía no es válida
     # El servidor del análisis solo sirve su propia página: los enlaces a las vistas de detalle darían 404
     componente.pop("href", None)
 json.dump(ir, open(destino, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
