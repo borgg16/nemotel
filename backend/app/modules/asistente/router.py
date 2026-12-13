@@ -22,10 +22,12 @@ igual y /estado explica qué falta.
 
 import asyncio
 import importlib.util
-from contextlib import asynccontextmanager
 import json
+import os
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -35,6 +37,7 @@ from ...core.seguridad import proteger
 from .ajustes import get_ajustes
 from .auditoria import Auditoria as BaseDeDatos
 from .herramientas import HERRAMIENTAS, ErrorHerramienta, cliente_interno, ejecutar, pasos_de, validar
+from . import configuracion as cfg
 from .plan import ResultadoPlan, ejecutar_plan, resumir
 from .verificacion import verificar
 from .schemas import (
@@ -293,8 +296,11 @@ async def aprobar(
             except ErrorHerramienta as error:
                 ok, resultado, herramienta, args = False, str(error), None, None
             else:
-                async with cliente_interno(request.app) as cliente:
-                    ok, resultado = await ejecutar(cliente, herramienta, args)
+                if herramienta.nombre == "cambiar_configuracion":
+                    ok, resultado = _aplicar_configuracion(pendiente, args)
+                else:
+                    async with cliente_interno(request.app) as cliente:
+                        ok, resultado = await ejecutar(cliente, herramienta, args)
             asistente.auditoria.guardar(pendiente)
             asistente.auditoria.decidir(
                 pendiente.id, EstadoPropuesta.aplicada if ok else EstadoPropuesta.fallida, resultado
@@ -342,6 +348,53 @@ async def aprobar(
             _en_curso.discard(pendiente.id)
 
     return _sse(eventos())
+
+
+def carpeta_respaldos() -> Path:
+    """Dónde se guardan las copias de los ficheros antes de cambiarlos (para revertir)."""
+    valor = os.getenv("NEMOTEL_ASISTENTE_RESPALDOS")
+    return Path(valor).expanduser() if valor else get_ajustes().db.parent / "config_respaldo"
+
+
+def _aplicar_configuracion(pendiente: Propuesta, args) -> tuple[bool, str]:
+    """Escribe el cambio aprobado: exactamente el diff de la tarjeta, o nada."""
+    try:
+        return True, cfg.aplicar(
+            pendiente.id, args.elemento, args.parametro, args.valor, pendiente.diff, carpeta_respaldos()
+        )
+    except cfg.ErrorConfiguracion as error:
+        return False, str(error)
+
+
+@router.get("/configuracion")
+def configuracion() -> dict:
+    """Los parámetros que el asistente puede cambiar, con su valor actual en cada fichero."""
+    return {
+        "parametros": [
+            {"elemento": p.elementos, "nombre": p.nombre, "descripcion": p.descripcion, "valores": p.rango(), "riesgo": p.riesgo}
+            for p in cfg.PARAMETROS
+        ],
+        "elementos": cfg.valores(),
+        "nota": "Un cambio no tiene efecto hasta reiniciar el elemento.",
+    }
+
+
+@router.post("/propuestas/{propuesta_id}/revertir")
+def revertir(propuesta_id: str, request: Request) -> dict:
+    """Deshace un cambio de configuración aplicado (restaura la copia), si nadie ha tocado el fichero después."""
+    proteger(request)
+    datos = auditoria()
+    propuesta = datos.obtener(propuesta_id)
+    if propuesta is None or propuesta.herramienta != "cambiar_configuracion":
+        raise HTTPException(status_code=404, detail="No hay ningún cambio de configuración con ese identificador.")
+    if propuesta.estado is not EstadoPropuesta.aplicada:
+        raise HTTPException(status_code=409, detail=f"Solo se revierte un cambio aplicado (este está {propuesta.estado.value}).")
+    try:
+        mensaje = cfg.revertir(propuesta_id, carpeta_respaldos())
+    except cfg.ErrorConfiguracion as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    datos.decidir(propuesta_id, EstadoPropuesta.revertida, mensaje)
+    return datos.obtener(propuesta_id).model_dump(mode="json")
 
 
 _tareas: set[asyncio.Task] = set()  # planes en ejecución (siguen aunque se corte la conexión)

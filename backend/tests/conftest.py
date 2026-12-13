@@ -23,3 +23,9 @@ def verificacion_rapida(monkeypatch):
 
     monkeypatch.setattr(verificacion, "INTERVALO", 0.001)
     monkeypatch.setattr(verificacion, "MARGEN", 0.01)
+
+
+@pytest.fixture(autouse=True)
+def respaldos_en_tmp(monkeypatch, tmp_path):
+    """Las copias de los cambios de configuración del asistente, fuera de app/…/datos."""
+    monkeypatch.setenv("NEMOTEL_ASISTENTE_RESPALDOS", str(tmp_path / "respaldos"))

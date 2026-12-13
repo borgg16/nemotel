@@ -157,7 +157,7 @@ Mientras no exista, lo que ya es común está en `backend/app/core/seguridad.py`
 |---|---|---|
 | Logs | Hecho: contrato de evento, agrupación de repetidos, lectura incremental, capturas con `tshark` y filtros rápidos (informe §4.40) | Resuelto: los logs salen de `~/arm/Logs`, de `docker logs` del core y de los PCAP; el gNB se lee de forma incremental. Pendiente: ¿dónde se guardan las soluciones anotadas (ficha de solución)? |
 | Seguridad UE | Contrato de UE con puntuación de riesgo, estado y acciones | ¿Qué datos de tráfico por UE existen para entrenar el modelo? ¿Cómo se bloquea un UE en el gNB? ¿Modo avisar, semiautomático o automático? |
-| Asistente | Hecho: chat en streaming y tarjetas de acción (`backend/app/modules/asistente/README.md`) | Decidido: LangGraph con Ollama local (`qwen3.5:9b`), lista cerrada de herramientas y aprobación del operador. Pendiente: editar ficheros de configuración con diferencias y revertir |
+| Asistente | Hecho: chat en streaming y tarjetas de acción (`backend/app/modules/asistente/README.md`) | Decidido: LangGraph con Ollama local (`qwen3.5:9b`), lista cerrada de herramientas y aprobación del operador. Hecho también: cambios de configuración con diff y revertir, de una lista cerrada de parámetros (dentro del Asistente; pendiente de llevar al servicio común) |
 
 Seguridad UE y Asistente dependen además del servicio compartido de acciones (sección 10).
 

@@ -38,6 +38,7 @@ class Riesgo(str, Enum):
 class EstadoPropuesta(str, Enum):
     propuesta = "propuesta"    # esperando al operador
     en_curso = "en_curso"      # aprobada y ejecutándose (un plan de varios pasos)
+    revertida = "revertida"    # aplicada y deshecha después (cambio de configuración)
     rechazada = "rechazada"
     aplicada = "aplicada"      # aprobada y ejecutada con éxito
     fallida = "fallida"        # aprobada, pero la ejecución devolvió error
@@ -76,6 +77,7 @@ class Propuesta(BaseModel):
     verificacion: str | None = None  # verificando | verificada | no_verificada | error | sin_verificar
     verificacion_detalle: str | None = None
     pasos: list[PasoPlan] | None = None  # solo en un plan: sus acciones, en orden, con su estado
+    diff: str | None = None  # solo en un cambio de configuración: el diff unificado exacto que se aplicará
 
 
 class Decision(BaseModel):

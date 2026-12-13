@@ -24,6 +24,7 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ..seguridad_ue.schemas import AccionLab, Direccion, Protocolo
+from . import configuracion as cfg
 from . import diagnostico
 from .continuum import PERFILES
 from .schemas import PasoPlan, Propuesta, Riesgo
@@ -104,6 +105,16 @@ class ArgsPlan(_Args):
 def pasos_de(args: "ArgsPlan") -> list[tuple["Herramienta", _Args]]:
     """Las herramientas y argumentos validados de cada paso de un plan."""
     return [validar(p.accion, p.parametros) for p in args.pasos]
+
+
+class ArgsConfig(_Args):
+    elemento: str = Field(
+        pattern=r"^[A-Za-z0-9_-]{1,32}$", description="gnb, o el UE (su netns, p. ej. «ue1»): consulta configuracion_laboratorio."
+    )
+    parametro: Literal[cfg.NOMBRES] = Field(  # type: ignore[valid-type]
+        description="El parámetro, como «sección.clave» (p. ej. log.all_level): los que lista configuracion_laboratorio."
+    )
+    valor: str = Field(min_length=1, max_length=40, description="El valor nuevo (dentro de su rango).")
 
 
 class ArgsUE(_Args):
@@ -264,6 +275,15 @@ HERRAMIENTAS: list[Herramienta] = [
         lambda a: "/api/logs/eventos",
         recopilar="recopilar_diagnostico_logs",
     ),
+    Herramienta(
+        "configuracion_laboratorio",
+        "lectura",
+        "Configuración del gNB y de cada UE: los parámetros que se pueden cambiar desde aquí, su valor actual "
+        "y sus valores válidos (nivel de los registros, capturas, temporizador de inactividad, ganancias). "
+        "Úsala si preguntan por la configuración o antes de proponer un cambio.",
+        SinArgs,
+        lambda a: "/api/asistente/configuracion",
+    ),
     # Avanzadas: solo para niveles de perfil avanzado (Cloud, Fog…), que tienen contexto y capacidad
     Herramienta(
         "informe_turno",
@@ -281,6 +301,22 @@ HERRAMIENTAS: list[Herramienta] = [
         recopilar="recopilar_informe_turno",
     ),
     # Acciones: solo se proponen
+    Herramienta(
+        "cambiar_configuracion",
+        "accion",
+        "PROPONE cambiar UN parámetro de la configuración del gNB o de un UE (solo los que lista "
+        "configuracion_laboratorio, con un valor de su rango). La tarjeta muestra el diff exacto del fichero; "
+        "se guarda una copia para poder revertirlo. El cambio no tiene efecto hasta reiniciar el elemento: "
+        "cuando se aplique, ofrece al operador reiniciarlo con controlar_laboratorio. No lo ejecuta: muestra "
+        "una tarjeta para que el operador lo apruebe.",
+        ArgsConfig,
+        lambda a: "",  # no tiene ruta: el router lo aplica (configuracion.py)
+        titulo=lambda a: f"Cambiar {a.parametro} de {a.elemento} a {a.valor}",
+        riesgo=lambda a: _riesgo_config(a),
+        revertible=True,
+        revisar="revisar_cambio_config",
+        perfil="avanzado",
+    ),
     Herramienta(
         "plan_de_acciones",
         "accion",
@@ -572,7 +608,8 @@ async def ejecutar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _
 
 
 def proponer(
-    herramienta: Herramienta, args: _Args, propuesta_id: str, hilo_id: str, aviso: str | None = None
+    herramienta: Herramienta, args: _Args, propuesta_id: str, hilo_id: str, aviso: str | None = None,
+    diff: str | None = None,
 ) -> Propuesta:
     assert herramienta.tipo == "accion" and herramienta.titulo and herramienta.riesgo
     pasos = (
@@ -581,6 +618,7 @@ def proponer(
         else None
     )
     return Propuesta(
+        diff=diff,
         pasos=pasos,
         aviso=aviso,
         id=propuesta_id,
@@ -602,6 +640,7 @@ class Revision:
     procede: bool
     mensaje: str | None = None  # si no procede: lo que se le dice al modelo (no se crea tarjeta)
     aviso: str | None = None  # si procede forzada: lo que se muestra en la tarjeta
+    diff: str | None = None  # cambio de configuración: lo que se va a escribir
 
 
 def marca_no_recomendada(accion: str, ue: str) -> str:
@@ -627,6 +666,23 @@ async def revisar_plan(cliente: httpx.AsyncClient, args: ArgsPlan, anteriores: l
         if revision.aviso:
             avisos.append(f"Paso {i}: {revision.aviso}")
     return Revision(True, aviso=" ".join(avisos) or None)
+
+
+def _riesgo_config(args: "ArgsConfig") -> Riesgo:
+    try:
+        return Riesgo(cfg.parametro(args.elemento, args.parametro).riesgo)
+    except cfg.ErrorConfiguracion:
+        return Riesgo.medio
+
+
+async def revisar_cambio_config(cliente: httpx.AsyncClient, args: ArgsConfig, anteriores: list[str]) -> Revision:
+    """Calcula el cambio (sin escribir nada): si no procede, el modelo recibe el motivo; si procede, la
+    tarjeta lleva el diff exacto."""
+    try:
+        cambio = cfg.preparar(args.elemento, args.parametro, args.valor)
+    except cfg.ErrorConfiguracion as error:
+        return Revision(False, mensaje=f"No se puede proponer: {error}")
+    return Revision(True, diff=cambio.diff)
 
 
 async def revisar_accion_ue(cliente: httpx.AsyncClient, args: ArgsAccionUE, anteriores: list[str]) -> Revision:

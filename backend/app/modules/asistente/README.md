@@ -163,6 +163,7 @@ ofrecen cuando responde un nivel avanzado:
 |---|---|---|
 | Consultar Salud y Seguridad UE, acciones con aprobación | ✓ | ✓ |
 | Diagnóstico con los logs (`diagnosticar_logs`) | ✓ | ✓ |
+| **Cambios de configuración** (`cambiar_configuracion`): un parámetro de una lista cerrada, con diff y revertir | — | ✓ |
 | **Planes de varias acciones** (`plan_de_acciones`): p. ej. levantar o parar el laboratorio entero, en orden y verificando cada paso | — | ✓ |
 | **Informe de turno** (`informe_turno`): estado, incidencias, seguridad, acciones y decisiones y recomendaciones de las últimas 1-24 h | — | ✓ |
 
@@ -242,11 +243,42 @@ y muestra el estado nuevo, con la sugerencia de volver a preguntar.
   - `panorama_seguridad`, `detalle_ue`, `reglas_seguridad` e `historial_seguridad`: Seguridad UE.
   - `estado_laboratorio`: si el control está activado, qué está en marcha y el enlace N2 gNB↔core.
   - `diagnosticar_logs`: diagnóstico con el módulo Logs (ver abajo).
+  - `configuracion_laboratorio`: los parámetros que se pueden cambiar y su valor actual (ver abajo).
 - **Acción** (solo se proponen): `controlar_laboratorio`, `simular_trafico`, `parar_simulacion` y
   `actuar_sobre_ue`.
 
 Para añadir una, se añade una entrada a `HERRAMIENTAS` en `herramientas.py` con su modelo de
 argumentos. El resto (esquema para el modelo, validación, interfaz) sale solo.
+
+## Cambios de configuración
+
+Con un nivel avanzado, «pon el log del gNB en debug» propone `cambiar_configuracion`: **un parámetro** de
+una **lista cerrada** (`configuracion.py`, `PARAMETROS`), con un valor de su rango. El modelo nunca escribe
+texto libre en un fichero.
+
+| Elemento | Fichero | Parámetros |
+|---|---|---|
+| gNB | `NEMOTEL_GNB_CONFIG`, o `gnb_zmq.yaml` junto a las configuraciones de los UEs | `log.all_level`, `cu_cp.inactivity_timer` (1-7200 s), `pcap.mac_enable`, `pcap.ngap_enable`, `ru_sdr.tx_gain`, `ru_sdr.rx_gain` (0-90 dB) |
+| Cada UE (su `netns`) | `NEMOTEL_UE_CONFIGS`, por defecto `<laboratorio>/Config/ue_zmq*.conf` | `log.all_level`, `pcap.enable` (none o mac_nr y nas), `rf.tx_gain`, `rf.rx_gain` (0-90 dB) |
+
+El core queda fuera: su configuración va dentro de la imagen Docker y de `open5gs.env`, y cambiarla exige
+reconstruir o recrear el contenedor.
+
+- **Diff exacto en la tarjeta.** Solo cambia la línea del parámetro (conserva su sangría y su comentario);
+  si falta, se añade en su sección. Se comprueba volviendo a leer el fichero que el valor es el pedido y
+  que no cambia nada más; si no, no se propone.
+- **Lo aprobado es lo que se escribe.** Al aprobar se vuelve a calcular el diff; si el fichero ha cambiado
+  entre medias, no se aplica.
+- **Copia y revertir.** Antes de escribir se guarda una copia (`NEMOTEL_ASISTENTE_RESPALDOS`, por defecto
+  `datos/config_respaldo/<propuesta>/`). El botón **Revertir** de la tarjeta (`POST
+  /api/asistente/propuestas/{id}/revertir`, con `proteger()`) la restaura, solo si nadie ha vuelto a tocar el
+  fichero; la propuesta queda **Revertida**.
+- **Verificación**: se relee el fichero (`GET /api/asistente/configuracion`).
+- **Reinicio aparte.** El cambio no tiene efecto hasta reiniciar el elemento: el asistente lo dice y ofrece
+  el reinicio como otra acción, que el operador aprueba cuando quiera.
+
+Es la parte de «aplicar un cambio de configuración» del servicio compartido de acciones de
+`docs/MODULOS.md` §10 (mismos campos y estados), dentro del Asistente hasta que el equipo lo lleve a `core/`.
 
 ## Planes de varias acciones
 

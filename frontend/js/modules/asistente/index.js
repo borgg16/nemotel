@@ -62,6 +62,9 @@ const ETIQUETAS = {
   simular_trafico: "Propuesta de simulación",
   parar_simulacion: "Propuesta de parar la simulación",
   actuar_sobre_ue: "Propuesta de acción sobre un UE",
+  configuracion_laboratorio: "Configuración del laboratorio",
+  cambiar_configuracion: "Propuesta de cambio de configuración",
+  plan_de_acciones: "Propuesta de plan",
 };
 
 function leerHilo() {
@@ -298,6 +301,16 @@ export default {
       const tarjeta = tarjetaPropuesta(propuesta, {
         onAprobar: () => decidir("aprobar", propuesta),
         onRechazar: () => decidir("rechazar", propuesta),
+        onRevertir: async (actual) => {
+          try {
+            const revertida = await asistenteApi.revertir(actual.id);
+            tarjeta.actualizar({ ...actual, ...revertida });
+            toast(`${actual.titulo}: revertido`);
+            cargarAuditoria();
+          } catch (error) {
+            toast(`No se pudo revertir: ${error.message}`);
+          }
+        },
       });
       tarjetas.set(propuesta.id, tarjeta);
       if (propuesta.estado === "propuesta") pendienteId = propuesta.id;

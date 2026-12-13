@@ -34,7 +34,7 @@ class Verificacion:
 class Comprobacion:
     """Qué hay que ver para dar una acción por hecha."""
 
-    fuente: str  # «control» (GET /control) o «ue» (GET /ues/{id})
+    fuente: str  # «control» (GET /control), «ue» (GET /ues/{id}) o «config» (GET /api/asistente/configuracion)
     condicion: Callable[[dict], bool]
     hecho: str  # cómo se describe si se cumple
     pendiente: str  # y si no
@@ -77,8 +77,28 @@ def _control(accion: str) -> Comprobacion | None:
     }.get(accion)
 
 
+def _config_aplicada(args: dict) -> Callable[[dict], bool]:
+    from .configuracion import ErrorConfiguracion, parametro
+
+    def condicion(datos: dict) -> bool:
+        try:
+            p = parametro(args.get("elemento", ""), args.get("parametro", ""))
+            actual = datos["elementos"][args["elemento"]]["valores"][args["parametro"]]
+            return p.igual(actual, p.validar(args.get("valor", "")))
+        except (ErrorConfiguracion, KeyError, TypeError, ValueError):
+            return False
+
+    return condicion
+
+
 def comprobacion_para(herramienta: str, args: dict) -> Comprobacion | None:
     """Qué comprobar tras una acción (None: no tiene un efecto que se pueda observar)."""
+    if herramienta == "cambiar_configuracion":
+        return Comprobacion(
+            "config", _config_aplicada(args),
+            f"el fichero de {args.get('elemento')} tiene {args.get('parametro')} = {args.get('valor')}",
+            f"el fichero de {args.get('elemento')} no tiene el valor nuevo", 0,
+        )
     if herramienta == "controlar_laboratorio":
         return _control(args.get("accion", ""))
     if herramienta == "simular_trafico":
@@ -147,7 +167,11 @@ async def verificar(
             return Verificacion("error", f"el laboratorio informa de un error: {mensaje}")
 
     # 2. Comprobar el efecto (puede tardar un poco en verse)
-    ruta = "/api/seguridad_ue/control" if comprobacion.fuente == "control" else f"/api/seguridad_ue/ues/{args.get('ue')}"
+    ruta = {
+        "control": "/api/seguridad_ue/control",
+        "ue": f"/api/seguridad_ue/ues/{args.get('ue')}",
+        "config": "/api/asistente/configuracion",
+    }[comprobacion.fuente]
     limite = reloj() + MARGEN
     while True:
         datos = await _leer(cliente, ruta)

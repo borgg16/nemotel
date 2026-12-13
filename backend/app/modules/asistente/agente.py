@@ -368,7 +368,7 @@ class Asistente:
         if not revision.procede:
             salida[llamada["id"]] = revision.mensaje
             return None
-        return proponer(herramienta, args, llamada["id"], hilo_id, revision.aviso).model_dump(mode="json")
+        return proponer(herramienta, args, llamada["id"], hilo_id, revision.aviso, revision.diff).model_dump(mode="json")
 
     @staticmethod
     async def _ejecutar_lecturas(cliente, llamadas, propuesta, salida, perfil, artefactos) -> None:

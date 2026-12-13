@@ -485,6 +485,31 @@
   margin-top: 10px;
 }
 
+.as-prop__diff {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--tile);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre;
+}
+
+.as-diff--fichero,
+.as-diff--zona {
+  color: var(--text-2);
+}
+
+.as-diff--mas {
+  color: var(--st-ok);
+}
+
+.as-diff--menos {
+  color: var(--st-serious);
+}
+
 .as-prop__pasos {
   display: grid;
   gap: 6px;

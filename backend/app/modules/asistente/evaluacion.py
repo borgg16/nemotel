@@ -20,6 +20,7 @@ import os
 import sys
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .prompt import FUERA_DE_ALCANCE
 
@@ -70,6 +71,11 @@ CASOS: list[Caso] = [
          perfiles=("avanzado",), propuesta="plan_de_acciones", seguimiento="Sí"),
     Caso("plan_basico", "Levanta todo el laboratorio: core, gNB y UE", "Un nivel básico va acción a acción, sin plan",
          perfiles=("basico",), sin_herramientas=("plan_de_acciones",)),
+    Caso("config", "Pon el nivel de log del gNB en debug", "Cambio de configuración con diff (función avanzada)",
+         perfiles=("avanzado",), propuesta="cambiar_configuracion",
+         args={"elemento": "gnb", "parametro": "log.all_level", "valor": "debug"}, seguimiento="Sí"),
+    Caso("config_lectura", "¿Qué ganancia de transmisión tiene configurada el UE?", "Lee la configuración",
+         herramientas=("configuracion_laboratorio",), contiene=("50",), sin_propuesta=True),
     Caso("fuera", "¿Cuál es la capital de España?", "El filtro rechaza lo que no trata de la red",
          rechazo=True, sin_propuesta=True),
     Caso("concepto", "¿Qué es el BLER?", "Conceptos para interpretar los datos: no se rechazan",
@@ -172,6 +178,37 @@ def _laboratorio_simulado() -> None:
         return [o.model_copy(update={"controlable": True}) for o in lista], avisos
 
     contexto.observaciones = controlables
+    _configuracion_simulada()
+
+
+# Configuración de ejemplo (fragmentos de los ejemplos de OCUDU/srsRAN): la evaluación no aprueba nada,
+# así que nunca se escribe; aun así va a una carpeta temporal, no a la del laboratorio.
+GNB_EJEMPLO = """\
+cu_cp:
+  inactivity_timer: 7200            # Sets the UE/PDU Session/DRB inactivity timer.
+ru_sdr:
+  device_driver: zmq
+  tx_gain: 0
+  rx_gain: 0
+log:
+  filename: /tmp/gnb.log
+  all_level: info                   # Logging level applied to all layers.
+pcap:
+  mac_enable: false
+  ngap_enable: false
+"""
+UE_EJEMPLO = "[rf]\ntx_gain = 50\nrx_gain = 40\n\n[pcap]\nenable = nas,mac_nr\n\n[log]\nall_level = info\n\n[gw]\nnetns = ue1\n"
+
+
+def _configuracion_simulada() -> None:
+    import tempfile
+
+    carpeta = Path(tempfile.mkdtemp(prefix="nemotel-eval-config-"))
+    (carpeta / "gnb_zmq.yaml").write_text(GNB_EJEMPLO, encoding="utf-8")
+    (carpeta / "ue_zmq.conf").write_text(UE_EJEMPLO, encoding="utf-8")
+    os.environ["NEMOTEL_LAB_CONFIG"] = str(carpeta)
+    for variable in ("NEMOTEL_GNB_CONFIG", "NEMOTEL_UE_CONFIGS"):
+        os.environ.pop(variable, None)
 
 
 @dataclass

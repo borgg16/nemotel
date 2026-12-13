@@ -28,13 +28,14 @@ CREATE TABLE IF NOT EXISTS propuestas (
     aviso TEXT,                 -- p. ej. acción forzada que las reglas no recomiendan
     verificacion TEXT,          -- verificada | no_verificada | error | sin_verificar
     verificacion_detalle TEXT,
-    pasos TEXT                  -- JSON: los pasos de un plan con su estado
+    pasos TEXT,                 -- JSON: los pasos de un plan con su estado
+    diff TEXT                   -- cambio de configuración: el diff aprobado
 );
 """
 
 COLUMNAS = (
     "id, hilo_id, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso, "
-    "verificacion, verificacion_detalle, pasos"
+    "verificacion, verificacion_detalle, pasos, diff"
 )
 
 
@@ -61,7 +62,7 @@ class Auditoria:
             conexion.executescript(ESQUEMA)
             # Bases de datos creadas antes de existir estas columnas
             columnas = {fila[1] for fila in conexion.execute("PRAGMA table_info(propuestas)")}
-            for nueva in ("aviso", "verificacion", "verificacion_detalle", "pasos"):
+            for nueva in ("aviso", "verificacion", "verificacion_detalle", "pasos", "diff"):
                 if nueva not in columnas:
                     conexion.execute(f"ALTER TABLE propuestas ADD COLUMN {nueva} TEXT")
             conexion.commit()
@@ -101,7 +102,7 @@ class Auditoria:
 
     def guardar(self, p: Propuesta) -> None:
         self._ejecutar(
-            f"INSERT OR IGNORE INTO propuestas ({COLUMNAS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT OR IGNORE INTO propuestas ({COLUMNAS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 p.id,
                 p.hilo_id,
@@ -117,6 +118,7 @@ class Auditoria:
                 p.verificacion,
                 p.verificacion_detalle,
                 _pasos_json(p.pasos),
+                p.diff,
             ),
         )
 
@@ -137,7 +139,7 @@ class Auditoria:
     @staticmethod
     def _propuesta(fila: tuple) -> Propuesta:
         (id_, hilo, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso,
-         verificacion, verificacion_detalle, pasos) = fila
+         verificacion, verificacion_detalle, pasos, diff) = fila
         return Propuesta(
             id=id_,
             hilo_id=hilo,
@@ -153,6 +155,7 @@ class Auditoria:
             verificacion=verificacion,
             verificacion_detalle=verificacion_detalle,
             pasos=json.loads(pasos) if pasos else None,
+            diff=diff,
         )
 
     def obtener(self, propuesta_id: str) -> Propuesta | None:

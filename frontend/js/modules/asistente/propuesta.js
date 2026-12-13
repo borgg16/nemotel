@@ -18,6 +18,7 @@ const ESTADO = {
   aplicada: { estado: "ok", label: "Aplicada" },
   fallida: { estado: "serious", label: "Fallida" },
   rechazada: { estado: "na", label: "Rechazada" },
+  revertida: { estado: "na", label: "Revertida" },
 };
 
 // Comprobación del efecto tras ejecutarla (backend: verificacion.py)
@@ -53,6 +54,23 @@ function listaPasos(pasos) {
   );
 }
 
+// Diff de un cambio de configuración: cada línea con su clase (+ añadida, − quitada); nunca innerHTML
+function vistaDiff(diff) {
+  const lineas = diff.replace(/\n$/, "").split("\n");
+  return h(
+    "pre",
+    { class: "as-prop__diff mono", "aria-label": "Cambio en el fichero" },
+    lineas.map((linea) => {
+      const tipo = linea.startsWith("+++") || linea.startsWith("---") ? "fichero"
+        : linea.startsWith("@@") ? "zona"
+        : linea.startsWith("+") ? "mas"
+        : linea.startsWith("-") ? "menos"
+        : "igual";
+      return h("span", { class: `as-diff as-diff--${tipo}` }, `${linea}\n`);
+    }),
+  );
+}
+
 export const insigniaVerificacion = (verificacion) =>
   VERIFICACION[verificacion]
     ? badge(VERIFICACION[verificacion].estado, { label: VERIFICACION[verificacion].label, compact: true })
@@ -68,7 +86,7 @@ export const insigniaEstado = (estado) =>
  * tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) → { el, actualizar(propuesta), ocupado(bool) }
  * onAprobar y onRechazar devuelven una promesa; mientras dura, los botones quedan desactivados.
  */
-export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
+export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar, onRevertir }) {
   let confirmarHasta = 0;
   const estadoEl = h("span", {}, insigniaEstado(propuesta.estado));
   const resultadoEl = h("p", { class: "as-prop__resultado", hidden: !propuesta.resultado }, propuesta.resultado ?? "");
@@ -84,6 +102,16 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
   );
   const rechazar = h("button", { class: "btn", type: "button" }, icon("x-circle", { size: 14 }), "Rechazar");
   const botones = h("div", { class: "as-prop__botones" }, aprobar, rechazar);
+  // Un cambio de configuración aplicado se puede deshacer (restaura la copia del fichero)
+  const revertir = h("button", { class: "btn", type: "button", hidden: true }, "Revertir");
+  revertir.addEventListener("click", async () => {
+    revertir.disabled = true;
+    try {
+      await onRevertir?.(propuesta);
+    } finally {
+      revertir.disabled = false;
+    }
+  });
 
   async function decidir(accion) {
     aprobar.disabled = rechazar.disabled = true;
@@ -132,6 +160,7 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
         parametros.map(([clave, valor]) => [h("dt", {}, clave), h("dd", {}, String(valor))]),
       ),
     pasosEl,
+    propuesta.diff ? vistaDiff(propuesta.diff) : null,
     h(
       "p",
       { class: "as-prop__nota" },
@@ -140,6 +169,7 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
         : "No se ejecuta nada hasta que lo apruebes. Queda en el registro de auditoría.",
     ),
     botones,
+    revertir,
     resultadoEl,
     verificacionEl,
   );
@@ -148,6 +178,7 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
     propuesta = nueva;
     estadoEl.replaceChildren(insigniaEstado(nueva.estado));
     botones.hidden = nueva.estado !== "propuesta";
+    revertir.hidden = !(onRevertir && nueva.herramienta === "cambiar_configuracion" && nueva.estado === "aplicada");
     resultadoEl.hidden = !nueva.resultado || Boolean(pasosEl); // en un plan ya lo dicen los pasos
     resultadoEl.textContent = nueva.resultado ?? "";
     // ¿Ha surtido efecto? Primero «comprobando…» y después el resultado de la comprobación

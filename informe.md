@@ -2427,3 +2427,11 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Arreglos de paso:** el perfil del nivel ahora también se comprueba en las acciones (antes solo en las lecturas), y los esquemas de las herramientas se envían sin `$defs`/`$ref`.
 - **Con los modelos:** Cloud propone el plan en el orden correcto (levantar: core → gNB → UE; detener: UE → gNB → core); Edge propone las acciones de una en una. «Para todo el laboratorio» es ambiguo («para» como preposición) y Cloud respondió con el estado.
 - **Pruebas:** 745 pasan (con una terminal disponible).
+
+### 2026-12-13 · Cambios de configuración con diff y revertir
+
+- **Decisiones del usuario:** el servicio va dentro del Asistente (con los campos y estados de `docs/MODULOS.md` §10, para llevarlo a `core/` cuando se acuerde), lista cerrada de parámetros y el reinicio se ofrece aparte.
+- **Hecho:** `configuracion_laboratorio` (lectura, básica) y `cambiar_configuracion` (acción, avanzada) sobre `gnb_zmq.yaml` y `ue_zmq*.conf`. Se cambia solo la línea del parámetro conservando su comentario; la tarjeta muestra el diff exacto; al aprobar se recalcula y, si el fichero ha cambiado, no se aplica. Copia previa y botón **Revertir** (solo si nadie ha tocado el fichero después). Se verifica releyendo el fichero.
+- **Probado con los ficheros de ejemplo de OCUDU/srsRAN** que facilitó el usuario: el editor no toca claves homónimas anidadas (`cu_cp.amf.*`) y respeta la columna de los comentarios. El core queda fuera (configuración dentro de la imagen Docker).
+- **Evaluación:** casos `config` (Cloud) y `config_lectura` (Cloud y Edge), correctos.
+- **Pruebas:** 757 pasan (con una terminal disponible).
