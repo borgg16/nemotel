@@ -10,6 +10,12 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* El atributo hidden debe ocultar siempre. Sin esto, cualquier clase con «display» (p. ej. .chip,
+   que es inline-flex) se impone al estilo del navegador y el elemento «oculto» sigue viéndose. */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--canvas);

@@ -136,3 +136,76 @@ def test_la_tabla_de_ues_no_pinta_cero_cuando_no_hay_medida():
     ues = codigo(JS_DIR / "modules" / "salud" / "ues.js")
     assert 'typeof value === "number"' in ues
     assert "num1(ue.snr_db)" in ues and "conUnidad(ue.bler_pct" in ues
+
+
+def test_las_tasas_pequenas_se_muestran_en_kbps():
+    formato = codigo(JS_DIR / "core" / "format.js")
+    ues = codigo(JS_DIR / "modules" / "salud" / "ues.js")
+    assert "export function fmtRate" in formato and '"kb/s"' in formato
+    assert 'indicator.unit === "Mb/s"' in formato  # la tarjeta UEs usa el mismo formato
+    assert '"Mb/s")' not in ues  # la tabla y las gráficas usan fmtRate, no «0,0 Mb/s»
+
+
+def test_la_interfaz_se_revalida_siempre_para_no_mostrar_codigo_antiguo():
+    for ruta in ("/", "/js/main.js", "/css/tokens.css"):
+        r = client.get(ruta)
+        assert r.headers.get("cache-control") == "no-cache", ruta
+        assert r.headers.get("etag")
+    etag = client.get("/js/main.js").headers["etag"]
+    assert client.get("/js/main.js", headers={"If-None-Match": etag}).status_code == 304
+
+
+def test_la_grafica_de_trafico_se_dibuja_desde_cero():
+    spark = codigo(JS_DIR / "modules" / "salud" / "sparkline.js")
+    cards = codigo(JS_DIR / "modules" / "salud" / "cards.js")
+    assert "zeroBased" in spark and "min = 0" in spark
+    assert 'series.unit === "Mb/s"' in cards and "zeroBased: traffic" in cards
+
+
+
+def test_el_atributo_hidden_oculta_aunque_la_clase_tenga_display():
+    # El chip «Datos de ejemplo» (.chip, inline-flex) se veía con datos reales pese a llevar hidden
+    base = (FRONTEND_DIR / "css" / "base.css").read_text(encoding="utf-8")
+    assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important;", base)
+
+
+# --- Control del laboratorio desde Salud ---
+
+def test_el_panel_de_control_usa_la_api_de_laboratorio_y_la_cabecera_de_seguridad():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    api = codigo(JS_DIR / "core" / "api.js")
+    assert 'const API = "/api/laboratorio"' in control and "postAccion(" in control
+    assert '"X-Nemotel": "1"' in api  # sin esa cabecera el backend rechaza las acciones
+
+
+def test_las_acciones_de_la_interfaz_son_exactamente_las_de_la_api():
+    from app.modules.laboratorio.schemas import Accion
+
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    de_la_interfaz = set(re.findall(r'id: "((?:iniciar|parar|reiniciar)_[a-z]+)"', control))
+    assert de_la_interfaz == {a.value for a in Accion}
+
+
+def test_el_dialogo_de_confirmacion_es_accesible_y_el_foco_empieza_en_cancelar():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    assert '"aria-labelledby": "ctl-dialogo-titulo"' in control and '"aria-describedby": "ctl-dialogo-texto"' in control
+    assert "showModal()" in control and "dCancelar.focus()" in control
+    assert 'role: "status", "aria-live": "polite"' in control  # el progreso se anuncia a los lectores de pantalla
+
+
+def test_cada_boton_deshabilitado_dice_por_que():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    assert "aria-disabled" in control and "motivos" in control and "boton.title" in control
+
+
+def test_con_varios_ues_el_panel_pide_cada_accion_con_su_ue_y_no_toca_a_los_demas():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    assert "export function piezaUe(" in control and "PIEZA_TODOS_LOS_UES" in control
+    assert "?ue=${encodeURIComponent(accion.ue)}" in control  # la acción de un UE lleva su identificador
+    assert "const varios = ues.length > 1" in control  # con uno solo no hace falta indicar cuál
+    assert "firmaUes" in control  # las filas de los UEs se rehacen solo si cambia la lista (no cada segundo)
+
+
+def test_las_filas_de_los_ues_no_se_pisan_con_las_fijas():
+    control = codigo(JS_DIR / "modules" / "salud" / "control.js")
+    assert '`${pieza.id}/${accion.id}`' in control  # clave única por pieza y acción: ue1 y ue2 tienen un «iniciar_ue» cada uno

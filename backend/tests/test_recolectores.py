@@ -12,7 +12,7 @@ import pytest
 from app.modules.salud.collectors import core_metricas
 from app.modules.salud.collectors.core_metricas import MetricasCore, parsear
 from app.modules.salud.collectors.gnb_ws import ColectorGnb
-from app.modules.salud.collectors.proceso import info_proceso
+from app.modules.salud.collectors.proceso import info_proceso, uptime_sin_reloj
 from app.modules.salud.collectors.prometheus import ErrorPrometheus, Prometheus
 from tests.fakes_salud import MUESTRA
 
@@ -357,14 +357,40 @@ def proceso_falso(nombre, pid, hilos=7):
     return SimpleNamespace(info={"name": nombre, "pid": pid}, num_threads=lambda: hilos)
 
 
+def sin_proc(ruta):
+    raise OSError("sin /proc en la prueba")
+
+
+def proc_falso(inicio_ticks: int, uptime_s: float):
+    """Contenido de /proc/<pid>/stat (con espacios y paréntesis en el nombre) y de /proc/uptime."""
+    campos = ["S"] + ["0"] * 18 + [str(inicio_ticks)] + ["0"] * 10  # el campo 22 queda tras 19 campos
+    stat = f"4686 (gnb (v2) x) {' '.join(campos)}"
+    return lambda ruta: stat if ruta.endswith("/stat") else f"{uptime_s} 123.4"
+
+
+def test_el_uptime_no_depende_del_reloj_de_pared():
+    # Arrancó a los 1000 s del arranque del equipo (100 ticks/s = 100000 ticks); el equipo lleva 1500 s encendido
+    assert uptime_sin_reloj(4686, proc_falso(100_000, 1500.0), ticks_por_segundo=100) == 500.0
+
+
+def test_el_uptime_sin_reloj_es_none_si_no_se_puede_leer():
+    assert uptime_sin_reloj(4686, sin_proc) is None
+    assert uptime_sin_reloj(4686, lambda ruta: "contenido raro") is None
+
+
+def test_el_uptime_sin_reloj_nunca_es_negativo():
+    assert uptime_sin_reloj(4686, proc_falso(200_000, 1500.0), ticks_por_segundo=100) == 0.0
+
+
 def test_info_proceso_da_pid_hilos_y_politica():
     info = info_proceso(
         "gnb",
         listar=lambda atributos: [proceso_falso("bash", 1), proceso_falso("gnb", 1849, 24)],
         planificador=lambda pid: 1,                                  # SCHED_FIFO
         parametros=lambda pid: SimpleNamespace(sched_priority=98),
+        leer=sin_proc,
     )
-    assert info == {"pid": 1849, "threads": 24, "policy": "SCHED_FIFO (prioridad 98)"}
+    assert info == {"pid": 1849, "threads": 24, "policy": "SCHED_FIFO (prioridad 98)", "uptime_s": None}
 
 
 def test_una_politica_normal_no_lleva_prioridad():
@@ -381,5 +407,5 @@ def test_si_no_se_puede_leer_la_politica_el_resto_sigue_disponible():
     def falla(pid):
         raise PermissionError("sin permiso")
     info = info_proceso("gnb", listar=lambda a: [proceso_falso("gnb", 5)], planificador=falla,
-                        parametros=lambda pid: SimpleNamespace(sched_priority=0))
-    assert info == {"pid": 5, "threads": 7, "policy": None}
+                        parametros=lambda pid: SimpleNamespace(sched_priority=0), leer=sin_proc)
+    assert info == {"pid": 5, "threads": 7, "policy": None, "uptime_s": None}

@@ -2,7 +2,7 @@
 // título, estado, indicadores en baldosas y, si hay, la tendencia con su mini-gráfica.
 
 import { h, clear } from "../../core/dom.js";
-import { fmtValue } from "../../core/format.js";
+import { fmtRate, fmtValue } from "../../core/format.js";
 import { badge } from "../../core/status.js";
 import { bar } from "../../shared/bar.js";
 import { sparkline } from "./sparkline.js";
@@ -78,9 +78,11 @@ function tile(indicator) {
 
 function trend(series) {
   const values = series.points.map((p) => p.value);
+  const traffic = series.unit === "Mb/s";
+  const show = (v) => (traffic ? fmtRate(v) : v);
   const description =
     values.length > 0
-      ? `${series.title}: de ${values[0]} a ${values[values.length - 1]}${series.summary ? `, ${series.summary}` : ""}`
+      ? `${series.title}: de ${show(values[0])} a ${show(values[values.length - 1])}${series.summary ? `, ${series.summary}` : ""}`
       : `${series.title}: sin datos`;
   return h(
     "div",
@@ -91,6 +93,6 @@ function trend(series) {
       h("span", { class: "label-caps muted" }, series.title),
       series.summary && h("span", { class: "trend__sum mono" }, series.summary),
     ),
-    sparkline(series.points, description),
+    sparkline(series.points, description, { zeroBased: traffic }),
   );
 }

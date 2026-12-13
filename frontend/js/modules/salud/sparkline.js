@@ -7,8 +7,12 @@ const WIDTH = 240;
 const HEIGHT = 48;
 const PAD = 6;
 
-/** points: [{ ts, value }]. label: descripción para lectores de pantalla. */
-export function sparkline(points, label) {
+/**
+ * points: [{ ts, value }]. label: descripción para lectores de pantalla.
+ * zeroBased: escala de 0 al máximo (tráfico). Sin ella, la escala se ajusta a la variación, que sirve
+ * para porcentajes pero aplanaría un tráfico de pocos kb/s.
+ */
+export function sparkline(points, label, { zeroBased = false } = {}) {
   const svg = svgEl("svg", {
     class: "spark",
     viewBox: `0 0 ${WIDTH} ${HEIGHT}`,
@@ -37,7 +41,11 @@ export function sparkline(points, label) {
   // sobre 22 se ve como lo que es (casi plana) y no como un zigzag que contradice «Estable».
   const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
   const minSpan = Math.max(Math.abs(mean) * 0.25, 1);
-  if (max - min < minSpan) {
+  if (zeroBased) {
+    // Tráfico: el suelo es 0 y el techo el pico; sin tráfico, la línea queda pegada abajo
+    min = 0;
+    max = max > 0 ? max : 1;
+  } else if (max - min < minSpan) {
     const middle = (max + min) / 2;
     min = middle - minSpan / 2;
     max = middle + minSpan / 2;

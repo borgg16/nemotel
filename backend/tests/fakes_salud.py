@@ -50,6 +50,7 @@ class PrometheusFalso:
         self.caido = caido
         self.minutos_pedidos: list[int] = []
         self.valores: dict[str, float | None] = {
+            real.Q_PROM_MUESTRAS: 3.0,
             real.Q_PROCESOS_UP: 1.0,
             real.Q_NCORES: 16.0,
             real.Q_RAM_TOTAL: RAM_TOTAL,

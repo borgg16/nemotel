@@ -285,38 +285,65 @@ def accionar(accion: Accion, ue: str, request: Request, forzar: bool = False) ->
     """
     proteger(request)
     c = contexto()
+    modo = _comprobar_que_se_puede_actuar(c)
+    obs, evaluado = _ue_evaluado(c, modo, ue)
+    rec = evaluado.recomendacion
+    actual = rec.accion.value if rec else "ninguna"
+    recomendada = _admitir_accion(accion, forzar, obs, rec, actual)
+
+    motivo = _motivo_de_la_accion(evaluado, rec, recomendada, actual)
+    if not recomendada:
+        c.historial.evento("accion", f"{accion.value} forzado por el operador (recomendación: {actual})", ue=ue)
+    return _aplicar_accion(c, accion, ue, obs, motivo)
+
+
+def _comprobar_que_se_puede_actuar(c: Contexto) -> Modo:
+    """Control activado y política que no sea «solo avisar». Devuelve el modo vigente."""
     desactivado = c.lab.motivo_desactivado()
     if desactivado:
         raise HTTPException(status_code=403, detail=desactivado)
     modo = modo_actual()
     if modo is Modo.avisar:
         raise HTTPException(status_code=409, detail=reglas.NOTA_MODO_AVISAR)
+    return modo
+
+
+def _ue_evaluado(c: Contexto, modo: Modo, ue: str):
+    """El UE pedido, tal como lo ven ahora las fuentes, y su evaluación por las reglas."""
     observaciones, _avisos = c.observaciones(datetime.now(timezone.utc))
     obs = next((o for o in observaciones if o.id == ue), None)
     if obs is None:
         raise HTTPException(status_code=404, detail=f"UE '{ue}' no encontrado")
-    evaluado = reglas.evaluar(obs, modo, c.source, *c.disponibles())
-    rec = evaluado.recomendacion
-    recomendada = rec is not None and rec.accion is accion
-    actual = rec.accion.value if rec else "ninguna"
-    if not recomendada and not forzar:
+    return obs, reglas.evaluar(obs, modo, c.source, *c.disponibles())
+
+
+def _admitir_accion(accion: Accion, forzar: bool, obs, rec, actual: str) -> bool:
+    """True si la acción es la recomendada; False si se acepta como forzada. Si no procede, 409."""
+    if rec is not None and rec.accion is accion:
+        if not rec.ejecutable:
+            raise HTTPException(status_code=409, detail=rec.nota or "Esta acción no se puede ejecutar ahora.")
+        return True
+    if not forzar:
         raise HTTPException(
             status_code=409,
             detail=f"Ahora no se recomienda «{accion.value}» para este UE (recomendación actual: {actual}).",
         )
-    if recomendada and not rec.ejecutable:
-        raise HTTPException(status_code=409, detail=rec.nota or "Esta acción no se puede ejecutar ahora.")
-    if not recomendada:
-        # Forzada: las mismas condiciones que hacen ejecutable una recomendación, salvo la recomendación
-        if accion is Accion.vigilar:
-            raise HTTPException(status_code=409, detail="«vigilar» no es una acción que se ejecute.")
-        if not obs.controlable:
-            raise HTTPException(status_code=409, detail=reglas.NOTA_NO_CONTROLABLE)
+    # Forzada: las mismas condiciones que hacen ejecutable una recomendación, salvo la recomendación
+    if accion is Accion.vigilar:
+        raise HTTPException(status_code=409, detail="«vigilar» no es una acción que se ejecute.")
+    if not obs.controlable:
+        raise HTTPException(status_code=409, detail=reglas.NOTA_NO_CONTROLABLE)
+    return False
 
+
+def _motivo_de_la_accion(evaluado, rec, recomendada: bool, actual: str) -> str:
     motivo = "; ".join(f.titulo for f in evaluado.factores) or (rec.motivo if rec else "")
-    if not recomendada:
-        motivo = f"forzado por el operador; las reglas recomendaban: {actual}" + (f" ({motivo})" if motivo else "")
-        c.historial.evento("accion", f"{accion.value} forzado por el operador (recomendación: {actual})", ue=ue)
+    if recomendada:
+        return motivo
+    return f"forzado por el operador; las reglas recomendaban: {actual}" + (f" ({motivo})" if motivo else "")
+
+
+def _aplicar_accion(c: Contexto, accion: Accion, ue: str, obs, motivo: str) -> Respuesta:
     if accion is Accion.limitar:
         return _ejecutar(lambda: c.lab.limitar(ue, obs.imsi))
     if accion is Accion.bloquear:

@@ -16,11 +16,25 @@ export function withUnit(text, unit) {
   return unit ? `${text}${NBSP}${unit}` : text;
 }
 
+/**
+ * Tasa de datos a partir de Mb/s: por debajo de 1 Mb/s se muestra en kb/s para que el tráfico
+ * pequeño (un ping son unos pocos kb/s) no aparezca como «0,0 Mb/s».
+ * 28.9 → "28,9 Mb/s"; 0.0123 → "12 kb/s"; 0.0004 → "<1 kb/s"; 0 → "0 kb/s"; null → "—"
+ */
+export function fmtRate(mbps) {
+  if (typeof mbps !== "number") return "—";
+  if (mbps >= 1) return withUnit(fmt1(mbps), "Mb/s");
+  const kbps = Math.round(mbps * 1000);
+  if (kbps === 0 && mbps > 0) return withUnit("<1", "kb/s");
+  return withUnit(String(kbps), "kb/s");
+}
+
 /** Texto de un indicador de la API: número con unidad, texto tal cual o "—" si no hay valor. */
 export function fmtValue(indicator) {
   const value = indicator.value;
   if (value === null || value === undefined) return "—";
   if (typeof value === "string") return value;
+  if (indicator.unit === "Mb/s") return fmtRate(value);
   return withUnit(fmt(value), indicator.unit);
 }
 

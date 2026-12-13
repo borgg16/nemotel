@@ -43,6 +43,7 @@ class Serie(BaseModel):
 
     title: str
     summary: str | None = None  # p. ej. "Estable", "Óptimo"
+    unit: str | None = None  # p. ej. "Mb/s": el frontend dibuja el tráfico con la escala anclada en 0
     points: list[Punto]
 
 

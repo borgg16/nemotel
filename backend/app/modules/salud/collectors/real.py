@@ -14,7 +14,6 @@ Principios:
 Todo se calcula a partir de UNA lectura de las fuentes, para que los bloques de la pantalla coincidan entre sí.
 """
 
-import math
 import threading
 import time
 from collections.abc import Callable
@@ -58,20 +57,29 @@ GRUPOS_CORE = "5gc|mongod|open5gs-.*"
 # --- Consultas PromQL (probadas contra el laboratorio real) ---
 # Las de proceso y las de equipo llevan etiquetas distintas: al combinarlas hace falta on().
 Q_PROCESOS_UP = 'up{job="processes"}'
+# ¿Tiene Prometheus muestras recientes? Si responde pero esto sale vacío, está descartando las
+# muestras nuevas (lo típico tras un salto atrás del reloj del sistema): no es que todo esté parado.
+Q_PROM_MUESTRAS = 'count(up)'
 Q_NCORES = 'count(count(node_cpu_seconds_total{mode="idle"}) by (cpu))'
 Q_RAM_TOTAL = "node_memory_MemTotal_bytes"
 Q_HOST_CPU = '100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[30s])))'
 Q_HOST_RAM = "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)"
+# Uso del disco como lo calcula `df`: usado / (usado + disponible), con usado = tamaño - libre.
+# Así no cuenta como «usado» el ~5 % que el sistema reserva para root (con size, salía 51 % frente al 49 % de df).
 Q_DISCO = (
-    '100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})'
+    '100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / (node_filesystem_size_bytes{mountpoint="/"}'
+    ' - node_filesystem_free_bytes{mountpoint="/"} + node_filesystem_avail_bytes{mountpoint="/"}))'
 )
 Q_TEMP = "max(node_hwmon_temp_celsius)"
 Q_GNB_PROCS = 'sum(namedprocess_namegroup_num_procs{groupname="gnb"}) or vector(0)'
 Q_GNB_RAM_BYTES = 'sum(namedprocess_namegroup_memory_bytes{groupname="gnb",memtype="resident"})'
 Q_GNB_CPU_NUCLEOS = 'sum(rate(namedprocess_namegroup_cpu_seconds_total{groupname="gnb"}[30s]))'
 Q_GNB_HILOS = 'sum(namedprocess_namegroup_num_threads{groupname="gnb"})'
-Q_GNB_UPTIME = 'time() - min(namedprocess_namegroup_oldest_start_time_seconds{groupname="gnb"})'
-Q_GNB_REINICIOS = 'changes(namedprocess_namegroup_oldest_start_time_seconds{groupname="gnb"}[24h])'
+# Con el grupo sin procesos, process-exporter da como hora de arranque el «tiempo cero» de Go
+# (-62135596800, el año 1). Se filtra con `> 0`: si no, el uptime saldría de miles de años y cada parada
+# contaría como dos cambios (a cero y de vuelta), inflando los reinicios.
+Q_GNB_UPTIME = 'time() - min(namedprocess_namegroup_oldest_start_time_seconds{groupname="gnb"} > 0)'
+Q_GNB_REINICIOS = 'changes((namedprocess_namegroup_oldest_start_time_seconds{groupname="gnb"} > 0)[24h:15s])'
 Q_CORE_CPU_NUCLEOS = f'sum(rate(namedprocess_namegroup_cpu_seconds_total{{groupname=~"{GRUPOS_CORE}"}}[30s]))'
 Q_CORE_RAM_BYTES = (
     f'sum(namedprocess_namegroup_memory_bytes{{groupname=~"{GRUPOS_CORE}",memtype="resident"}})'
@@ -112,6 +120,7 @@ class Medidas:
     """Una lectura de Prometheus. Todo vale None si no se pudo medir."""
 
     prom_ok: bool = False
+    prom_fresco: bool = False  # responde y tiene muestras recientes
     procesos_ok: bool = False
     ncores: float | None = None
     ram_total: float | None = None
@@ -210,6 +219,7 @@ class _Lector:
 def _leer_prometheus(f: Fuentes, minutos: int) -> Medidas:
     lector = _Lector(f.prom)
     m = Medidas()
+    m.prom_fresco = lector.v(Q_PROM_MUESTRAS) is not None
     m.procesos_ok = lector.v(Q_PROCESOS_UP) == 1.0
     m.ncores = lector.v(Q_NCORES)
     m.ram_total = lector.v(Q_RAM_TOTAL)
@@ -227,7 +237,7 @@ def _leer_prometheus(f: Fuentes, minutos: int) -> Medidas:
         m.gnb_reinicios = lector.v(Q_GNB_REINICIOS)
         if m.gnb_procs == 0:
             # Proceso detenido: no tiene RAM ni CPU que medir. Un 0 «correcto» engañaría (sin datos ≠ correcto)
-            m.gnb_ram_bytes = m.gnb_cpu_nucleos = m.gnb_hilos = None
+            m.gnb_ram_bytes = m.gnb_cpu_nucleos = m.gnb_hilos = m.gnb_uptime = None
         m.core_cpu_nucleos = lector.v(Q_CORE_CPU_NUCLEOS)
         m.core_ram_bytes = lector.v(Q_CORE_RAM_BYTES)
         m.core_funciones = lector.v(Q_CORE_FUNCIONES)
@@ -235,6 +245,7 @@ def _leer_prometheus(f: Fuentes, minutos: int) -> Medidas:
         m.serie_core = lector.serie(S_CORE_SMF_UPF, minutos)
     m.serie_host = lector.serie(Q_HOST_CPU, minutos)
     m.prom_ok = not lector.caido
+    m.prom_fresco = m.prom_fresco and m.prom_ok
     return m
 
 
@@ -272,14 +283,15 @@ def _fila(f, ahora, id, label, valor, estado, unit=None, clave=None, detalle=Non
     )
 
 
-def _tendencia(titulo: str, serie: list, resumen) -> Serie | None:
+def _tendencia(titulo: str, serie: list, resumen, decimales: int = 2, unidad: str | None = None) -> Serie | None:
     if len(serie) < 2:
         return None
     valores = [v for _, v in serie]
     return Serie(
         title=titulo,
         summary=resumen(valores),
-        points=[Punto(ts=t, value=round(v, 2)) for t, v in serie],
+        unit=unidad,
+        points=[Punto(ts=t, value=round(v, decimales)) for t, v in serie],
     )
 
 
@@ -291,16 +303,35 @@ def _resumen_estabilidad(valores: list[float]) -> str:
     return "Estable" if max(valores) - min(valores) < 5 else "Variable"
 
 
+def _tasa(mbps: float) -> str:
+    """Tasa legible: kb/s por debajo de 1 Mb/s (un ping son unos pocos kb/s)."""
+    if mbps >= 1:
+        return f"{_es(mbps, 1)} Mb/s"
+    kbps = round(mbps * 1000)
+    return "<1 kb/s" if kbps == 0 and mbps > 0 else f"{kbps} kb/s"
+
+
 def _resumen_trafico(valores: list[float]) -> str:
-    return "Sin tráfico" if max(valores) == 0 else "Con tráfico"
+    # El pico de la ventana, no «Con tráfico»: el valor de ahora ya lo da el indicador de la tarjeta
+    return "Sin tráfico" if max(valores) == 0 else f"Pico {_tasa(max(valores))}"
 
 
 def _serie_gnb(f: Fuentes, minutos: int) -> list:
-    """Bajada total del gNB en la ventana, reducida a unos 30 puntos. Solo hay datos desde que arrancó el backend."""
+    """Bajada total del gNB en la ventana, reducida a unos 30 puntos. Solo hay datos desde que arrancó el backend.
+
+    Cada punto es el máximo de su intervalo de tiempo: si se tomara una muestra de cada N, una ráfaga
+    corta (un ping de unos segundos en una ventana de 15 min) desaparecería y la línea saldría plana.
+    """
     puntos = f.gnb.historial_dl(minutos * 60)
     if len(puntos) > 30:
-        paso = math.ceil(len(puntos) / 30)
-        puntos = puntos[::paso] + ([puntos[-1]] if (len(puntos) - 1) % paso else [])
+        inicio, fin = puntos[0][0], puntos[-1][0]
+        ancho = (fin - inicio) / 30 or 1.0
+        cubos: dict[int, tuple[float, float]] = {}
+        for t, v in puntos:
+            i = min(int((t - inicio) / ancho), 29)
+            ultimo_t, maximo = cubos.get(i, (t, v))
+            cubos[i] = (max(ultimo_t, t), max(maximo, v))
+        puntos = [cubos[i] for i in sorted(cubos)]
     return [(datetime.fromtimestamp(t, timezone.utc), v) for t, v in puntos]
 
 
@@ -312,42 +343,50 @@ def _bler_dl(ue: dict) -> float | None:
 
 
 def _snr(ue: dict) -> float | None:
-    valor = ue.get("pucch_snr_db")
-    return None if valor is None or valor <= SNR_SIN_MEDIDA else float(valor)
+    """SNR de subida del UE. Se prefiere el del canal de datos (PUSCH), que se mide cuando hay tráfico;
+    el del canal de control (PUCCH) solo se usa si falta el primero. Con radio ZeroMQ el PUCCH llega
+    siempre como -99.9 (sin medida), así que leer solo ese dejaba el SNR vacío incluso con tráfico."""
+    for campo in ("pusch_snr_db", "pucch_snr_db"):
+        valor = ue.get(campo)
+        if valor is not None and valor > SNR_SIN_MEDIDA:
+            return float(valor)
+    return None
+
+
+_PROBLEMA = (Estado.warning, Estado.critical)
+
+
+def _estado_de(valor: float | None, limites) -> Estado:
+    """Estado de una medida del UE. Sin medida no es un problema del UE: no se cuenta contra él."""
+    return Estado.ok if valor is None else evaluar(valor, limites)
+
+
+def _fila_ue(f: Fuentes, ue: dict) -> UEConectado:
+    snr, bler = _snr(ue), _bler_dl(ue)
+    estado_snr = _estado_de(snr, f.umbrales.limite("ue.snr_db"))
+    estado_bler = _estado_de(bler, f.umbrales.limite("ue.bler_pct"))
+    if snr is None and bler is None:
+        motivos = ["Sin tráfico"]  # UE conectado pero en reposo: no es un fallo
+    else:
+        motivos = [texto for texto, estado in (("SNR bajo", estado_snr), ("BLER alto", estado_bler)) if estado in _PROBLEMA]
+    return UEConectado(
+        ue_id=int(ue.get("ue", 0)) + 1,
+        rnti=f"0x{int(ue['rnti']):x}",
+        imsi=None,  # el gNB no informa del IMSI y ninguna otra fuente lo da todavía
+        snr_db=None if snr is None else round(snr, 1),
+        bler_pct=None if bler is None else round(bler, 2),
+        mcs=int(ue.get("dl_mcs", 0) or 0),
+        dl_mbps=round(float(ue.get("dl_brate", 0) or 0) / 1e6, 4),
+        ul_mbps=round(float(ue.get("ul_brate", 0) or 0) / 1e6, 4),
+        state=peor([estado_snr, estado_bler]),
+        reason=", ".join(motivos) if motivos else None,
+    )
 
 
 def _filas_ue(f: Fuentes, medicion: Medicion | None) -> list[UEConectado]:
     if medicion is None:
         return []
-    lim_snr, lim_bler = f.umbrales.limite("ue.snr_db"), f.umbrales.limite("ue.bler_pct")
-    filas = []
-    for ue in medicion.ues:
-        snr, bler = _snr(ue), _bler_dl(ue)
-        motivos = []
-        if snr is not None and evaluar(snr, lim_snr) in (Estado.warning, Estado.critical):
-            motivos.append("SNR bajo")
-        if bler is not None and evaluar(bler, lim_bler) in (Estado.warning, Estado.critical):
-            motivos.append("BLER alto")
-        estados = [evaluar(snr, lim_snr) if snr is not None else Estado.ok,
-                   evaluar(bler, lim_bler) if bler is not None else Estado.ok]
-        estado = peor(estados)
-        if snr is None and bler is None:
-            motivos = ["Sin tráfico"]  # UE conectado pero en reposo: no es un fallo
-        filas.append(
-            UEConectado(
-                ue_id=int(ue.get("ue", 0)) + 1,
-                rnti=f"0x{int(ue['rnti']):x}",
-                imsi=None,  # el gNB no informa del IMSI y ninguna otra fuente lo da todavía
-                snr_db=None if snr is None else round(snr, 1),
-                bler_pct=None if bler is None else round(bler, 2),
-                mcs=int(ue.get("dl_mcs", 0) or 0),
-                dl_mbps=round(float(ue.get("dl_brate", 0) or 0) / 1e6, 2),
-                ul_mbps=round(float(ue.get("ul_brate", 0) or 0) / 1e6, 2),
-                state=estado,
-                reason=", ".join(motivos) if motivos else None,
-            )
-        )
-    return filas
+    return [_fila_ue(f, ue) for ue in medicion.ues]
 
 
 # --- piezas de la pantalla ---
@@ -410,7 +449,7 @@ def _tarjeta_ues(f, ahora, fresco, medicion, filas, etiqueta, minutos) -> Tarjet
         bler_medio = None if ok + nok == 0 else nok / (ok + nok) * 100
         inds = [
             _ind(f, ahora, "ues_en_celda", "UEs en celda", float(len(filas)), "UEs", fuente=FUENTE_GNB),
-            _ind(f, ahora, "bitrate_bajada", "Bitrate total (bajada)", round(total_dl, 2), "Mb/s",
+            _ind(f, ahora, "bitrate_bajada", "Bitrate total (bajada)", round(total_dl, 4), "Mb/s",
                  fuente=FUENTE_GNB),
             _ind(f, ahora, "bler_medio", "BLER medio", bler_medio, "%", fuente=FUENTE_GNB,
                  estado=None if bler_medio is not None else Estado.na,
@@ -428,7 +467,8 @@ def _tarjeta_ues(f, ahora, fresco, medicion, filas, etiqueta, minutos) -> Tarjet
         subtitle="srsUE",
         state=peor([i.state for i in inds]),
         indicators=inds,
-        trend=_tendencia(f"Bajada total ({etiqueta}, desde el arranque)", _serie_gnb(f, minutos), _resumen_trafico),
+        trend=_tendencia(f"Bajada total ({etiqueta}, desde el arranque)", _serie_gnb(f, minutos), _resumen_trafico,
+                         decimales=4, unidad="Mb/s"),
     )
 
 
@@ -441,8 +481,8 @@ def _tarjeta_host(f, ahora, m, etiqueta) -> Tarjeta:
     if m.temp is not None:
         inds.append(_ind(f, ahora, "temp_soc", "Temp. SoC", m.temp, "°C", clave="host.temp_c"))
     else:
-        inds.append(_ind(f, ahora, "temp_soc", "Temp. SoC", None, estado=Estado.na if m.prom_ok else Estado.nodata,
-                         nota="Sin sensor en este equipo" if m.prom_ok else None))
+        inds.append(_ind(f, ahora, "temp_soc", "Temp. SoC", None, estado=Estado.na if m.prom_fresco else Estado.nodata,
+                         nota="Sin sensor en este equipo" if m.prom_fresco else None))
     inds.append(_ind(f, ahora, "enlace", "Enlace SFP+", None, estado=Estado.na, nota="No hay interfaz SFP+"))
     subtitulo = None
     if m.ncores is not None and ram_gb is not None:
@@ -464,8 +504,52 @@ _NA_ETIQUETAS = {
 }
 
 
+def _fila_prometheus(f, ahora, m) -> Comprobacion:
+    """Primera fila a propósito: si Prometheus falla, el titular global debe señalar la causa."""
+    if m.prom_fresco:
+        return _fila(f, ahora, "metricas_prometheus", "Métricas del sistema (Prometheus)", "Recibiendo", Estado.ok)
+    if not m.prom_ok:
+        detalle = "Prometheus no responde: comprueba la pila de monitorización (scripts/arrancar.sh)"
+    else:
+        detalle = ("Prometheus responde pero no tiene muestras recientes; suele deberse a un salto atrás "
+                   "del reloj del sistema (ver el informe, sección 11)")
+    return _fila(f, ahora, "metricas_prometheus", "Métricas del sistema (Prometheus)", None, Estado.nodata,
+                 detalle=detalle)
+
+
+def _fila_proceso_gnb(f, ahora, m) -> Comprobacion:
+    estado = _estado_proceso_gnb(m)
+    if estado is Estado.ok:
+        valor = f"Activo ({_duracion(m.gnb_uptime)})" if m.gnb_uptime is not None else "Activo"
+        detalle = None
+    elif estado is Estado.critical:
+        valor, detalle = "Detenido", f"No hay ningún proceso «{f.proceso_gnb}»"
+    else:
+        valor, detalle = None, "Sin datos de los procesos"
+    return _fila(f, ahora, "proceso_gnb", f"Proceso {f.proceso_gnb}", valor, estado, detalle=detalle)
+
+
+def _fila_metricas_gnb(f, ahora, edad, fresco) -> Comprobacion:
+    etiqueta = "Métricas del gNB (WebSocket)"
+    if fresco:
+        return _fila(f, ahora, "metricas_gnb", etiqueta, f"Recibiendo (hace {_es(edad, 1)} s)", Estado.ok,
+                     fuente=FUENTE_GNB)
+    detalle = "El gNB no ha enviado métricas" if edad is None else f"Último mensaje hace {_es(edad, 0)} s"
+    return _fila(f, ahora, "metricas_gnb", etiqueta, None, Estado.nodata, detalle=detalle, fuente=FUENTE_GNB)
+
+
+def _fila_sonda_externa(f, ahora, clave: str, etiqueta: str) -> Comprobacion:
+    """Sondas del diseño que pueden no existir en este laboratorio (GPS, RRU, N3)."""
+    sonda = f.umbrales.sonda(clave)
+    if sonda.aplica:
+        return _fila(f, ahora, clave, etiqueta, None, Estado.nodata,
+                     detalle="Sonda activada en umbrales.yaml, pero sin implementar", fuente="config")
+    return _fila(f, ahora, clave, etiqueta, "No aplica", Estado.na, detalle=sonda.motivo, fuente="config")
+
+
 def _comprobaciones(f, ahora, m, medicion, edad, fresco, core) -> TablaComprobaciones:
     filas = [
+        _fila_prometheus(f, ahora, m),
         _fila(f, ahora, "ram_gnb", "Uso de memoria gNB", _redondear(m.gnb_ram_pct),
               evaluar(m.gnb_ram_pct, f.umbrales.limite("gnb.ram_pct")), "%", clave="gnb.ram_pct"),
         _fila(f, ahora, "cpu_gnb", "CPU del gNB", _redondear(m.gnb_cpu_pct),
@@ -473,23 +557,8 @@ def _comprobaciones(f, ahora, m, medicion, edad, fresco, core) -> TablaComprobac
               detalle=None if m.gnb_cpu_nucleos is None else f"≈{_es(m.gnb_cpu_nucleos, 1)} núcleos"),
     ]
 
-    estado_proc = _estado_proceso_gnb(m)
-    if estado_proc is Estado.ok:
-        valor_proc, detalle_proc = f"Activo ({_duracion(m.gnb_uptime)})" if m.gnb_uptime is not None else "Activo", None
-    elif estado_proc is Estado.critical:
-        valor_proc, detalle_proc = "Detenido", f"No hay ningún proceso «{f.proceso_gnb}»"
-    else:
-        valor_proc, detalle_proc = None, "Sin datos de los procesos"
-    filas.append(_fila(f, ahora, "proceso_gnb", f"Proceso {f.proceso_gnb}", valor_proc, estado_proc,
-                       detalle=detalle_proc))
-
-    if fresco:
-        filas.append(_fila(f, ahora, "metricas_gnb", "Métricas del gNB (WebSocket)",
-                           f"Recibiendo (hace {_es(edad, 1)} s)", Estado.ok, fuente=FUENTE_GNB))
-    else:
-        detalle = "El gNB no ha enviado métricas" if edad is None else f"Último mensaje hace {_es(edad, 0)} s"
-        filas.append(_fila(f, ahora, "metricas_gnb", "Métricas del gNB (WebSocket)", None, Estado.nodata,
-                           detalle=detalle, fuente=FUENTE_GNB))
+    filas.append(_fila_proceso_gnb(f, ahora, m))
+    filas.append(_fila_metricas_gnb(f, ahora, edad, fresco))
 
     estado_fn = _estado_funciones_core(m)
     filas.append(_fila(
@@ -506,14 +575,7 @@ def _comprobaciones(f, ahora, m, medicion, edad, fresco, core) -> TablaComprobac
     filas.append(_fila(f, ahora, "disco", "Espacio en disco (/)", _redondear(m.disco),
                        evaluar(m.disco, f.umbrales.limite("host.disco_pct")), "%", clave="host.disco_pct"))
 
-    for clave, etiqueta in _NA_ETIQUETAS.items():
-        sonda = f.umbrales.sonda(clave)
-        if sonda.aplica:
-            filas.append(_fila(f, ahora, clave, etiqueta, None, Estado.nodata,
-                               detalle="Sonda activada en umbrales.yaml, pero sin implementar", fuente="config"))
-        else:
-            filas.append(_fila(f, ahora, clave, etiqueta, "No aplica", Estado.na, detalle=sonda.motivo,
-                               fuente="config"))
+    filas.extend(_fila_sonda_externa(f, ahora, clave, etiqueta) for clave, etiqueta in _NA_ETIQUETAS.items())
 
     aplicables = [r for r in filas if r.state is not Estado.na]
     return TablaComprobaciones(
@@ -521,6 +583,14 @@ def _comprobaciones(f, ahora, m, medicion, edad, fresco, core) -> TablaComprobac
         rows=filas,
         note="Las sondas «No aplica» no existen en este laboratorio y no cuentan en el estado global.",
     )
+
+
+def _detalle_umbral(t, estado: Estado) -> str | None:
+    """«Umbral de aviso rebasado (aviso 80, crítico 90)»; None si no hay umbrales o el estado no es un problema."""
+    if not t or estado not in _PROBLEMA or t.warn is None or t.crit is None:
+        return None
+    palabra = "aviso" if estado is Estado.warning else "crítico"
+    return f"Umbral de {palabra} rebasado (aviso {_es(t.warn, 0)}, crítico {_es(t.crit, 0)})"
 
 
 def _texto_fila(r: Comprobacion) -> tuple[str, str | None]:
@@ -532,30 +602,40 @@ def _texto_fila(r: Comprobacion) -> tuple[str, str | None]:
         titular = f"{r.label} al {cifra}" if r.unit == "%" else f"{r.label}: {cifra}"
     else:
         titular = f"{r.label}: {r.value}"
-    detalle = r.detail
-    t = r.thresholds
-    if t and r.state in (Estado.warning, Estado.critical) and t.warn is not None and t.crit is not None:
-        palabra = "aviso" if r.state is Estado.warning else "crítico"
-        detalle = f"Umbral de {palabra} rebasado (aviso {_es(t.warn, 0)}, crítico {_es(t.crit, 0)})"
-    return titular, detalle
+    return titular, _detalle_umbral(r.thresholds, r.state) or r.detail
+
+
+def _texto_tarjeta(tarjeta: Tarjeta, estado: Estado) -> tuple[str, str | None]:
+    """(titular, detalle) de una tarjeta que no está en orden: nombra el indicador culpable."""
+    ind = next((i for i in tarjeta.indicators if i.state is estado), None)
+    if ind is None:
+        return f"{tarjeta.title} fuera de rango", None
+    if isinstance(ind.value, (int, float)):
+        cifra = _es(float(ind.value)) + (f" {ind.unit}" if ind.unit else "")
+        titular = f"{tarjeta.title}: {ind.label} a {cifra}"
+    else:
+        titular = f"{tarjeta.title}: {ind.label} sin datos" if estado is Estado.nodata else f"{tarjeta.title} fuera de rango"
+    return titular, _detalle_umbral(ind.thresholds, estado)
+
+
+def _titular_y_detalle(estado: Estado, tarjetas, filas, ues) -> tuple[str, str | None]:
+    """Qué decir del peor estado: se prefiere una comprobación, luego un UE y por último una tarjeta."""
+    if estado in (Estado.ok, Estado.na):
+        return "Sistema nominal", "Todas las comprobaciones están dentro de sus rangos"
+    fila = next((r for r in filas if r.state is estado), None)
+    if fila is not None:
+        return _texto_fila(fila)
+    ue = next((u for u in ues if u.state is estado), None)
+    if ue is not None:
+        return f"UE {ue.rnti[2:]}: {ue.reason or 'fuera de rango'}", None
+    tarjeta = next(t for t in tarjetas if t.state is estado)
+    return _texto_tarjeta(tarjeta, estado)
 
 
 def _resumen_global(tarjetas, filas, ues) -> ResumenGlobal:
     estados = [t.state for t in tarjetas] + [r.state for r in filas] + [u.state for u in ues]
     estado = peor(estados)
-    if estado in (Estado.ok, Estado.na):
-        titular, detalle = "Sistema nominal", "Todas las comprobaciones están dentro de sus rangos"
-    else:
-        elegido = next((r for r in filas if r.state is estado), None)
-        if elegido is not None:
-            titular, detalle = _texto_fila(elegido)
-        else:
-            ue = next((u for u in ues if u.state is estado), None)
-            if ue is not None:
-                titular, detalle = f"UE {ue.rnti[2:]}: {ue.reason or 'fuera de rango'}", None
-            else:
-                tarjeta = next(t for t in tarjetas if t.state is estado)
-                titular, detalle = f"{tarjeta.title} fuera de rango", None
+    titular, detalle = _titular_y_detalle(estado, tarjetas, filas, ues)
     return ResumenGlobal(
         state=estado,
         headline=titular,
@@ -566,14 +646,24 @@ def _resumen_global(tarjetas, filas, ues) -> ResumenGlobal:
     )
 
 
-def _proceso(f, ahora, m, estado_ram) -> Proceso:
-    info = f.proceso(f.proceso_gnb) or {}
+def _uptime_del_gnb(m: Medidas, info: dict) -> float | None:
+    """Cuánto lleva en marcha el gNB. Se prefiere la lectura de /proc, que no depende del reloj; la de
+    Prometheus (hora de arranque guardada) se descarta si sale negativa tras un salto del reloj."""
+    if m.gnb_procs == 0:
+        return None  # parado: no hay uptime que mostrar
+    local = info.get("uptime_s")
+    if local is not None:
+        return local
+    return m.gnb_uptime if m.gnb_uptime is not None and m.gnb_uptime >= 0 else None
+
+
+def _proceso(f, ahora, m, estado_ram, info) -> Proceso:
     hilos = info.get("threads")
     if hilos is None and m.gnb_hilos is not None:
         hilos = int(m.gnb_hilos)
     reinicios = None if m.gnb_reinicios is None else int(m.gnb_reinicios)
     uptime_txt = None if m.gnb_uptime is None else _duracion(m.gnb_uptime)
-    nota_uptime = None if reinicios is None else f"{reinicios} reinicios en 24 h"
+    nota_uptime = None if reinicios is None else f"{reinicios} {'reinicio' if reinicios == 1 else 'reinicios'} en 24 h"
     nota_ram = None if m.gnb_ram_pct is None else f"{_es(m.gnb_ram_pct)} % de la RAM del equipo"
     return Proceso(
         name=f.proceso_gnb,
@@ -589,7 +679,9 @@ def _proceso(f, ahora, m, estado_ram) -> Proceso:
                  nota="No fiable: el log pasa por la caché de disco"),
             _ind(f, ahora, "uptime", "Uptime continuo", uptime_txt, nota=nota_uptime,
                  estado=Estado.ok if uptime_txt else Estado.nodata),
-            _ind(f, ahora, "reinicios", "Reinicios fortuitos", reinicios,
+            # No se distingue una caída de una parada manual: se cuentan todos los arranques nuevos
+            _ind(f, ahora, "reinicios", "Reinicios (24 h)", reinicios,
+                 nota="Incluye paradas manuales" if reinicios is not None else None,
                  estado=Estado.ok if reinicios is not None else Estado.nodata),
         ],
     )
@@ -601,6 +693,8 @@ def construir_todo(f: Fuentes, ventana: str = "15m", ahora: datetime | None = No
     minutos, etiqueta = VENTANAS.get(ventana, VENTANAS["15m"])
 
     m = _leer_prometheus(f, minutos)
+    info_gnb = f.proceso(f.proceso_gnb) or {}
+    m.gnb_uptime = _uptime_del_gnb(m, info_gnb)
     medicion = f.gnb.ultima()
     edad = f.gnb.edad()
     fresco = medicion is not None and edad is not None and edad <= f.frescura_gnb_s
@@ -611,8 +705,8 @@ def construir_todo(f: Fuentes, ventana: str = "15m", ahora: datetime | None = No
         band=f.band,
         mimo=None,
         ues=filas_ue,
-        total_dl_mbps=round(sum(u.dl_mbps for u in filas_ue), 2),
-        total_ul_mbps=round(sum(u.ul_mbps for u in filas_ue), 2),
+        total_dl_mbps=round(sum(u.dl_mbps for u in filas_ue), 4),
+        total_ul_mbps=round(sum(u.ul_mbps for u in filas_ue), 4),
     )
     tarjetas = [
         _tarjeta_gnb(f, ahora, m, etiqueta),
@@ -630,7 +724,7 @@ def construir_todo(f: Fuentes, ventana: str = "15m", ahora: datetime | None = No
         ),
         ues=tabla_ues,
         comprobaciones=comprobaciones,
-        proceso=_proceso(f, ahora, m, estado_ram),
+        proceso=_proceso(f, ahora, m, estado_ram, info_gnb),
     )
 
 

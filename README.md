@@ -6,7 +6,7 @@ Unifica cuatro módulos, cada uno en su pestaña:
 | Pestaña | Estado | Rama de trabajo |
 |---|---|---|
 | Salud | En desarrollo | `main` |
-| Logs | Pendiente | `feat/logs` |
+| Logs | Hecho: registros y capturas con filtros rápidos (informe §4.40) | `logs` |
 | Seguridad UE | Integrado | `feat/seguridad-ue` |
 | Asistente | En desarrollo (necesita Ollama; ver `backend/app/modules/asistente/README.md`) | `feat/asistente` |
 
@@ -60,6 +60,14 @@ scripts/evaluar_asistente.sh # evalúa el asistente contra cada nivel de Ollama 
 
 Fuente de datos: variable `NEMOTEL_SOURCE` (`mock` por defecto, `real` para el laboratorio). El backend corre
 en el equipo, no en un contenedor, porque lee `/proc` y habla con Docker. El core, el gNB y el UE se arrancan aparte.
+
+## Arquitectura
+
+En `architecture/` hay un diagrama interactivo del proyecto (ábrelo con doble clic): `nemotel-arquitectura.html` es la vista general (con los módulos Laboratorio y Logs) y de ahí se entra al detalle de Salud, Logs, Seguridad UE y Asistente. Para usar el botón **Code Analysis**, que analiza el código Python del backend, ejecuta `architecture/analizar.sh` y abre la dirección que imprime (hace falta Node.js, la herramienta Archify y tener fusionados los tres módulos en la rama activa). Más detalle en la sección 4.34 del informe.
+
+## Control del laboratorio
+
+En la pantalla de Salud, el panel «Control del laboratorio» arranca, para y reinicia el core, el gNB, el UE o toda la arquitectura. Cada acción abre una terminal en el equipo y pide la contraseña de `sudo` (la API no tiene privilegios), así que solo puede hacerlo quien la conozca. Necesita datos reales y una sesión gráfica; también se puede ejecutar a mano: `scripts/lab.sh reiniciar_todo`. Admite varios UEs (una configuración `ue_zmq*.conf` por UE, cada una con su `netns`): `scripts/lab.sh parar_ue ue2`. Detalle en la sección 4.38 del informe.
 
 ## Probar
 

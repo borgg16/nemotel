@@ -22,3 +22,8 @@ dist/
 # Herramientas locales de asistentes
 .claude/
 CLAUDE.md
+
+# Trabajo temporal de Archify (el diagrama final se guarda en architecture/)
+.archify/
+# Informe de análisis de código de Archify (3 MB, con rutas locales): se regenera con architecture/analizar.sh
+architecture/nemotel-analisis-codigo.html

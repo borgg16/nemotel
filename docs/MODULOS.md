@@ -155,7 +155,7 @@ Mientras no exista, lo que ya es común está en `backend/app/core/seguridad.py`
 
 | Módulo | Primera tarea | Preguntas por resolver |
 |---|---|---|
-| Logs | Contrato de un evento de log, agrupación de repetidos y ficha de solución del administrador | ¿De dónde salen los logs? Los del gNB crecen 15-20 MB por minuto. ¿Dónde se guardan las soluciones anotadas? |
+| Logs | Hecho: contrato de evento, agrupación de repetidos, lectura incremental, capturas con `tshark` y filtros rápidos (informe §4.40) | Resuelto: los logs salen de `~/arm/Logs`, de `docker logs` del core y de los PCAP; el gNB se lee de forma incremental. Pendiente: ¿dónde se guardan las soluciones anotadas (ficha de solución)? |
 | Seguridad UE | Contrato de UE con puntuación de riesgo, estado y acciones | ¿Qué datos de tráfico por UE existen para entrenar el modelo? ¿Cómo se bloquea un UE en el gNB? ¿Modo avisar, semiautomático o automático? |
 | Asistente | Hecho: chat en streaming y tarjetas de acción (`backend/app/modules/asistente/README.md`) | Decidido: LangGraph con Ollama local (`qwen3.5:9b`), lista cerrada de herramientas y aprobación del operador. Pendiente: editar ficheros de configuración con diferencias y revertir |
 

@@ -4,22 +4,23 @@
 import { CONFIG } from "../config.js";
 
 export class ApiError extends Error {
-  constructor(message, { status = null, cause = null } = {}) {
+  constructor(message, { status = null, cause = null, detail = "" } = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.cause = cause;
+    this.detail = detail; // el motivo que da la API (sin «HTTP 403:»), para enseñarlo tal cual
   }
 }
 
 /** Petición que devuelve JSON. Lanza ApiError con un mensaje comprensible si algo falla. */
-async function requestJSON(path, { method = "GET", timeoutMs = CONFIG.requestTimeoutMs } = {}) {
+async function requestJSON(path, { method = "GET", timeoutMs = CONFIG.requestTimeoutMs, headers = {} } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(CONFIG.apiBase + path, {
       method,
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...headers },
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -31,6 +32,7 @@ async function requestJSON(path, { method = "GET", timeoutMs = CONFIG.requestTim
       }
       throw new ApiError(`HTTP ${response.status}${detail ? `: ${detail}` : ""}`, {
         status: response.status,
+        detail: Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : String(detail),
       });
     }
     return await response.json();
@@ -54,6 +56,15 @@ export function getJSON(path, opciones) {
 /** POST sin cuerpo que devuelve JSON (acciones como "sincronizar"). */
 export function postJSON(path, opciones) {
   return requestJSON(path, { ...opciones, method: "POST" });
+}
+
+/**
+ * POST de una acción con efecto real (arrancar o parar el laboratorio…).
+ * Lleva la cabecera X-Nemotel, que el backend exige: una web ajena abierta en el navegador no puede
+ * enviarla sin permiso (CORS), así que ninguna otra página puede pedir estas acciones.
+ */
+export function postAccion(path, opciones) {
+  return requestJSON(path, { timeoutMs: 15000, ...opciones, method: "POST", headers: { "X-Nemotel": "1" } });
 }
 
 /** Rutas del módulo Salud (backend: /api/salud/...). */

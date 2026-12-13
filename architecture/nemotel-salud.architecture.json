@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEMOTEL · Salud: del dato del laboratorio a la pantalla",
+    "locale": "es",
+    "output": "architecture/nemotel-salud.html",
+    "quality_profile": "showcase",
+    "parentHref": "nemotel-arquitectura.html",
+    "repository": {
+      "url": "https://github.com/borgg16/nemotel.git",
+      "link_mode": "local-only",
+      "revision": "d3f01ee144252b98b956049205b1a0be239fb2ad"
+    },
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "pestana",
+      "type": "frontend",
+      "label": "Pestaña Salud",
+      "sublabel": "pide el snapshot cada 1 s",
+      "sources": [
+        {
+          "path": "frontend/js/modules/salud/index.js",
+          "line": 32,
+          "end_line": 45,
+          "label": "un snapshot por la ventana elegida"
+        },
+        {
+          "path": "frontend/js/modules/salud/index.js",
+          "line": 73,
+          "end_line": 73,
+          "label": "sondeo cada 1 s"
+        },
+        {
+          "path": "frontend/js/modules/salud/index.js",
+          "line": 78,
+          "end_line": 84,
+          "label": "Sincronizar llama a sync"
+        }
+      ]
+    },
+    {
+      "id": "router",
+      "type": "backend",
+      "label": "Router de Salud",
+      "sublabel": "snapshot, overview, ues, sync",
+      "tag": "/api/salud",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/router.py",
+          "line": 24,
+          "end_line": 25,
+          "label": "elige mock o real"
+        },
+        {
+          "path": "backend/app/modules/salud/router.py",
+          "line": 72,
+          "end_line": 100,
+          "label": "snapshot con errores por bloque"
+        },
+        {
+          "path": "backend/app/modules/salud/router.py",
+          "line": 101,
+          "end_line": 107,
+          "label": "sync"
+        }
+      ]
+    },
+    {
+      "id": "mock",
+      "type": "backend",
+      "label": "Fuente de ejemplo",
+      "sublabel": "mock · valor por defecto",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/mock.py",
+          "line": 125,
+          "end_line": 140,
+          "label": "overview de ejemplo"
+        }
+      ]
+    },
+    {
+      "id": "real",
+      "type": "backend",
+      "label": "Fuente real",
+      "sublabel": "una lectura para todos los bloques",
+      "tag": "caché 1 s",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/real.py",
+          "line": 670,
+          "end_line": 676,
+          "label": "construir_todo lee una vez"
+        },
+        {
+          "path": "backend/app/modules/salud/collectors/real.py",
+          "line": 713,
+          "end_line": 714,
+          "label": "caché por ventana"
+        },
+        {
+          "path": "backend/app/modules/salud/collectors/real.py",
+          "line": 748,
+          "end_line": 753,
+          "label": "forzar: vacía y relee el core"
+        }
+      ]
+    },
+    {
+      "id": "evaluador",
+      "type": "backend",
+      "label": "Evaluador y umbrales",
+      "sublabel": "evaluar · peor · recuento",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/evaluador.py",
+          "line": 25,
+          "end_line": 61,
+          "label": "estado de una medida"
+        },
+        {
+          "path": "backend/app/modules/salud/umbrales.py",
+          "line": 77,
+          "end_line": 90,
+          "label": "carga y valida umbrales.yaml"
+        },
+        {
+          "path": "backend/app/modules/salud/umbrales.yaml",
+          "line": 11,
+          "end_line": 34,
+          "label": "límites de aviso y crítico"
+        }
+      ]
+    },
+    {
+      "id": "prometheus",
+      "type": "backend",
+      "label": "Cliente de Prometheus",
+      "sublabel": "PromQL instantáneo y de rango",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/prometheus.py",
+          "line": 19,
+          "end_line": 50,
+          "label": "instant y serie"
+        }
+      ]
+    },
+    {
+      "id": "colector",
+      "type": "backend",
+      "label": "Colector del gNB",
+      "sublabel": "hilo con reconexión y edad del dato",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/gnb_ws.py",
+          "line": 56,
+          "end_line": 66,
+          "label": "arranca el hilo"
+        },
+        {
+          "path": "backend/app/modules/salud/collectors/gnb_ws.py",
+          "line": 102,
+          "end_line": 109,
+          "label": "metrics_subscribe"
+        }
+      ]
+    },
+    {
+      "id": "metricascore",
+      "type": "backend",
+      "label": "Métricas del core",
+      "sublabel": "docker exec al SMF · guardadas 5 s",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/core_metricas.py",
+          "line": 14,
+          "end_line": 21,
+          "label": "script que lee /metrics"
+        },
+        {
+          "path": "backend/app/modules/salud/collectors/core_metricas.py",
+          "line": 48,
+          "end_line": 70,
+          "label": "MetricasCore con TTL"
+        }
+      ]
+    },
+    {
+      "id": "proceso",
+      "type": "backend",
+      "label": "Inspección del proceso",
+      "sublabel": "PID, hilos y política (psutil)",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/proceso.py",
+          "line": 27,
+          "end_line": 40,
+          "label": "info_proceso"
+        }
+      ]
+    },
+    {
+      "id": "prom",
+      "type": "cloud",
+      "label": "Prometheus",
+      "sublabel": "host y procesos · Docker :9091",
+      "sources": [
+        {
+          "path": "deploy/compose.monitoring.yml",
+          "line": 15,
+          "end_line": 31,
+          "label": "servicio prometheus"
+        }
+      ]
+    },
+    {
+      "id": "gnb",
+      "type": "external",
+      "label": "gNB OCUDU",
+      "sublabel": "WebSocket de métricas",
+      "sources": [
+        {
+          "path": "backend/app/core/config.py",
+          "line": 30,
+          "end_line": 30,
+          "label": "NEMOTEL_GNB_WS_URL"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "type": "external",
+      "label": "Core Open5GS",
+      "sublabel": "contenedor open5gs_5gc",
+      "sources": [
+        {
+          "path": "backend/app/core/config.py",
+          "line": 31,
+          "end_line": 36,
+          "label": "contenedor y versión"
+        }
+      ]
+    },
+    {
+      "id": "sistema",
+      "type": "external",
+      "label": "Procesos del equipo",
+      "sublabel": "lectura de /proc",
+      "sources": [
+        {
+          "path": "backend/app/modules/salud/collectors/proceso.py",
+          "line": 9,
+          "end_line": 9,
+          "label": "import psutil"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "pestana-router",
+      "from": "pestana",
+      "to": "router",
+      "label": "GET /snapshot cada 1 s",
+      "variant": "emphasis"
+    },
+    {
+      "id": "router-mock",
+      "from": "router",
+      "to": "mock",
+      "label": "mock",
+      "variant": "dashed"
+    },
+    {
+      "id": "router-real",
+      "from": "router",
+      "to": "real",
+      "label": "NEMOTEL_SOURCE=real"
+    },
+    {
+      "id": "real-evaluador",
+      "from": "real",
+      "to": "evaluador",
+      "label": "estado de cada medida"
+    },
+    {
+      "id": "real-prometheus",
+      "from": "real",
+      "to": "prometheus",
+      "label": "PromQL"
+    },
+    {
+      "id": "real-colector",
+      "from": "real",
+      "to": "colector",
+      "label": "última medición"
+    },
+    {
+      "id": "real-core",
+      "from": "real",
+      "to": "metricascore",
+      "label": "lectura guardada"
+    },
+    {
+      "id": "real-proceso",
+      "from": "real",
+      "to": "proceso",
+      "label": "PID e hilos"
+    },
+    {
+      "id": "prometheus-prom",
+      "from": "prometheus",
+      "to": "prom",
+      "label": "HTTP /api/v1"
+    },
+    {
+      "id": "colector-gnb",
+      "from": "colector",
+      "to": "gnb",
+      "label": "WebSocket"
+    },
+    {
+      "id": "metricas-core",
+      "from": "metricascore",
+      "to": "core",
+      "label": "docker exec"
+    },
+    {
+      "id": "proceso-sistema",
+      "from": "proceso",
+      "to": "sistema",
+      "label": "psutil"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Cómo se calcula el estado",
+      "items": [
+        "El servidor decide el estado de cada medida con umbrales.yaml; la interfaz solo pinta",
+        "Sentido alto: aviso con valor >= límite; sentido bajo (SNR): con valor <= límite",
+        "Orden de gravedad: na < ok < sin datos < aviso < serio < crítico: «sin datos» nunca es «correcto»"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Una lectura, todos los bloques",
+      "items": [
+        "construir_todo lee las fuentes una vez y de ahí salen tarjetas, UEs, comprobaciones y proceso",
+        "Peticiones en el mismo segundo comparten la lectura (caché de 1 s por ventana)",
+        "Sincronizar vacía esa caché y vuelve a leer el core"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Si una fuente falla",
+      "items": [
+        "Un bloque que falla se reporta en errors y el resto del snapshot sigue",
+        "Prometheus sin respuesta no se interpreta como «gNB detenido»: sale como sin datos",
+        "El WebSocket del gNB y el core se leen aparte, sin pasar por Prometheus"
+      ]
+    }
+  ]
+}

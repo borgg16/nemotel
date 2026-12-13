@@ -51,6 +51,10 @@ services:
     command:
       - --procfs=/host/proc
       - --config.path=/config/config.yml
+      # Vuelve a comprobar el nombre de cada proceso en cada lectura. Sin esto, un proceso que se ve
+      # por primera vez como script (arm-lab, tmux, entrada del contenedor) y luego hace exec a
+      # «gnb» o «5gc» queda clasificado para siempre como «otro» y el gNB aparece «detenido».
+      - --recheck
     ports:
       - "127.0.0.1:9256:9256"
     volumes:

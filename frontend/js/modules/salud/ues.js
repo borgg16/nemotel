@@ -3,7 +3,7 @@
 
 import { h, clear } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
-import { fmt1, ueName, withUnit } from "../../core/format.js";
+import { fmt1, fmtRate, ueName, withUnit } from "../../core/format.js";
 import { STATES, badge, known } from "../../core/status.js";
 import { bar } from "../../shared/bar.js";
 import { panelHead } from "../../shared/panel.js";
@@ -69,7 +69,7 @@ export function renderUes(el, tabla, { view = "table", onView, error } = {}) {
         h(
           "strong",
           { class: "num", style: "color:var(--text)" },
-          `${withUnit(fmt1(tabla.total_dl_mbps), "Mb/s")} DL / ${withUnit(fmt1(tabla.total_ul_mbps), "Mb/s")} UL`,
+          `${fmtRate(tabla.total_dl_mbps)} DL / ${fmtRate(tabla.total_ul_mbps)} UL`,
         ),
       ),
       h(
@@ -146,8 +146,8 @@ function tableRow(ue) {
     h(
       "td",
       { class: "mono num num-col" },
-      h("div", {}, withUnit(fmt1(ue.dl_mbps), "Mb/s")),
-      h("div", { class: "cell-sub" }, withUnit(fmt1(ue.ul_mbps), "Mb/s")),
+      h("div", {}, fmtRate(ue.dl_mbps)),
+      h("div", { class: "cell-sub" }, fmtRate(ue.ul_mbps)),
     ),
     h("td", { class: "state-col" }, badge(ue.state, { compact: true, label: stateLabel(ue) })),
   );
@@ -181,7 +181,7 @@ function trafficRow(label, value, max, who) {
     "div",
     { class: "ue-chart__row" },
     h("span", { class: "label-caps muted" }, label),
-    bar({ value, max, entity: true, label: `${label} de ${who}: ${fmt1(value)} Mb/s` }),
-    h("span", { class: "mono num" }, withUnit(fmt1(value), "Mb/s")),
+    bar({ value, max, entity: true, label: `${label} de ${who}: ${fmtRate(value)}` }),
+    h("span", { class: "mono num" }, fmtRate(value)),
   );
 }

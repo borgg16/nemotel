@@ -23,7 +23,10 @@ host:
   temp_c:    {warn: 75, crit: 85}
 
 ue:
-  snr_db:   {warn: 15, crit: 8, sentido: bajo}
+  # SNR de subida (PUSCH). Calibrado para la radio virtual ZeroMQ del laboratorio: el 2026-12-03, con
+  # tráfico, midió 2,9–3,4 dB (media 3,0; desviación 0,13) con BLER 0 %. Aviso ≈2 dB por debajo de esa
+  # base y crítico ≈5 dB por debajo. Con radio real, el diseño proponía {warn: 15, crit: 8}.
+  snr_db:   {warn: 1, crit: -2, sentido: bajo}
   bler_pct: {warn: 5, crit: 10}
 
 # Sondas que existen en el diseño pero no en este laboratorio (radio virtual ZeroMQ).

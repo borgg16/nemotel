@@ -63,5 +63,19 @@ def api_no_encontrada(ruta: str) -> None:
 
 # La interfaz se monta la última: lo que no sea /api, /docs o /openapi.json
 # se busca como fichero estático (index.html en la raíz).
+class _InterfazSinCache(StaticFiles):
+    """Ficheros de la interfaz con «Cache-Control: no-cache».
+
+    Sin esta cabecera el navegador decide por su cuenta cuánto tiempo reutilizar los .js y .css, y tras
+    actualizar el código puede seguir mostrando la versión antigua. Con «no-cache» pregunta siempre al
+    servidor; si el fichero no ha cambiado, la respuesta es un 304 sin contenido (gracias al ETag).
+    """
+
+    def file_response(self, *args, **kwargs):
+        respuesta = super().file_response(*args, **kwargs)
+        respuesta.headers["Cache-Control"] = "no-cache"
+        return respuesta
+
+
 if FRONTEND_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+    app.mount("/", _InterfazSinCache(directory=FRONTEND_DIR, html=True), name="frontend")

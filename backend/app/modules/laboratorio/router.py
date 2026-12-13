@@ -1,0 +1,136 @@
+"""Módulo Laboratorio: arrancar, parar y reiniciar el core, el gNB y el UE. Rutas bajo /api/laboratorio.
+
+    GET  /estado               cómo está cada pieza, si se puede actuar y el progreso de la última acción
+    POST /acciones/{accion}    abre una terminal en el equipo donde se escribe la contraseña de sudo
+
+Cómo se protege:
+  - La API NO tiene privilegios. Solo lee el estado (docker inspect, pgrep, ss) y abre una terminal con
+    scripts/lab.sh, que pide la contraseña de sudo SIEMPRE: sin ella no se hace nada y la contraseña no
+    pasa nunca por la API. Quien solo tiene acceso a la página no puede arrancar ni parar nada.
+  - Las rutas que actúan usan proteger() (solo desde este equipo y con la cabecera X-Nemotel).
+  - Solo se acepta una acción de una lista cerrada, una cada vez, y solo con datos reales.
+  - Cada acción queda registrada en Logs/nemotel_control.log con el usuario que la ejecutó.
+"""
+
+import os
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from ...core.config import get_settings
+from ...core.seguridad import proteger
+from . import lectura, progreso, terminal, ues as descubrimiento
+from .schemas import ACCIONES_DE_UN_UE, Accion, EstadoLab, Progreso, Respuesta, UEEstado
+
+router = APIRouter()
+
+SH = lectura.sh_real  # se puede sustituir en las pruebas
+HUECO_S = 15  # lo que se espera a que el script escriba su estado tras abrir la terminal
+
+_cerrojo = threading.Lock()
+_peticion: dict = {"accion": None, "t": 0.0, "iso": ""}
+
+
+def _proceso(variable: str, por_defecto: str) -> str:
+    return Path(os.getenv(variable, por_defecto)).name
+
+
+def _alguno(lista: list[UEEstado]) -> bool | None:
+    """¿Hay algún UE en marcha? None si no se pudo comprobar ninguno."""
+    estados = [u.en_marcha for u in lista]
+    if any(e is True for e in estados):
+        return True
+    return None if estados and all(e is None for e in estados) else False
+
+
+def _comprobar_ue(accion: Accion, ue: str | None) -> None:
+    """El parámetro `ue` solo vale para las acciones de un UE, y debe ser uno de los que hay."""
+    ids = [u.id for u in descubrimiento.descubrir()]
+    if accion not in ACCIONES_DE_UN_UE:
+        if ue:
+            raise HTTPException(status_code=422, detail=f"La acción «{accion.value}» no admite el parámetro ue.")
+        return
+    if not ids:
+        raise HTTPException(status_code=422, detail="No se encontró ninguna configuración de UE (ue_zmq*.conf).")
+    if ue is None:
+        if len(ids) > 1:
+            raise HTTPException(status_code=422, detail=f"Hay varios UEs ({', '.join(ids)}): indica cuál con ?ue=")
+    elif ue not in ids:
+        raise HTTPException(status_code=422, detail=f"No existe el UE «{ue}» (los hay: {', '.join(ids)}).")
+
+
+def _motivo_desactivado() -> str | None:
+    if get_settings().source != "real":
+        return "Con datos de ejemplo no se controla el laboratorio: arranca el backend con NEMOTEL_SOURCE=real."
+    return terminal.motivo_no_disponible()
+
+
+def _estado() -> EstadoLab:
+    motivo = _motivo_desactivado()
+    datos = progreso.leer()
+    actual = Progreso(datos["estado"]) if datos else None
+    accion, mensaje = (datos or {}).get("accion"), (datos or {}).get("mensaje")
+
+    # Entre abrir la terminal y que el script escriba su primer estado pasa un momento
+    reciente = _peticion["accion"] and time.monotonic() - _peticion["t"] < HUECO_S
+    if reciente and (datos is None or datos.get("accion") != _peticion["accion"] or datos.get("inicio", "") < _peticion["iso"]):
+        actual, accion, mensaje, datos = Progreso.esperando_clave, _peticion["accion"], "Abriendo la terminal…", datos or {}
+
+    s = get_settings()
+    gnb = _proceso("NEMOTEL_GNB_BIN", "gnb")
+    gnb_vivo = lectura.proceso_vivo(gnb, SH)
+    ue_bin = os.getenv("NEMOTEL_SRSUE_BIN", "srsue")
+    lista = [
+        UEEstado(id=u.id, imsi=u.imsi, en_marcha=lectura.linea_viva(f"{ue_bin} {u.config}", SH))
+        for u in descubrimiento.descubrir()
+    ]
+    return EstadoLab(
+        habilitado=motivo is None,
+        motivo=motivo,
+        ocupado=actual in progreso.PENDIENTES,
+        core=lectura.core_en_marcha(s.core_container, SH),
+        gnb=gnb_vivo,
+        n2=lectura.n2_conectado(SH) if gnb_vivo else False,
+        ue=_alguno(lista),
+        ues=lista,
+        accion=accion,
+        accion_ue=datos.get("ue") or None if datos else None,
+        progreso=actual,
+        mensaje=mensaje,
+        usuario=datos.get("usuario") if datos else None,
+        inicio=datos.get("inicio") if datos else None,
+        fin=datos.get("fin") or None if datos else None,
+    )
+
+
+@router.get("/estado", response_model=EstadoLab)
+def estado() -> EstadoLab:
+    return _estado()
+
+
+@router.post("/acciones/{accion}", response_model=Respuesta)
+def accionar(
+    accion: Accion, request: Request, ue: str | None = Query(None, pattern=descubrimiento.ID_VALIDO.pattern, max_length=40)
+) -> Respuesta:
+    """Abre la terminal donde el administrador escribe su contraseña de sudo. No ejecuta nada por sí misma.
+
+    Con varios UEs, las acciones de un UE (iniciar, parar, reiniciar) llevan `?ue=<id>`."""
+    proteger(request)
+    motivo = _motivo_desactivado()
+    if motivo:
+        raise HTTPException(status_code=403, detail=motivo)
+    _comprobar_ue(accion, ue)
+    if ue is None and accion in ACCIONES_DE_UN_UE:
+        ue = descubrimiento.descubrir()[0].id  # solo hay uno: es ese
+    with _cerrojo:
+        if _estado().ocupado:
+            raise HTTPException(status_code=409, detail="Hay otra acción en curso: espera a que termine.")
+        iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        resultado = terminal.abrir_terminal(accion, ue=ue)
+        if not resultado.ok:
+            raise HTTPException(status_code=503, detail=resultado.mensaje)
+        _peticion.update(accion=accion.value, t=time.monotonic(), iso=iso)
+    return Respuesta(ok=True, mensaje=resultado.mensaje)

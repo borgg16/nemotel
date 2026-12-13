@@ -3,13 +3,13 @@ titulo: NEMOTEL · Informe de Salud: backend y frontend
 fecha: 2026-12-02
 tags: [nemotel, backend, fastapi, 5g, salud]
 estado: Salud completo (fases 0 a 6); pendiente de reparto de pestañas
-actualizado: 2026-12-02
+actualizado: 2026-12-09
 ---
 
 # NEMOTEL · Informe de Salud: backend y frontend
 
 > [!abstract] Resumen
-> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (245 pruebas pasan).
+> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + Core Open5GS + UEs srsue). La pantalla de **Salud** está completa: backend FastAPI con contrato de datos, umbrales y evaluador de estados, fuente de datos de ejemplo y fuente real (Prometheus, WebSocket del gNB, métricas del core y `/proc`), pila de monitorización en Docker, frontend con ventanas de tiempo y sincronización, kit de arranque para que los compañeros desarrollen las otras pestañas, y scripts de arranque. Este informe explica qué contiene cada carpeta y cada fichero, cómo se conecta todo, las decisiones tomadas y lo que queda pendiente. La sección 13 recoge el registro de avance con las pruebas realizadas (564 pruebas pasan con los tres módulos).
 
 > [!info] Estado a 2026-12-02
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
@@ -507,13 +507,13 @@ docker compose -f deploy/compose.monitoring.yml up -d
 
 ### 4.19 Cambios del backend para poder servir la interfaz
 
-| Cambio | Para qué |
-|---|---|
-| `Meta` gana `lab_name` («ARM-LAB») y `version` | La cabecera y la barra lateral los muestran sin escribirlos a mano en el frontend |
-| `Indicador` gana `note` (opcional) | El diseño pone una línea de apoyo bajo algunas cifras («Sin pérdida IQ», «0 reinicios fortuitos») |
-| `main.py` sirve la carpeta `frontend/` desde `/` | La interfaz y la API comparten servidor: no hace falta CORS ni Node, basta con `uvicorn` |
-| Ruta comodín `/api/{ruta}` que responde 404 en JSON | Un error de la API sigue siendo JSON y no el texto de error de la interfaz |
-| `APP_VERSION` en `config.py` | Una sola fuente para la versión |
+| Cambio                                              | Para qué                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `Meta` gana `lab_name` («ARM-LAB») y `version`      | La cabecera y la barra lateral los muestran sin escribirlos a mano en el frontend                 |
+| `Indicador` gana `note` (opcional)                  | El diseño pone una línea de apoyo bajo algunas cifras («Sin pérdida IQ», «0 reinicios fortuitos») |
+| `main.py` sirve la carpeta `frontend/` desde `/`    | La interfaz y la API comparten servidor: no hace falta CORS ni Node, basta con `uvicorn`          |
+| Ruta comodín `/api/{ruta}` que responde 404 en JSON | Un error de la API sigue siendo JSON y no el texto de error de la interfaz                        |
+| `APP_VERSION` en `config.py`                        | Una sola fuente para la versión                                                                   |
 
 `/docs` y `/openapi.json` no cambian: las rutas de la API se registran antes de montar la interfaz.
 
@@ -927,6 +927,748 @@ arrancar gNB y UE con `sudo`, el laboratorio estaba parado salvo el core).
 
 **Corregido después:** con el gNB detenido, Prometheus seguía devolviendo 0 para RAM y CPU y salían como «0,0 correcto». Ahora, si el grupo no tiene procesos, esas medidas pasan a «sin datos» y la tarjeta sigue crítica por el proceso detenido (comprobado en vivo; 245 tests).
 
+### 4.29 Monitorización incompleta en vivo: dos causas y su arreglo (2026-12-03)
+
+**Síntoma.** Con el laboratorio en marcha, la pantalla solo mostraba bien el UE y las cifras del core (UEs registrados y sesiones). El gNB, el host y la CPU/RAM del core salían «sin datos», y el titular culpaba a «Uso de memoria gNB». Lo que funcionaba eran justo las fuentes que no pasan por Prometheus: el WebSocket del gNB y `docker exec` al core.
+
+**Causa 1: salto atrás del reloj.** El equipo arrancó con el reloj unos 11 minutos adelantado. Docker levantó la pila antes de que NTP lo corrigiera (`systemd-timesyncd` sincronizó a las 20:15:58). Prometheus guardó muestras con hora «futura» y, tras la corrección, descartaba todas las nuevas por ser más antiguas que la última guardada (`Append failed … out of bounds`, más de 1200 descartes por minuto). Los tres objetivos aparecían «up», pero la consulta `up` devolvía una lista vacía. Por sí solo se habría arreglado unos 11 minutos después, cuando el reloj alcanzara a la última muestra.
+
+- **Arreglo de raíz:** `deploy/prometheus/prometheus.yml` acepta muestras hasta 30 min más antiguas que la última (`storage.tsdb.out_of_order_time_window: 30m`). Se validó con `promtool check config`, se reinició Prometheus y volvió a ingerir al momento, sin borrar datos.
+- **Arreglo en la aplicación:** nueva consulta `count(up)` y fila «Métricas del sistema (Prometheus)», la primera de la tabla, para que el titular señale la causa. Distingue tres casos: «Recibiendo», «no responde» y «responde pero no tiene muestras recientes (salto del reloj)». Además, sin muestras recientes, la temperatura ya no se da por «sin sensor», sino «sin datos».
+
+**Causa 2: `process-exporter` no reclasifica procesos.** El gNB y el UE se lanzan desde tmux (`arm-lab`). El proceso nace como un script y luego hace `exec` a `gnb` con el mismo PID. `process-exporter` decide el grupo de cada PID la primera vez que lo ve y, por defecto, no vuelve a mirar su nombre, así que el gNB quedaba como «otro» para siempre: «Proceso gnb: Detenido» con el gNB en marcha. Explica también el `5gc` a 0 del día anterior (arranca mediante un script de entrada del contenedor).
+
+- **Arreglo:** opción `--recheck` en `deploy/compose.monitoring.yml`.
+- **Prueba:** un proceso que nace como `bash` y a los 6 s hace `exec` a un ejecutable llamado `gnb` (copia de `sleep`). Con `--recheck`, el grupo `gnb` pasó de 1 a 2 procesos tras el `exec` y volvió a 1 al terminar.
+
+**Mejora del titular.** Cuando el peor estado está en una tarjeta y no en una fila, el titular decía «Servidor host fuera de rango». Ahora nombra el indicador y el umbral: «Servidor host: Temp. SoC a 93,4 °C · Umbral de crítico rebasado (aviso 75, crítico 85)».
+
+**Resultado en vivo** (servidor de prueba en el puerto 8010):
+- gNB: RAM 17,8 %, CPU 10,6 %, PID 4686.
+- Core: 11/11 funciones, 1 UE y 1 sesión.
+- Host: CPU 24 %, RAM 53 %.
+- UE `0x4601` en celda.
+- Chip «Datos de ejemplo» oculto.
+- Estado global **crítico por una alerta real**: la temperatura del SoC entre 92 y 95 °C.
+- Pruebas: 250 pasan (5 nuevas).
+
+### 4.30 El UE con tráfico: cómo se prueba y qué se corrigió (2026-12-03)
+
+**Cómo generar tráfico.** El UE vive en el espacio de red `ue1`, con la IP `10.45.1.2` en `tun_srsue`. El laboratorio trae `arm-test`, con tres modos:
+
+| Orden | Qué hace | ¿`sudo`? |
+|---|---|---|
+| `ping -c 20 10.45.1.2` | Ping del equipo al UE: tráfico ligero en bajada y subida | No |
+| `arm-test ping` | Pings en ambos sentidos (equipo, UPF, AMF y core hacia el UE y viceversa) | Sí |
+| `arm-test iperf` | `iperf3` TCP 5 s y UDP 50 Mb/s 5 s del equipo al UE (servidor dentro de `ue1`) | Sí |
+| `arm-test inet` | Activa NAT y hace ping a 8.8.8.8 desde el UE | Sí |
+
+**Qué se ve en NEMOTEL.** En la tabla de UEs: SNR, BLER, MCS y bajada/subida del RNTI `0x4601`. En la tarjeta UEs: bitrate total y BLER medio. Sin tráfico, SNR y BLER salen «—» y el estado es «Sin tráfico».
+
+**Prueba con ping** (8 paquetes, 0 % de pérdida, RTT medio 32 ms): BLER 0 %, MCS de bajada 27, unos 0,01–0,02 Mb/s.
+
+**Fallo encontrado:** el SNR seguía vacío con tráfico. El código leía solo `pucch_snr_db` (canal de control), que con radio ZeroMQ llega siempre como −99,9. El mensaje real con tráfico traía `pusch_snr_db` = 2,81 dB (canal de datos de subida).
+
+- **Arreglo:** `_snr()` en `collectors/real.py` usa primero el PUSCH y, si falta, el PUCCH. Cualquier valor ≤ −90 sigue siendo «sin medida».
+- **Pruebas:** tres nuevas, 253 en total.
+- **Verificado en vivo:** SNR 2,9–3,0 dB durante el ping.
+
+**Consecuencia para los umbrales.** Con los límites del diseño (`ue.snr_db`: aviso por debajo de 15 dB, crítico por debajo de 8 dB), el UE sale **crítico, «SNR bajo»**, aunque el enlace funciona: BLER 0 % y MCS 27 de bajada (el MCS de subida es 6, coherente con un SNR de subida bajo). Esos límites están pensados para radio real; falta calibrarlos para ZeroMQ (sección 11).
+
+### 4.31 Tráfico del UE en tiempo real: umbral del SNR, kb/s y caché del navegador (2026-12-03)
+
+**Umbral del SNR calibrado para ZeroMQ.** Se midió el SNR de subida (PUSCH) durante 20 s de tráfico: 20 lecturas entre 2,9 y 3,4 dB (media 3,0, desviación 0,13), con BLER de subida 0 %. Sin canal real, el valor apenas varía, así que el umbral debe detectar una caída clara respecto a esa base.
+
+- **Nuevo umbral en `umbrales.yaml`:** `ue.snr_db: {warn: 1, crit: -2, sentido: bajo}`, es decir, aviso unos 2 dB por debajo de la base y crítico unos 5 dB por debajo. El comentario del YAML guarda la medición y los valores del diseño para radio real (15 y 8).
+- **Pruebas:** las de la lógica del SNR usan ahora los límites del diseño de forma explícita (`umbrales_diseno()`), para no depender de la calibración del laboratorio. Una prueba nueva fija que el SNR habitual (2,9–3,0 dB) sale «Correcto».
+
+**Por qué «no se veía el tráfico».** Había tres causas superpuestas:
+
+1. **El servidor del puerto 8000 tenía el código antiguo.** Arrancó a las 20:18, antes de los arreglos de las 20:24 y 20:31, y sin `--reload`. Hay que reiniciarlo para que cargue el código nuevo.
+2. **El tráfico de un ping se redondeaba a cero.** El backend redondeaba a 2 decimales en Mb/s y el ping son unos pocos kb/s (2576 bit/s → 0,00 Mb/s); la tabla mostraba «0,0 Mb/s».
+   - **Arreglo en el backend:** 4 decimales (resolución de 100 bit/s).
+   - **Arreglo en el frontend:** `fmtRate()` en `core/format.js` muestra kb/s por debajo de 1 Mb/s («13 kb/s», «<1 kb/s»). Lo usan la tabla, las gráficas, el pie de UEs y la tarjeta.
+3. **El navegador seguía usando el JavaScript antiguo.** Los ficheros de la interfaz se servían sin `Cache-Control`, así que el navegador decidía por su cuenta cuánto tiempo reutilizarlos; incluso tras reiniciar el servidor mostraba la versión vieja.
+   - **Arreglo:** `main.py` sirve la interfaz con `Cache-Control: no-cache`, de modo que el navegador pregunta siempre y, si nada cambió, recibe un 304 sin contenido gracias al ETag.
+   - **Ojo:** los navegadores que ya tenían la copia antigua necesitan **una** recarga completa (Ctrl+Shift+R); después no vuelve a pasar.
+
+**Resultado en vivo** (ping al UE, servidor de prueba en el 8010): la tabla de UEs muestra 13–14 kb/s de bajada y 26 kb/s de subida, SNR 2,9–3,0 dB, BLER 0 %, MCS 27 y estado «Correcto», y se actualiza cada segundo. Pruebas: 261 pasan.
+
+### 4.32 Gráfica «Bajada total» de la tarjeta UEs y chip «Datos de ejemplo» (2026-12-03)
+
+**Síntoma.** La mini-gráfica de la tarjeta Dispositivos UE salía plana con el resumen «Con tráfico», mientras el bitrate actual marcaba «0 kb/s».
+
+**Cuatro causas, todas corregidas:**
+
+| Causa | Efecto | Arreglo |
+|---|---|---|
+| Los puntos se redondeaban a 2 decimales en Mb/s | El tráfico de un ping (kb/s) quedaba en 0 | Puntos con 4 decimales (resolución de 100 bit/s) |
+| Para reducir ~900 muestras a 30 se tomaba una de cada N | Las ráfagas cortas desaparecían | Cada punto es el **máximo** de su intervalo de tiempo (`_serie_gnb` en `real.py`) |
+| La escala mínima de la gráfica era de 1 unidad (pensada para %) | Todo lo inferior a 1 Mb/s se dibujaba plano | Para tráfico la escala va de 0 al pico (`zeroBased` en `sparkline.js`) |
+| El resumen era «Con tráfico» si hubo algo en la ventana | Contradecía el «0 kb/s» actual | El resumen da el pico: «Pico 111 kb/s» o «Sin tráfico» |
+
+**Contrato:** `Serie` tiene un campo nuevo opcional, `unit`. La tarjeta UEs envía `"Mb/s"`, y el frontend dibuja esa serie desde 0 y escribe sus valores en kb/s o Mb/s (también en la descripción para lectores de pantalla).
+
+**Chip «Datos de ejemplo» siempre visible.** En la verificación apareció en la cabecera con la fuente real. La lógica era correcta (`hidden = true`), pero `.chip` usa `display: inline-flex`, que se impone al estilo del navegador para `[hidden]`; el chip llevaba visible desde el principio. Las comprobaciones anteriores (secciones 4.28 y 4.31) solo miraban el atributo, no si se veía, y por eso no lo detectaron. **Arreglo:** `[hidden] { display: none !important; }` en `base.css`, con su prueba.
+
+**Verificado en vivo:**
+- Dos ráfagas de ping: la gráfica mostró picos de unos 13 kb/s y unos 100 kb/s, con el resumen «Pico 111 kb/s».
+- Con `iperf3` del usuario en marcha: 28,9 Mb/s de bajada, SNR 4,7 dB, resumen «Pico 28,9 Mb/s».
+- El chip «Datos de ejemplo» ya no aparece con la fuente real.
+- Pruebas: 270 pasan.
+
+### 4.33 Revisión de la tarjeta gNB y de la inspección del proceso (2026-12-03)
+
+Se contrastó cada cifra con el sistema operativo, con el gNB en marcha (PID 4686, 16 núcleos, 15 GB):
+
+| Dato | NEMOTEL | Comprobación en el sistema | Resultado |
+|---|---|---|---|
+| RAM residente | 17,96 % (2,69 GB) | `VmRSS` 2 823 084 kB / `MemTotal` 15 708 444 kB = 17,97 % | Correcto |
+| CPU carga | 10,74 % (≈1,7 núcleos) | `/proc/<pid>/stat` durante 10 s: 1,73 núcleos = 10,78 % de 16 | Correcto |
+| Tendencia RAM (15 min) | 17,83 → 17,96 %, «+0,1 pp», línea casi plana | 31 puntos en 15 min; la RAM apenas varía | Correcto |
+| Hilos y política | 13 hilos, `SCHED_OTHER` | `/proc/<pid>/status` y `ps -o cls` (TS, sin prioridad RT) | Correcto |
+| Disco / | **51,04 %** | `df`: 48,39 % | **Corregido** |
+| Uptime | 36 min 37 s | `ps -o etimes`: 2197 s | Correcto (pero fallaba con el gNB parado) |
+| Reinicios en 24 h | **2** | Un solo arranque nuevo en la ventana | **Corregido** |
+
+**Disco.** La consulta usaba `1 − disponible / tamaño`, que cuenta como «usado» el ~5 % que el sistema reserva para root. Ahora se calcula como `df`: usado / (usado + disponible), con usado = tamaño − libre.
+
+**Reinicios y uptime.** Con el grupo sin procesos, `process-exporter` informa como hora de arranque el «tiempo cero» de Go (−62 135 596 800, el año 1). Prometheus guardaba la secuencia «arranque de las 10:15 → año 1 → arranque de las 20:17», y `changes()` la contaba como 2 reinicios. Además, con el gNB parado el uptime habría salido de miles de años.
+
+- **Arreglo:** las consultas filtran con `> 0` (los reinicios, con una subconsulta `[24h:15s]`), y con el gNB parado el uptime queda «sin datos».
+- **Comprobado contra el Prometheus real:** 1 reinicio, uptime igual a `ps` y disco igual a `df`.
+
+**Textos.** «Reinicios fortuitos» pasa a «Reinicios (24 h)» con la nota «Incluye paradas manuales», porque no se puede distinguir una caída de una parada voluntaria. Además, «1 reinicio» va ahora en singular. Pruebas: 273 pasan.
+
+### 4.34 Arquitectura del proyecto completo con Archify (2026-12-09)
+
+**Qué hay en GitHub.** El proyecto completo no está en una sola rama. Se comprobó con `git fetch`:
+
+| Rama en GitHub | Contenido |
+|---|---|
+| `main` | Núcleo, plantillas y el módulo **Seguridad UE** (PR n.º 1 de un compañero, ya fusionado) |
+| `salud` | Todo el trabajo de Salud de este informe (fases 3 a 6 y las correcciones posteriores) |
+| `feat/asistente` | El módulo **Asistente** (agente LangGraph con un modelo local en Ollama) y `proteger()` movido al núcleo |
+
+**Cómo se analizó.** Sin tocar ninguna rama, se clonó el repositorio en una carpeta temporal y se fusionaron allí las tres ramas. Solo chocó `informe.md`, que es documentación. El resultado, con 162 ficheros, fue el que se leyó y se analizó.
+
+**Entregables en `architecture/`:**
+
+| Fichero | Qué es |
+|---|---|
+| `nemotel-arquitectura.html` | **Vista general** (se abre con doble clic): 14 componentes, 19 relaciones y 3 tarjetas. Cada módulo enlaza con su detalle |
+| `nemotel-salud.html` | **Detalle de Salud**: de la pestaña al router, la fuente real (o la de ejemplo) y cada origen de datos; evaluador y umbrales |
+| `nemotel-seguridad-ue.html` | **Detalle de Seguridad UE**: fuentes de tráfico y registros, reglas de riesgo, modo, historial y control del laboratorio |
+| `nemotel-asistente.html` | **Detalle del Asistente**: el grafo del agente (filtro, modelo, herramientas y aprobación), Ollama, la auditoría y la acción aprobada |
+| `nemotel*.architecture.json` | Las cuatro fuentes (se pueden editar y regenerar) |
+| `analizar.sh` | Abre la vista general con el botón **Code Analysis** (necesita un servidor local, por eso el script) |
+
+Los cuatro diagramas suman **101 referencias a líneas de código** verificadas contra el commit analizado (34 + 23 + 24 + 20), citadas en el componente que origina cada relación. Se navega con los enlaces de los módulos y el botón «Volver al diagrama principal». Se quitó el pie promocional de Archify (`feedback_links: false`).
+
+`.archify/`, la carpeta de trabajo de Archify, está en `.gitignore`. También lo está el informe estático de análisis (`nemotel-analisis-codigo.html`, 3 MB y con rutas locales): se regenera con el script.
+
+**Cómo funciona el botón.** `analizar.sh` arranca `archify start` sobre la rama activa con el diagrama como mapa: cada componente apunta a ficheros, y el análisis relaciona el código con el diagrama. Al pulsar **Code Analysis** salen aros de hallazgos sobre cada módulo, un Atlas de ficheros y dependencias y un Atlas 3D. El script genera una copia temporal del JSON que apunta al commit actual y conserva solo las rutas de los ficheros, de modo que sigue funcionando aunque cambie el código; si faltan módulos en la rama, avisa en vez de fallar. La interfaz del análisis solo está en inglés o chino.
+
+**Resultado del análisis** (adaptador Python: 45 ficheros, unas 5.900 líneas; los tests y el código generado quedan fuera):
+- **12 hallazgos: 0 errores, 2 avisos y 10 informativos**, todos de complejidad de función, y ninguno fuera del diagrama. Los más altos: `observaciones` en `seguridad_ue/collectors/real.py` (31), `_correr` en `asistente/agente.py` (29), `accionar` en `seguridad_ue/router.py` (23), `compactar` en `asistente/herramientas.py` (18) y `_filas_ue` en `salud/collectors/real.py` (17).
+- **No cubierto:** el frontend (41 ficheros de JavaScript, unas 3.900 líneas), porque cada análisis usa un solo lenguaje. Tampoco el YAML de Prometheus, que sale en gris («sin código asociado»).
+
+**Hallazgos de estructura, leyendo el código:**
+- `asistente/herramientas.py` importa de `seguridad_ue.schemas`, contra la regla de `docs/MODULOS.md` (no importar de otros módulos). Lo compartido debería ir en `core/`.
+- Salud (`gnb_ws.py`) y Seguridad UE (`gnb_ues.py`) tienen cada uno su cliente del mismo WebSocket del gNB. El segundo lo reconoce en su documentación y propone moverlo a `core/`.
+- El módulo de Seguridad UE es el único con efecto real sobre el laboratorio (`laboratorio.py`, con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`); el Asistente solo puede proponer y actúa llamando a las rutas de Seguridad UE al aprobar el operador.
+
+**Navegación y análisis en vivo:** el servidor del análisis solo sirve su propia página, por lo que los enlaces a las vistas de detalle solo funcionan en las páginas guardadas; `analizar.sh` los quita de su copia temporal del JSON.
+
+**Limitaciones:** los diagramas describen un estado fusionado que no existe como commit en GitHub (por eso las referencias van en modo `local-only`, sin enlaces web). Se revisaron a mano los cruces de líneas señalados por la comprobación automática (2 en la vista general y 1 en Seguridad UE) y no tapan ningún nodo; Seguridad UE es el diagrama más denso. Siguen sin dibujarse el frontend por dentro, los clientes de Salud y Seguridad UE del WebSocket por separado y el despliegue.
+
+### 4.35 Refactor de las funciones más complejas (2026-12-09)
+
+**Punto de partida.** El análisis de código (sección 4.34) marcó 12 hallazgos de complejidad de función (2 avisos y 10 informativos), repartidos en tres ramas. Cada arreglo se hizo **en la rama donde vive el código** y después se fusionó, sin ramas aparte:
+
+| Rama | Qué se refactorizó | Commit |
+|---|---|---|
+| `salud` | `_filas_ue`, `_comprobaciones` y `_resumen_global` (Salud) | `7713b25` |
+| `main` | `observaciones` y `accionar` (Seguridad UE) | `4ce1cb7` |
+| `feat/asistente` | `_correr`, `_herramientas` y `compactar` (Asistente), y esas mismas funciones de Seguridad UE con `forzar` | `1abd852` |
+
+Luego se fusionaron `main` y `feat/asistente` en `salud` (`75c405e` y `a8e9d5f`). Los únicos conflictos fueron `informe.md` (se conservaron las dos partes) y `accionar` en el router de Seguridad UE (se tomó la versión de la rama del Asistente, que es la completa, con `forzar`).
+
+**Cómo se hizo.** Cada función se dividió en pasos con nombre, sin cambiar el comportamiento:
+- `observaciones`: avisos, UE del laboratorio, UEs de la celda, laboratorio fuera de la celda y bloqueados ausentes.
+- `accionar`: comprobación previa, evaluación del UE, admisión de la acción, motivo y aplicación.
+- `_correr` (el agente): un traductor de eventos que guarda el texto retenido. Sus métodos son generadores para que cada evento salga en el mismo orden que antes.
+- `_herramientas`: la revisión de la acción pedida y la ejecución de las lecturas, por separado.
+- `compactar`: funciones para diccionarios, campos y listas.
+- Salud: una función por UE, las filas del proceso y de las métricas del gNB, y el texto del umbral rebasado compartido entre filas y tarjetas.
+
+**Resultado** (mismo análisis, 45 ficheros de Python):
+
+| | Antes | Después |
+|---|---|---|
+| Hallazgos | 12 (2 avisos y 10 informativos) | **4 (0 avisos, 4 informativos)** |
+| Complejidad máxima de una función | 31 (`observaciones`) | **16** |
+| Pruebas | 429 correctas y 1 omitida | **462 correctas** |
+
+**Un obstáculo que conviene recordar.** Las 33 pruebas del agente se omiten si no está instalado `langgraph`, así que en un entorno sin él no cubren `_correr` ni `_herramientas`. Para refactorizar con red de seguridad se instalaron en `backend/.venv` las tres dependencias que declara `requirements.txt` (`langgraph`, `langchain-core` y `langchain-ollama`), con permiso del usuario.
+
+**Lo que queda** (4 hallazgos informativos, de complejidad 14 a 16): `_recomendacion` (Seguridad UE), `explicar_error` (agente), `revisar_accion_ue` (herramientas) e `intentos` (registros del UE).
+
+**Estado de git tras el trabajo.** `main` local se alineó con `origin/main` (sus dos commits antiguos eran idénticos a los de `salud`, que conserva las versiones reescritas). Se creó la rama local `feat/asistente`, que sigue a la remota. Nada está subido: `main`, `feat/asistente` y `salud` llevan commits locales nuevos.
+
+### 4.36 Verificación de Salud tras el refactor (2026-12-09)
+
+**Alcance.** Comprobar que la pantalla de Salud funciona de punta a punta después de refactorizar (sección 4.35), con datos de ejemplo y con el laboratorio real. Ramas: `salud` con `main` y `feat/asistente` fusionadas.
+
+| Prueba | Resultado |
+|---|---|
+| Pruebas automáticas (`pytest`) | **467 correctas** (las 33 del agente incluidas) |
+| Rutas de Salud con datos de ejemplo: `health`, `meta`, `overview` (15 min y 24 h), `ues`, `comprobaciones`, `process/gnb`, `snapshot` (las cuatro ventanas), `sync` y una ventana inválida (422) | 15 de 15 correctas, sin errores en `errors` |
+| Las mismas rutas con datos reales y el laboratorio completo en marcha | 15 de 15 correctas; estado global «Aviso» por la temperatura del SoC |
+| Contraste con el sistema (laboratorio real) | RAM del gNB 17,6 % (coincide con `VmRSS`), disco 48,66 % (coincide con `df`), uptime del gNB 3 min 34 s (igual que `ps`) |
+| Pantalla en el navegador (1440 px): cuatro tarjetas, cuatro gráficas, ventanas En vivo, 15 min, 1 h y 24 h, pausa con la barra espaciadora, «Sincronizar» (aviso «Sincronizado con las fuentes»), cambio de tema | Correcto, **sin errores de consola** y sin el chip «Datos de ejemplo» |
+
+**Tres fallos encontrados y corregidos** (commit `765fc13`):
+
+1. **Prometheus ciego otra vez tras arrancar el equipo.** El diario del sistema registró «Time jumped backwards» a las 13:04 y los contenedores habían arrancado a las 14:03: el reloj iba **una hora adelantado** al arrancar. La ventana de muestras fuera de orden de 30 minutos (sección 4.29) no bastaba y Prometheus descartaba todo («out of bounds»). **Arreglo:** ventana de **2 h** en `deploy/prometheus/prometheus.yml`; con ella volvió a ingerir datos al momento. **Causa probable de fondo:** el equipo tiene Windows y Linux (particiones NTFS) y Windows guarda el reloj de hardware en hora local; Linux lo lee como UTC y avanza una hora hasta que NTP lo corrige. Es una hipótesis, no está confirmada. Dos soluciones en el equipo (no se aplicó ninguna, requieren `sudo` o cambios en Windows): `sudo timedatectl set-local-rtc 1 --adjust-system-clock`, o poner en Windows `RealTimeIsUniversal=1` en el registro.
+2. **Uptime del gNB negativo** («−1 h 2 m 27 s» en pantalla): la hora de arranque que guarda Prometheus también estaba adelantada. **Arreglo:** el uptime se calcula con `/proc` (uptime del equipo menos el arranque del proceso, en ticks), que no depende del reloj; si el gNB no fuera local, un valor negativo de Prometheus se descarta. Cuatro pruebas nuevas.
+3. **El refactor no rompió nada**, y las pruebas del agente solo se ejecutan con `langgraph` instalado (sección 4.35).
+
+**Observaciones que no son fallos de Salud:**
+- **El UE no se registró** en esta prueba. Su registro muestra «Sending Registration Request» a las 12:53:50 y «Cell Selection - Completed with failure», y el gNB completó `NG Setup` a las 12:53:51: el UE arrancó **antes** de que el gNB estuviera listo. Causa: `arm-lab` espera tiempos fijos (12 s para el gNB y 20 s para el UE), y el gNB tarda unos 8 s. Con ZMQ el UE solo se engancha a un gNB recién arrancado y listo. Salud lo refleja bien («UEs en celda: 0»); habría que reiniciar el UE. Es el argumento principal de la sección 4.37.
+- **Las gráficas de 1 h y 24 h** no aparecen en las tarjetas del gNB y del core si el proceso lleva menos que el paso de la consulta (2 y 48 min). Es lo esperado (no hay suficientes puntos).
+
+**Sin verificar todavía:** la tabla de UEs y su tráfico con el UE registrado (hay que reiniciar el UE con `sudo`) y la retención de 24 h (solo hay datos desde el arranque).
+
+**Informe propio de Salud.** Se pidió separar el informe de Salud si al subir había conflictos con el trabajo de los compañeros. Se simuló la fusión de `salud` con `origin/main` y con `origin/feat/asistente` (`git merge-tree`): **0 ficheros en conflicto**, así que se mantiene un único `informe.md`. El riesgo está en que varias ramas añadan entradas al final del registro de avance (ya chocó dos veces al fusionar). Si vuelve a ocurrir, se crearía `informe-salud.md` y cada compañero tendría el suyo.
+
+### 4.37 Arrancar y parar el laboratorio desde la app (investigación, 2026-12-09)
+
+**Petición.** Un botón dentro de la app para arrancar o parar el gNB o el core, accesible y seguro para el administrador de la red.
+
+> [!info] Actualización
+> Esta sección es la investigación. El administrador propuso una variante que no estaba entre las opciones (la **F**): que cada acción abra una terminal en el equipo y pida la contraseña de `sudo`. **Se implementó esa variante: ver la sección 4.38.**
+
+#### Qué existe ya
+
+El módulo Seguridad UE (de un compañero) ya trae un **panel «Control del laboratorio»** con iniciar, parar y reiniciar el core, el gNB y el UE, más «Preparar red» (`seguridad_ue/laboratorio.py` y `frontend/js/modules/seguridad-ue/laboratorio.js`). Lo que hace bien:
+
+| Protección | Cómo |
+|---|---|
+| Secuencia correcta | Iniciar el UE reinicia el gNB si no es «nuevo» (con ZMQ el UE necesita un gNB recién arrancado); iniciar el gNB exige el core; parar el gNB para antes el UE |
+| Espera a que esté listo | Espera «gNB started» y la asociación N2 con el AMF (`ss -Sn`, puerto 38412), hasta 90 s; después, la IP del UE |
+| Parada ordenada | `SIGINT` (como Ctrl+C) y, si en 10 s no termina, `SIGKILL`; nunca Ctrl+Z |
+| Una acción cada vez | Cerrojo: otra petición recibe 409 «hay otra acción en curso» |
+| Lista cerrada de acciones | Un `Enum` (`AccionLab`); la API no acepta nada más |
+| Triple puerta | Solo con datos reales, `NEMOTEL_SEGURIDAD_CONTROL=1` y el backend como root; si no, 403 con el motivo (hoy lo devuelve `GET /control`: «desactivado») |
+| Origen y cabecera | `proteger()`: solo desde este equipo y con `X-Nemotel: 1` (frena el CSRF y el «DNS rebinding») |
+| Auditoría | Cada acción queda en el historial SQLite, con su resultado |
+| Interfaz | Botones con `aria-disabled` y su motivo; los que paran piden confirmar pulsando dos veces |
+
+El panel muestra el estado (`core`, `gnb`, `n2`, `ue`, IP del UE) y el progreso (`mensaje`).
+
+#### Qué falta o es arriesgado
+
+1. **Está en otra pestaña.** El administrador ve «gNB detenido» en Salud y tiene que ir a Seguridad UE para arrancarlo.
+2. **Exige ejecutar toda la API como root** (`sudo`). Cualquier fallo en cualquier módulo (la interfaz, el Asistente con su modelo, las dependencias) se ejecutaría con privilegios de root. Además los ficheros que crea root (bases de datos) dan problemas al volver a arrancar sin `sudo`.
+3. **Sin autenticación ni roles.** `proteger()` solo comprueba el origen local y una cabecera: cualquier usuario o proceso local del equipo puede parar el gNB.
+4. **Comandos con `shell=True` y cadenas con valores de configuración** (`f"cd {ruta} && docker compose up -d 5gc"`). Hoy esos valores vienen de variables de entorno de confianza, pero si algún día los pudiera tocar una pantalla de ajustes o el Asistente, sería una inyección de comandos.
+5. **Parar no avisa de las consecuencias.** Parar el core desconecta el gNB y los UEs; la confirmación es solo «pulsa otra vez».
+6. **Una parada voluntaria se ve como un fallo.** Salud pondría «Proceso gnb: Detenido» en crítico tras una parada del administrador (alerta falsa).
+7. **El Asistente puede proponer estas acciones** (control del laboratorio). Siguen exigiendo la aprobación del operador y las mismas puertas, pero conviene que cualquier mejora de seguridad las cubra también.
+
+#### Por qué hace falta root (hoy)
+
+Los scripts `arm-*` usan `sudo` para `gnb`, `srsue`, `ip netns exec`, `tc` y `docker`. Qué se puede evitar:
+
+- **Core (Docker):** el usuario ya está en el grupo `docker`, así que `docker compose` no necesita root (se comprobó el 2026-12-03 al reiniciar el core).
+- **gNB:** no está claro qué exige root (¿prioridad de tiempo real, red, SCTP?). Habría que probar con capacidades (`setcap`) en lugar de root. Pendiente de investigar.
+- **UE:** el espacio de red `ue1` (`ip netns exec`) y la interfaz `tun_srsue` sí necesitan privilegios de red.
+
+#### Opciones para dar privilegios con seguridad
+
+| Opción | Cómo | A favor | En contra | Esfuerzo |
+|---|---|---|---|---|
+| **A. Todo como root** (hoy) | `sudo uvicorn …` | Ya funciona | Máxima superficie de ataque; ficheros de root; solo para desarrollo | Ninguno |
+| **B. `sudoers` con órdenes exactas** | `NOPASSWD` solo para scripts fijos (p. ej. `arm-gnb-start`) | Sencillo, sin demonio | Frágil con argumentos; difícil de mantener | Bajo |
+| **C. Unidades de systemd + polkit** | `nemotel-core`, `nemotel-gnb` y `nemotel-ue` como servicios; una regla polkit permite al grupo `nemotel` arrancarlos y pararlos; el backend usa `systemctl start/stop` sin root | Mínimo privilegio; el orden y las dependencias los gestiona systemd (`Requires=`, `After=`); registros en `journalctl`; reinicio ordenado; estándar de Linux | Más piezas que instalar; requiere systemd (el equipo tiene la 255); la espera «gNB listo» va en `ExecStartPost` | Medio |
+| **D. Ayudante privilegiado** | Un pequeño servicio de root escucha en un socket Unix (`0660 root:nemotel`) y solo acepta nombres de acción de una lista cerrada | Muy controlable; sirve sin systemd | Código nuevo que mantener y auditar | Medio-alto |
+| **F. Terminal con contraseña de sudo** (elegida por el administrador) | La API no tiene privilegios; cada botón abre una terminal que ejecuta `scripts/lab.sh` y pide la contraseña de `sudo` siempre | Sin root en la API; la contraseña no pasa por la web; quien solo tiene la página no puede actuar; sin instalar nada en el sistema | Exige una sesión gráfica en el equipo del laboratorio; una persona debe estar delante para escribir la contraseña | Medio (hecho) |
+| **E. gNB en un contenedor** | `docker` (grupo `docker`) con capacidades concretas | Aísla | El UE y `netns` siguen necesitando privilegios; mucha reconfiguración | Alto |
+
+**Recomendación: C** (systemd + polkit) para el despliegue estable, y **mantener lo actual (A) solo en desarrollo**. Si no se quiere depender de systemd, **D** como alternativa.
+
+#### Diseño propuesto
+
+```mermaid
+flowchart LR
+    A[Administrador<br/>en el navegador] -- clic y confirmación --> B[Salud:<br/>tarjetas del gNB y del core]
+    B -- POST /api/laboratorio/acciones<br/>X-Nemotel y credencial --> C[API FastAPI<br/>sin privilegios]
+    C -- lista cerrada de acciones --> D[Servicio de control<br/>compartido en core/]
+    D -- systemctl start / stop --> E[systemd + polkit]
+    E --> F[nemotel-core]
+    E --> G[nemotel-gnb]
+    E --> H[nemotel-ue]
+    D --> I[(Historial SQLite:<br/>quién, qué, cuándo, resultado)]
+    C -- estado y progreso cada 1 s --> B
+```
+
+**Pasos, de menor a mayor esfuerzo:**
+
+1. **Compartir el control (rápido).** Mover la lógica de `laboratorio.py` a un servicio común en `app/core/`, o a un módulo nuevo `/api/laboratorio` (la guía `docs/MODULOS.md`, sección 10, ya proponía un servicio de acciones compartido y prohíbe que un módulo importe de otro). Salud, Seguridad UE y el Asistente lo usarían. Sin cambiar permisos todavía.
+2. **Botones en Salud.** En la tarjeta del gNB y del core: *Iniciar*, *Parar* y *Reiniciar*, más «Arrancar laboratorio» (core → gNB → UE) y «Parar todo» (UE → gNB → core). Habilitados según el estado (iniciar el gNB solo si el core está en marcha) y con el motivo cuando no se puedan usar.
+3. **Mantenimiento.** Que el backend recuerde «parado por el operador» y Salud lo muestre como estado propio (no crítico) hasta que se vuelva a arrancar. Así se evita la alerta falsa y se resuelve el punto abierto de que «Reinicios» incluya paradas manuales.
+4. **Quitar root de la API** (opción C o D) y sustituir `shell=True` por listas de argumentos.
+5. **Autenticación.** Primero una credencial para operar (un token en el entorno o un PIN), después roles: *lectura* (ver), *operador* (arrancar y reiniciar) y *administrador* (parar el core).
+
+**Criterios de seguridad que debe cumplir el botón:**
+
+- Solo acciones de una lista cerrada, sin texto libre; nunca construir órdenes con cadenas.
+- Solo desde este equipo, con `X-Nemotel` (ya existe) y, en el paso 5, con credencial y rol.
+- Una acción cada vez, con tiempo máximo, y siempre reversible (parar ↔ iniciar).
+- Confirmación con **consecuencias**: «se desconectarán N UEs» (Salud ya conoce el recuento) y, para el core, confirmación escrita o mantener pulsado.
+- Toda acción auditada: acción, usuario, hora, resultado.
+- Que el Asistente solo pueda proponerlas y las apruebe una persona (ya ocurre).
+
+**Accesibilidad (para el administrador):** controles con etiqueta y motivo cuando estén deshabilitados (patrón `aria-disabled` que ya usa la app); el progreso de la secuencia en una región `aria-live`; confirmación con teclado y foco controlado; el estado nunca solo por color.
+
+**Pruebas:** la lógica ya admite simular `sh` y `lanzar_proceso`, así que se puede probar sin laboratorio. Faltaría una prueba de extremo a extremo en el laboratorio (arrancar y parar de verdad) y probar el rechazo sin credencial.
+
+#### Preguntas abiertas para el administrador
+
+- ¿`gnb` necesita root de verdad? (probar con `setcap` o con una unidad de systemd)
+- ¿Quién opera la red: una sola persona o varias? Decide si hacen falta roles ya.
+- ¿El backend y el laboratorio estarán siempre en el mismo equipo? (todo lo anterior lo supone)
+- ¿Se admite instalar unidades de systemd y una regla polkit en el equipo del laboratorio?
+
+### 4.38 Arrancar, parar y reiniciar desde Salud con contraseña de sudo (implementado, 2026-12-09)
+
+**Qué se pidió.** Que arrancar y parar el core, el gNB y el UE desde la app exija la contraseña de `sudo`, abriendo una terminal para que solo el administrador pueda hacerlo, y poder **reiniciar** una pieza o **toda la arquitectura** de forma rápida.
+
+**Cómo funciona.**
+
+```mermaid
+sequenceDiagram
+    actor A as Administrador
+    participant W as Pantalla de Salud
+    participant API as API (sin privilegios)
+    participant T as Terminal del equipo
+    participant S as scripts/lab.sh
+    A->>W: pulsa «Reiniciar todo»
+    W->>A: diálogo con las consecuencias
+    A->>W: confirma
+    W->>API: POST /api/laboratorio/acciones/reiniciar_todo
+    API->>T: abre la terminal con lab.sh (lista de argumentos, sin shell)
+    T->>S: ejecuta la acción
+    S->>A: pide la contraseña de sudo (siempre)
+    A->>S: la escribe (no pasa por la API)
+    S->>S: core → gNB → UE con esperas reales
+    S-->>API: estado.json: esperando_clave, en_curso, ok o error
+    API-->>W: GET /estado cada 1 s mientras hay una acción
+    W-->>A: progreso y resultado
+```
+
+**Las piezas:**
+
+| Pieza | Qué hace |
+|---|---|
+| `scripts/lab.sh` | Ejecuta las acciones (12 al principio; 14 con varios UEs, sección 4.39). Pide la contraseña **siempre** (`sudo -k` antes y después, para que una contraseña recién usada no sirva para la siguiente acción). Escribe el progreso en `estado.json` y cada acción en `Logs/nemotel_control.log` con el usuario |
+| `backend/app/modules/laboratorio/` | Módulo nuevo e independiente (no toca el de Seguridad UE). `lectura.py` lee el estado sin privilegios (`docker inspect`, `pgrep`, `ss`); `terminal.py` abre la terminal; `progreso.py` lee `estado.json`; `router.py` expone `GET /estado` y `POST /acciones/{accion}` |
+| `frontend/js/modules/salud/control.js` | Panel «Control del laboratorio» en Salud, con diálogo de confirmación y seguimiento del progreso |
+| `core/api.js` | `postAccion()` compartido: lleva la cabecera `X-Nemotel` y expone el motivo del error (`ApiError.detail`) |
+
+**Las acciones** (lista cerrada): `iniciar`, `parar` y `reiniciar`, cada una para `core`, `gnb`, `ue` y `todo`, y `iniciar_ues` y `parar_ues` para todos los UEs (añadidas en la 4.39). La API, la interfaz y el script comparten esa lista, y hay pruebas que fallan si dejan de coincidir.
+
+**Orden y reglas** (heredadas del control de Seguridad UE y de los scripts `arm-*`):
+- **Iniciar todo:** core, gNB y UE. **Parar todo:** UE, gNB y core.
+- El gNB espera «gNB started» y la asociación N2 con el AMF (hasta 90 s); el UE espera su dirección IP y crea su ruta.
+- Con la radio ZeroMQ el UE solo se registra contra un gNB **recién arrancado**: iniciar el UE reinicia el gNB si ya había tenido un UE (o si no se sabe, p. ej. si lo lanzó `arm-lab`). Esto evita justo la carrera que se vio el 2026-12-09 (sección 4.36).
+- **Reiniciar el core** para antes el UE y el gNB y vuelve a lanzar los que estaban en marcha; **reiniciar el gNB** vuelve a lanzar el UE si estaba en marcha.
+- Parar es como Ctrl+C (`SIGINT`) y, si en 10 s no termina, `SIGKILL`; nunca Ctrl+Z.
+- `gnb` y `srsue` corren en sesiones de `tmux` de root (`nemotel-gnb` y `nemotel-ue`): tienen su terminal y siguen vivos al cerrar la ventana. Para verlos: `sudo tmux attach -t nemotel-gnb`.
+
+**Seguridad:**
+
+| Medida | Cómo |
+|---|---|
+| Sin root en la API | Solo lee el estado y abre la terminal; no ejecuta nada con privilegios |
+| Contraseña siempre | `sudo -k` y `sudo -v` al empezar; `sudo -k` al terminar. La contraseña la escribe una persona en la terminal y no pasa por la web ni la API |
+| Sin la contraseña no pasa nada | Si se cierra la terminal o falla, el script sale sin hacer nada y la pantalla lo dice |
+| Origen y cabecera | `proteger()`: solo desde este equipo, con `X-Nemotel: 1` y comprobando la cabecera `Host` (frena CSRF y «DNS rebinding») |
+| Lista cerrada | La API acepta solo valores de `Accion`; el script vuelve a comprobarlos |
+| Sin inyección de comandos | La terminal se lanza con una **lista de argumentos** (sin shell) y el script es el del repositorio, no viene de la petición |
+| Una acción cada vez | `flock` en el script y comprobación en la API (409) |
+| Solo con datos reales | Con datos de ejemplo responde 403 con el motivo |
+| Estado privado | Carpeta `…/nemotel-control-<uid>` con permisos 0700 |
+| Auditoría | Fecha, usuario, acción y resultado en `Logs/nemotel_control.log` |
+| Terminal cerrada a medias | La API lo detecta (el proceso del script ya no existe) y lo marca como error |
+
+**Interfaz** (pantalla de Salud, entre las tarjetas y la inspección del proceso):
+- Una fila **«Toda la arquitectura»** (Iniciar todo, Parar todo, Reiniciar todo) y una por pieza: **Core**, **gNB** y **UE** (Iniciar, Parar, Reiniciar).
+- Cada fila muestra el estado (siempre con texto, no solo color), «AMF: Conectado» en el gNB y «Parado desde la app» si la última acción lo paró (distingue una parada voluntaria de una caída).
+- Los botones que no proceden quedan deshabilitados y **dicen por qué** («Necesita el core en marcha», «Ya está parado»).
+- Las acciones que paran algo piden confirmación en un diálogo que **explica las consecuencias**, incluidos cuántos UEs se desconectarán, y avisa de que se abrirá una terminal con contraseña. El foco empieza en «Cancelar» y Esc cancela.
+- Mientras se espera la contraseña o se ejecuta, todos los botones quedan bloqueados y una región `aria-live` anuncia el progreso («Esperando la contraseña de sudo…», cada paso y el resultado, con el usuario). Al terminar sale un aviso.
+- El panel lee el estado cada 5 s en reposo y cada 1 s mientras hay una acción.
+
+**Cómo se probó:**
+
+| Prueba | Resultado |
+|---|---|
+| `scripts/lab.sh` con ejecutables falsos (`sudo`, `docker`, `tmux`, `pgrep`, `ip`…): orden de las operaciones, contraseña, cerrojo, estado | **25 pruebas** correctas |
+| API: estado, apertura de la terminal, progreso, 403 (origen remoto, sin cabecera, «DNS rebinding», datos de ejemplo), 409, 422 | **32 pruebas** correctas |
+| Interfaz (estáticas): API y cabecera, acciones idénticas a las de la API, diálogo accesible, motivos | 4 pruebas correctas |
+| Suite completa | **528 pruebas** correctas |
+| Pantalla en el navegador con un laboratorio **simulado** que ejecuta el `lab.sh` real con ejecutables falsos: «Reiniciar todo», «Parar UE» con la terminal cerrada a los 2 s | Correcto: espera de la contraseña, pasos, resultado, botones bloqueados, y «Se cerró la terminal sin introducir la contraseña: no se ha hecho nada» con el UE intacto |
+| Laboratorio **real**, solo lectura: la API (sin privilegios) frente a `docker`, `pgrep` y `ss` | Coincide: core, gNB, UE y N2 en marcha. Una acción inválida en el script real sale con error sin tocar nada |
+
+**Lo que NO se ha probado** (hay que hacerlo en el laboratorio, con tu contraseña):
+- Arrancar, parar y reiniciar de verdad: no se ejecutó ninguna acción real, porque exige `sudo` y no se debe parar el laboratorio en marcha para una prueba.
+- Que `gnome-terminal` se abra y acepte la contraseña desde el navegador (la apertura se probó con simulaciones del lanzador).
+- Que `gnb` y `srsue` funcionen dentro de una sesión de `tmux` de root igual que bajo `arm-lab`.
+
+**Limitaciones:**
+- Hace falta una **sesión gráfica** en el equipo donde corre el backend y una terminal (`gnome-terminal`, `konsole`, `xfce4-terminal` o `xterm`). Si no hay, la API responde 503 con el comando para ejecutar a mano.
+- Alguien debe estar delante del equipo para escribir la contraseña: es lo que se buscaba.
+- El panel de control de Seguridad UE sigue existiendo, aparte y ejecutando la API como root (`NEMOTEL_SEGURIDAD_CONTROL=1`). Hay dos paneles con lógica parecida; convendría unificarlos.
+- El Asistente propone acciones sobre el control de Seguridad UE, no sobre este módulo.
+- La evaluación global de Salud sigue marcando «Proceso gnb: Detenido» como crítico tras una parada voluntaria (la pantalla de control sí dice «Parado desde la app»).
+
+**Cómo se usa:** abrir Salud, bajar al panel «Control del laboratorio», pulsar la acción, confirmar en el diálogo y escribir la contraseña de `sudo` en la terminal que se abre. Con datos de ejemplo (`scripts/arrancar.sh --mock`) el panel sale deshabilitado con su motivo; con datos reales (`scripts/arrancar.sh`) funciona sin ejecutar la API como root.
+
+### 4.39 Varios UEs (varios srsUE) en el control (2026-12-09)
+
+**Petición.** El administrador creará **varios srsUE**. Hasta ahora el control asumía un solo UE: buscaba el proceso por el nombre `srsue` (así, «Parar UE» habría parado **todos**), tenía una sola configuración, un solo espacio de red (`ue1`) y una sola sesión de `tmux`.
+
+**Cómo se modela un UE.** Cada configuración de srsue es un UE:
+
+| Qué | Cómo |
+|---|---|
+| Descubrimiento | Las configuraciones que cuadran con `NEMOTEL_UE_CONFIGS` (un patrón) o, por defecto, `<laboratorio>/Config/ue_zmq*.conf` (hoy `~/arm/Config/ue_zmq*.conf`). El script y la API usan el mismo criterio |
+| Identificador | El `netns` de la sección `[gw]` (`ue1`, `ue2`…): cada UE necesita el suyo. Se ignora una configuración sin `netns`, con uno repetido o con caracteres que no sean letras, números, `_` y `-` (se avisa; el valor raro se descarta entero, no recortado) |
+| Cómo se reconoce el proceso | Por su **línea de órdenes completa** (`pgrep -f -x "srsue /ruta/ue_zmq_2.conf"`), no por el nombre. Parar un UE solo señala a ese proceso. Se comprobó en el laboratorio real que el `srsue` lanzado por `arm-lab` coincide con ese patrón, así que también se reconoce y se puede parar |
+| Sesión de `tmux` y registro | `nemotel-ue-<id>` y `Logs/ue_<id>_consola.log` |
+| Red | El `netns` de cada UE, la ruta a la subred de UEs (compartida) y, dentro del `netns`, una ruta por defecto cuya puerta de enlace se deduce de la IP del UE (`10.45.1.x` → `10.45.1.1`; el UPF tiene la `.1` de cada subred) |
+
+**Las acciones.** `iniciar_ue`, `parar_ue` y `reiniciar_ue` llevan el UE (`lab.sh iniciar_ue ue2`, y en la API `POST /api/laboratorio/acciones/iniciar_ue?ue=ue2`); si solo hay un UE no hace falta, y con varios es obligatorio. Nuevas: `iniciar_ues` y `parar_ues` (todos). `iniciar_todo`, `parar_todo` y los reinicios del core y del gNB ya tratan todos los UEs: parar el gNB o el core para antes todos los UEs, y reiniciarlos vuelve a lanzar los que estaban en marcha.
+
+**La regla del «gNB recién arrancado», con varios UEs.** Con ZMQ el UE solo se registra contra un gNB recién arrancado, pero reiniciar el gNB desconecta a los demás. Por eso:
+- Con **ningún** otro UE en marcha se mantiene la regla de siempre (si el gNB ya tuvo un UE, se reinicia antes).
+- Con **otros UEs en marcha NO se reinicia el gNB**: el UE entra en el gNB que hay, el mensaje lo dice («el gNB no se reinició para no desconectar a: ue1») y si no llega a registrarse el error lo recuerda. «Iniciar todos» arranca un gNB nuevo una vez y lanza los UEs uno detrás de otro.
+
+**API.** `GET /estado` añade `ues` (cada UE con su `id`, su IMSI y si está en marcha; el campo `ue` pasa a significar «alguno en marcha») y `accion_ue`. Rechaza con 422: un UE que no existe, un identificador con caracteres raros, falta de `ue` cuando hay varios, y el parámetro `ue` en acciones que no son de un UE.
+
+**Interfaz.** Con un solo UE, la fila «UE» de siempre. Con varios, un grupo **«Todos los UEs»** (Iniciar todos, Parar todos) y debajo una fila por UE con su IMSI («UE ue1», «UE ue2»…), cada una con Iniciar, Parar y Reiniciar. «Parado desde la app» solo sale en el UE parado. El diálogo explica la consecuencia propia de cada caso («Se parará solo el UE ue1… Los demás UEs no se tocan»; «Hay otros UEs en marcha: el gNB NO se reiniciará»). Las filas de los UEs se rehacen solo cuando cambia la lista, para no perder el foco.
+
+**Cómo añadir un UE** (hay que hacerlo en el laboratorio; NEMOTEL lo detecta solo):
+1. Copiar `~/arm/Config/ue_zmq.conf` a, por ejemplo, `ue_zmq_2.conf`.
+2. Cambiar en ella el `imsi` y sus claves, y darlo de alta en la base de suscriptores del core (como en la guía del laboratorio).
+3. Poner un `netns` propio (`netns = ue2`) en `[gw]`. `ip_devname` puede repetirse porque cada UE vive en su `netns`.
+4. Darle sus propios puertos ZMQ en `device_args` (ver la limitación siguiente).
+5. Recargar el panel: aparece una fila nueva.
+
+**Limitación importante de la radio ZMQ (sin confirmar en la guía del laboratorio).** El gNB usa un único par de puertos (`tx 2000` y `rx 2001`) y cada UE refleja ese par: ZMQ es **punto a punto**. Para varios UEs contra un mismo gNB, lo que recuerdo de la documentación de srsRAN es que hace falta un *broker* (un intermediario de GNU Radio) que reparta las señales, con puertos distintos por UE. **GNU Radio no está instalado en este equipo y NEMOTEL no monta el broker**: solo arranca y para los procesos. Alternativas si no se quiere el broker: otro emulador de UEs o UEs reales con SDR. Es lo primero que habría que comprobar antes de contar con varios UEs registrados a la vez.
+
+**Pruebas:**
+
+| Prueba | Resultado |
+|---|---|
+| `scripts/lab.sh` con ejecutables falsos, ahora con tres UEs: descubrimiento, UE obligatorio, parar uno sin tocar a los demás, no reiniciar el gNB con otros UEs en marcha, iniciar y parar todos, orden de `iniciar_todo` y `parar_todo`, reinicio del gNB que relanza los UEs, valores raros | **46 pruebas** (antes 25) |
+| API: descubrimiento, estado por UE, `?ue=`, rechazos (422), un solo UE, la terminal recibe el UE | **45 pruebas** (antes 32); se hicieron herméticas (no leen `~/arm`) |
+| Interfaz: acciones idénticas a las de la API y las del script, `?ue=`, claves únicas por pieza y acción | 6 pruebas de control |
+| Suite completa | **564 pruebas** correctas |
+| Pantalla con un laboratorio simulado de 3 UEs (`lab.sh` real con ejecutables falsos): «Iniciar» `ue2` con `ue1` en marcha | Una sola orden con efecto (la sesión de `tmux` de `ue2`), **ninguna señal** al gNB ni a `ue1`; `ue2` con IP `10.45.1.3` |
+| «Parar» `ue1` | Una sola señal, dirigida a su configuración; `ue2` y el gNB siguen en marcha; «Parado desde la app» solo en `ue1` |
+
+Las pruebas encontraron un fallo real: con `netns = ue;3` el script y la API se quedaban con la parte válida («ue») en vez de rechazar el valor entero. Corregido.
+
+**Lo que NO se ha probado:** arrancar dos `srsue` de verdad contra el gNB (falta el broker y no se ejecutó ninguna acción real); que un segundo UE llegue a registrarse.
+
+**Limitaciones y pendiente:**
+- Las acciones de **Seguridad UE** (limitar y bloquear) siguen aplicándose solo al UE del laboratorio; habría que asociar cada UE a su `netns` por IMSI.
+- La evaluación global de Salud sigue sin distinguir una parada voluntaria de una caída.
+- Los registros pasan a llamarse `ue_<id>_consola.log` (el panel de Seguridad UE usa el suyo).
+- La línea de órdenes se compara como patrón de `pgrep -f -x`: los puntos de una ruta valen como comodines (inofensivo, pero no es una comparación literal).
+- Añadir un UE más tarde no reinicia el gNB; si el broker lo exige, habrá que reiniciarlo a mano.
+
+### 4.40 Módulo Logs: registros y capturas del laboratorio con filtros rápidos (2026-12-09)
+
+**Petición.** Ver en NEMOTEL los registros de los bloques del laboratorio (sobre todo el gNB y el core) y decidir cómo revisar los UEs. Además, **filtros preparados de un solo clic**, basados en los filtros de Wireshark que se configuraron al instalar el laboratorio y en la información de los paquetes. El frontend se hizo con las skills de UI y UX, y el funcionamiento se verificó con las herramientas de ECC.
+
+**Resumen.** Hay un módulo nuevo, `logs`, en solo lectura, con dos vistas que comparten los filtros rápidos:
+- **Registros:** eventos del gNB, del core, de cada UE y de las acciones del operador. Se interpretan, se filtran por nivel, capa, fuente y texto, y los repetidos se agrupan.
+- **Capturas · Wireshark:** los PCAP del gNB y de cada UE, decodificados con `tshark` con los mismos ajustes que Wireshark en la instalación. Muestra la tabla de paquetes y el árbol de protocolos (`tshark -V`).
+
+Un clic en un filtro rápido («Registro del UE», «Sesión PDU»…) filtra a la vez las líneas de los registros y, en la captura, aplica el filtro de Wireshark del mismo procedimiento.
+
+#### 4.40.1 De dónde salen los datos
+
+`fuentes.py` lo descubre todo a partir de la configuración del laboratorio. Las rutas no están fijadas en el código:
+
+| Fuente (id) | Bloque | Origen | Cómo se encuentra |
+|---|---|---|---|
+| `gnb` | gNB | `Logs/gnb.log` (srsRAN/OCUDU) | `log.filename` de `Config/gnb_zmq.yaml` |
+| `gnb.consola` | gNB | `Logs/gnb_consola.log` | Registro de la sesión `tmux` del control (sección 4.38) |
+| `core` | Core | `docker logs --tail` del contenedor de Open5GS | `NEMOTEL_CORE_CONTAINER` (por defecto `open5gs_5gc`) |
+| `ue.<id>` | UE | El `[log] filename` de cada `ue_zmq*.conf` | Un UE por configuración, identificado por su `netns` (como en la sección 4.39) |
+| `ue.<id>.consola` | UE | `Logs/ue_<id>_consola.log` | Registro de la consola de srsue |
+| `control` | Control | `Logs/nemotel_control.log` | Las acciones de arranque y parada del operador |
+
+| Captura (id) | Contenido | Cómo se encuentra |
+|---|---|---|
+| `gnb.mac` | MAC-NR del gNB (DLT 157) | `pcap.mac_enable` / `mac_filename` |
+| `gnb.ngap` | NGAP entre el gNB y el AMF (DLT 152) | `pcap.ngap_enable` / `ngap_filename` |
+| `ue.<id>.mac` | MAC-NR del UE | `[pcap] mac_nr_filename` |
+| `ue.<id>.nas` | NAS 5GS del UE (DLT 148) | `[pcap] nas_filename` |
+
+Variables para cambiar las rutas: `NEMOTEL_LAB_DIR`, `NEMOTEL_LAB_CONFIG`, `NEMOTEL_LAB_LOGS`, `NEMOTEL_GNB_CONFIG`, `NEMOTEL_UE_CONFIGS` y `NEMOTEL_CORE_CONTAINER`.
+
+Una captura desactivada aparece como «desactivada» y una que aún no existe como «no existe», cada una con un mensaje que explica qué hacer. Si la configuración de un UE no da rutas, se buscan en la carpeta `Logs` del laboratorio y no en `/tmp`, para no leer un fichero que cualquier usuario del equipo podría haber creado.
+
+#### 4.40.2 Formatos e intérpretes (`parsers.py`)
+
+| Formato | Ejemplo | Qué se saca |
+|---|---|---|
+| srsRAN/OCUDU (gNB y UE) | `2026-12-09T17:06:15.300000 [RLC     ] [E] ue=0 DRB1 UL: Max number…` | Fecha UTC, capa, nivel (`D/I/W/E`) y el slot entre corchetes, que se separa del mensaje. Las líneas sin cabecera (el volcado de configuración) continúan el evento anterior |
+| Open5GS (core) | `12/09 17:06:15.123: [amf] WARNING: … (../src/amf/x.c:12)` | Quita los colores ANSI y la referencia al código fuente. La fecha no trae año: se deduce, y si quedara en el futuro se toma el año anterior. `FATAL` es crítico |
+| Consola de srsue y del gNB | `Attaching UE…`, `PDU Session Establishment successful. IP: 10.45.1.2` | Nivel deducido del texto. Las tablas de métricas pasan a `debug` |
+| Control | `… usuario=lab accion=parar_ue resultado=ok …` | `resultado` distinto de `ok` es grave |
+
+Niveles comunes, de `app.core.estado`: crítico, grave, aviso, info y depuración.
+
+**Agrupar repetidos.** Dos líneas son la misma si coinciden en fuente, nivel, capa y mensaje una vez cambiados por `#` los números, los valores hexadecimales y los UUID. Así, «Retry registration with NRF» del core, que lleva el UUID de cada función, se agrupa en una sola fila con `×N`, la primera fecha y la última.
+
+#### 4.40.3 Leer un registro que crece 15-20 MB por minuto (`incremental.py`)
+
+El `gnb.log` real tiene **41,9 MB**, y casi todo son líneas de PHY, SCHED y MAC (una por slot). Leerlo entero en cada petición no es viable, así que se hace así:
+
+1. **Lectura incremental:** la primera consulta lee la ventana final del fichero (48 MB si el ruido de radio está oculto, 8 MB si no). Las siguientes solo leen los bytes añadidos desde entonces. El id de cada evento es su posición en bytes (`gnb:1234567`), estable entre lecturas.
+2. **El ruido se descarta al leer:** cuando «Ocultar ruido de radio» está activo, las cabeceras de PHY, SCHED, MAC, FAPI y OFH se apartan sin interpretarlas, con una comparación rápida de la capa, antes de la expresión regular.
+3. **Detecta un fichero nuevo** si cambia el inodo, si el fichero encoge o si se reescribe en el mismo sitio (srsRAN lo hace al arrancar). Para el último caso guarda una huella de los primeros 64 bytes leídos.
+4. **Límites de memoria:** 60.000 eventos por fichero y 200.000 en todo el módulo. Los estados menos usados se olvidan.
+5. **Cerrojo:** FastAPI atiende las rutas síncronas en varios hilos. Dos pestañas que consultan a la vez no duplican líneas (hay una prueba con 8 hilos).
+
+| Medida (laboratorio real) | Antes | Ahora |
+|---|---|---|
+| `GET /eventos` (todas las fuentes) | 1,8 s, y no llegaba al arranque del gNB | **0,16 s**, y la siguiente 0,14 s |
+| Cuánto del gNB se lee | 8 MB | **41,9 MB** (el fichero entero) |
+| Eventos tras filtrar (por defecto) | — | 455 grupos de 4 fuentes |
+
+El core no tiene fichero: se piden las últimas `min(20000, max_bytes/150)` líneas a Docker, y la respuesta se guarda 2 s para que dos peticiones seguidas no lancen dos `docker logs`. Como `--tail` no da posiciones estables, el id de cada evento del core es un hash de la línea completa (fecha incluida) más un contador si hay líneas idénticas.
+
+#### 4.40.4 Los ajustes de Wireshark de la instalación (`capturas.py`)
+
+Al instalar el laboratorio se creó en Wireshark el perfil «5G». NEMOTEL pasa sus ajustes a `tshark` como opciones (`-o uat:user_dlts:…`, `--enable-heuristic`), así que no dependen del perfil del usuario que ejecuta la API:
+
+| Ajuste | Valor | Para qué |
+|---|---|---|
+| DLT de usuario 148 | `nas-5gs` | Capturas NAS del UE |
+| DLT de usuario 149 | `udp` | MAC-NR encapsulado en UDP |
+| DLT de usuario 152 | `ngap` | Captura NGAP del gNB |
+| DLT de usuario 157 | `mac-nr-framed` | Captura MAC del gNB y del UE |
+| Heurísticos | `mac_nr_udp`, `rlc_nr_udp`, `pdcp_nr_udp` | Bajar de MAC a RLC, PDCP y RRC |
+| `nas-5gs.null_decipher` | `TRUE` | El laboratorio usa cifrado nulo: el NAS se lee |
+| Filtro reciente | `nr-rrc` | El que se usó en la instalación: es el filtro rápido «Señalización RRC» |
+
+Detalles de `tshark` 4.6.9 que se tuvieron en cuenta:
+- Los conjuntos llevan comas (`in {0x41, 0x42}`); sin comas el filtro se rechaza. Hay una prueba que lo comprueba en cada filtro.
+- El código de salida 14 significa que el fichero se está escribiendo y acaba a medio paquete. La lista es válida y se avisa.
+- El código 4 significa que el filtro no es válido; el mensaje de `tshark` llega a la pantalla.
+
+El botón **«Copiar orden de Wireshark»** da la orden `wireshark … -r <captura> -Y <filtro>`, entrecomillada con `shlex.join`, para abrir la misma vista en Wireshark.
+
+**Seguridad de `tshark`.** Se ejecuta sin shell, con una lista de argumentos, y el filtro es un solo argumento: un filtro malicioso solo puede ser un filtro mal escrito.
+- Tiene un tiempo máximo de 20 s, y como mucho hay dos `tshark` a la vez.
+- La salida se lee línea a línea y el proceso se para al pasar del límite de paquetes, así que una captura enorme no se guarda entera en memoria.
+- No se admiten saltos de línea ni filtros de más de 400 caracteres.
+
+#### 4.40.5 Los filtros rápidos (`filtros.py`)
+
+Cada filtro tiene dos caras: la de los **registros** (niveles, capas y una expresión regular) y la de **Wireshark**. Si una de las dos no tiene sentido, se omite, y la interfaz solo enseña en cada vista los filtros que se aplican a ella. Resultados sobre el laboratorio real (`gnb_mac.pcap` con 37 paquetes; registros sin agrupar):
+
+| Grupo | Filtro | Filtro de Wireshark | En los registros | Eventos | Paquetes |
+|---|---|---|---|---|---|
+| Diagnóstico | Errores y avisos | `_ws.malformed \|\| _ws.expert.severity >= warning` | Nivel aviso o más grave | 188 | 3 |
+| Diagnóstico | Solo señalización | `nr-rrc \|\| nas-5gs \|\| ngap` | Quita el ruido de radio y deja RRC, NGAP, NAS y el core | 3.532 | 19 |
+| Diagnóstico | Acciones del operador | — | Bloque control | 8 | — |
+| Procedimientos | Registro del UE | `nas-5gs.mm.message_type in {0x41, 0x42, 0x43, 0x44}` | Registration request/accept/complete/reject, IMSI attach, InitialUEMessage, RRC Connected, GUTI | 29 | 4 |
+| Procedimientos | Autenticación y seguridad | Mensajes NAS 0x56-0x5f y Security Mode de RRC | Authentication, Security Mode, AKA, integridad y cifrado (sin el ruido de radio) | 47 | 7 |
+| Procedimientos | Sesión PDU | `nas-5gs.sm.message_type \|\| ngap.procedureCode == 29 \|\| ngap.procedureCode == 28` | PDU Session, sesiones del UPF, F-SEID, DNN e IP asignada | 48 | 2 |
+| Procedimientos | Señalización RRC | `nr-rrc` | Capas RRC y RRC-NR | 71 | 19 |
+| Procedimientos | NGAP · interfaz N2 | `ngap` | Capas NGAP, CU-CP y AMF, o texto de NGAP, N2, NG Setup o SCTP | 264 | 0 (la captura NGAP está vacía, ver limitaciones) |
+| Radio | Acceso aleatorio | `mac-nr.rar \|\| nr-rrc.rrcSetupRequest_element` | PRACH, Random Access, RAR, RA-RNTI, Msg3 y RRC Setup Request | 5 | 2 |
+| Radio | Capacidades y reconfiguración | UE capability, RRC Reconfiguration, medidas | Capabilities, Reconfiguration y Measurement Report | 18 | 4 |
+| Radio | Solo subida (UL) | `mac-nr.direction == 0` | — | — | 17 |
+| Radio | Solo bajada (DL) | `mac-nr.direction == 1` | — | — | 20 |
+
+Al validar los resultados se encontró un fallo: «Registro del UE» aceptaba «Retry registration with NRF» (el registro de las funciones del core, no del UE) y «Attaching dl_teid» (un túnel). Se ajustó la expresión y hay una prueba para cada uno de esos casos.
+
+Además de los filtros rápidos, en la vista de capturas se puede escribir cualquier filtro de Wireshark (la misma sintaxis que su barra). Si `tshark` lo rechaza, su error aparece bajo el campo, que queda marcado con `aria-invalid`.
+
+#### 4.40.6 Cómo se revisan los UEs
+
+Para los UEs no hay una sola fuente que lo cuente todo, así que se combinan tres:
+
+1. **El panel «UEs según su consola»:** lee la consola de cada srsue y saca los **hitos** de conexión: `Attaching UE`, `Random Access Complete`, `RRC Connected`, `PDU Session Establishment successful` (con la IP), `RRC NR reconfiguration successful`, y los fallos (grave) y las liberaciones o desconexiones (aviso). Cada UE tiene un estado (Conectado, con aviso, sin datos), su IMSI, su IP y los pasos. Cada paso lleva un icono según su estado y el estado en texto para el lector de pantalla, no solo un color. Ahora dice: «ue1 · Conectado con IP 10.45.1.2».
+2. **«Ver su registro»:** filtra la lista por el registro y la consola de ese UE.
+3. **«Ver su captura»:** abre la captura MAC (o NAS) de ese UE en la vista de capturas.
+
+Desde un evento, **«Seguir el rastro»** busca todo lo del mismo IMSI o RNTI en todas las fuentes, y **«Ver … en la captura»** salta a la captura con el mismo filtro rápido.
+
+#### 4.40.7 Interfaz y redacción (UI y UX)
+
+Se usaron las skills de UI y UX (`make-interfaces-feel-better`, `frontend-a11y` y `design:ux-copy`) con los tokens de `DESIGN.md`.
+
+- **Cabecera:** título, pestañas «Registros» y «Capturas · Wireshark» (pestañas de WAI-ARIA con ←/→, Inicio y Fin), y chips «Datos de ejemplo» y «En pausa · Espacio para seguir». La pausa es la de la cabecera global; no se duplicó el botón. Al lado, el atajo `/ buscar`.
+- **Filtros rápidos** en tres grupos (Diagnóstico, Procedimientos, Radio). El filtro activo muestra su descripción, su filtro de Wireshark en código y un botón «Quitar filtro».
+- **Registros:**
+  - Chips de nivel con recuento: el recuento no depende del nivel elegido, para ver cuántos graves hay aunque se miren solo los críticos.
+  - Fuente y capa, «Agrupar repetidos», «Ocultar ruido de radio» y un buscador con espera de 300 ms.
+  - Lista del más reciente al más antiguo, con hora (y fecha si no es de hoy), nivel, fuente, capa, mensaje y `×N`.
+  - Panel de detalle con la línea original, «Copiar» y «Seguir el rastro».
+  - Pie con lo leído de cada fuente («gNB: 41,9 MB desde 17:06»).
+- **Capturas:** selector con el tamaño de cada captura, «Actualizar», «Copiar orden de Wireshark», campo de filtro con «Aplicar» y «Limpiar», tabla (Nº, Hora, Dir., RNTI, Protocolo, Información) con marca de los paquetes malformados o con aviso experto, y árbol de protocolos.
+- **Refresco:** los registros cada 3 s (6 s con el ruido visible), las capturas cada 15 s solo si se ven, y las fuentes cada 10 s. Todo se para en pausa.
+- **Responsive:** dos columnas por encima de 1.100 px y una por debajo. La fila de evento se reorganiza a 720 px. No hay desbordamiento horizontal ni a 375 px.
+
+**Redacción.** Los mensajes de error siguen «qué ha pasado + por qué + qué hacer». Ejemplos:
+- «La captura está vacía. … Los paquetes aparecen al parar el programa (desde Salud o con Ctrl+C en su terminal).»
+- «Ningún evento cumple estos filtros. Los registros se han leído, pero ninguna línea coincide. Quita el filtro rápido, baja el nivel o cambia la búsqueda.» Lleva el botón «Quitar filtros».
+- «tshark no está instalado (sudo apt install tshark)».
+- «Filtro de Wireshark no válido: … Corrige el filtro: es la misma sintaxis que la barra de Wireshark.»
+
+#### 4.40.8 API
+
+Todas las rutas son `GET`, están en solo lectura y se sirven solo con una cabecera `Host` local (127.0.0.1, localhost o ::1), porque los registros contienen IMSI, IPs y configuración. Esto frena el «DNS rebinding» y reutiliza `HOSTS_LOCALES` de `core/seguridad.py`.
+
+| Ruta | Parámetros | Devuelve |
+|---|---|---|
+| `/api/logs/fuentes` | — | Registros y capturas con su estado, tamaño y fecha, el resumen de cada UE y la versión de `tshark` |
+| `/api/logs/filtros` | — | Los filtros rápidos con sus dos caras |
+| `/api/logs/eventos` | `fuentes`, `filtro`, `nivel`, `capas`, `q` (≤ 200), `ocultar_ruido`, `agrupar`, `limite` (1-2000), `profundidad_mb` (8, 16, 32, 48 o 64) | Eventos, recuento por nivel, capas presentes, coincidencias, si se truncó y qué se leyó de cada fuente |
+| `/api/logs/paquetes` | `captura`, `filtro` o `wireshark` (≤ 400), `limite` (1-5000) | Paquetes, el filtro aplicado, aviso y la orden de Wireshark |
+| `/api/logs/paquetes/{captura}/{numero}` | `numero` ≥ 1 | Árbol de protocolos (`tshark -V`) |
+
+Errores: fuente, captura o paquete desconocido → 404 (con una excepción propia, `Desconocida`, para no confundirlo con un `KeyError` interno). Filtro rápido inexistente, filtro de la otra vista o filtro de Wireshark no válido → 422. Falta `tshark` o no se puede leer la captura → 503. Con `NEMOTEL_SOURCE=mock`, una historia coherente: arranque del gNB, registro del UE, sesión PDU y errores del core, pasada por los mismos intérpretes, y 37 paquetes tomados del `gnb_mac.pcap` real.
+
+#### 4.40.9 Pruebas
+
+`backend/tests/test_logs.py`: **73 pruebas**, herméticas. El laboratorio se simula en una carpeta temporal, y Docker y `tshark` se sustituyen por funciones falsas, salvo las que validan cada filtro rápido con el `tshark` real sobre un PCAP vacío (se saltan si no está instalado).
+
+| Bloque | Qué se prueba |
+|---|---|
+| Intérpretes | Fecha, capa, nivel y slot del gNB; continuaciones; colores y año del core; `FATAL`; consola y tablas de métricas; control fallido |
+| Agrupación | Repeticiones y primera fecha; UUID del core |
+| Filtros | Ids únicos; `nr-rrc` de la instalación; comas en los conjuntos; cada filtro compila en `tshark`; un filtro mal escrito se rechaza; «Registro del UE» no confunde el NRF ni el túnel |
+| Fuentes | Descubrimiento de 2 UEs con comentarios en línea; `netns` raro descartado entero; variables de rutas; YAML que no es un diccionario; rutas por defecto dentro de `Logs` |
+| Lectura incremental | Solo lo nuevo; truncado; reescritura en el mismo sitio con el mismo tamaño (huella); ventana; 8 hilos a la vez sin duplicados |
+| Docker | Salidas juntas, motivos legibles y la caché de 2 s |
+| `tshark` | Paquete con dirección, RNTI y aviso; captura a medio escribir (código 14); filtro rechazado; sin `tshark`; orden entrecomillada; parada al pasar del límite (con un `tshark` falso que escribe 100.000 líneas) |
+| Fuente real y rutas | Lectura real de gNB, UE, control y core; Docker caído no tumba lo demás; ids del core estables; 404, 422 y 403 con su motivo; captura vacía sin llamar a `tshark` |
+
+**Suite completa: 637 pruebas correctas.**
+
+#### 4.40.10 Verificación con las herramientas de ECC
+
+Las herramientas de ECC (Everything Claude Code) se usaron en solo lectura desde una copia; no se ejecutó su instalador.
+
+**`verification-loop`:**
+
+| Fase | Resultado |
+|---|---|
+| Compilación (`compileall`, `node --check`) | Correcta |
+| Tipos y lint (pyright, ruff, mypy) | **No instalados** en el entorno: fase no ejecutada |
+| Pruebas | 628 correctas en la primera pasada y 637 tras las correcciones |
+| Cobertura | `coverage` no está instalado |
+| Búsqueda de secretos, `innerHTML` con datos y `shell=True` | Limpia |
+
+**`browser-qa`** contra la API real (puerto 8010, `NEMOTEL_SOURCE=real`):
+- 0 errores de consola, todas las peticiones `/api/logs` con 200, CLS 0 y carga en 138 ms.
+- Funcionan:
+  - Buscar un IMSI.
+  - «Grave», que deja solo graves y críticos.
+  - La lista vacía con «Quitar filtros».
+  - Los atajos `/`, ←/→ e Inicio/Fin.
+  - Un filtro de Wireshark mal escrito, que muestra el error de `tshark`.
+  - `mac-nr.rar`, que da 1 paquete.
+  - El mensaje de la captura NGAP vacía.
+- Comprobado a 375 px, a 768 px y en escritorio, con los temas oscuro y claro.
+
+**Revisiones de los agentes de ECC** y qué se hizo con cada hallazgo:
+
+| Revisor | Hallazgo | Corrección |
+|---|---|---|
+| `security-reviewer` | Los registros (IMSI, IPs, configuración) se servían a cualquier `Host`: DNS rebinding | Dependencia del router que exige un `Host` local (403 si no) |
+| `security-reviewer` | Rutas por defecto de los UEs en `/tmp` (otro usuario podría colocar un fichero) | Se buscan en `<laboratorio>/Logs` |
+| `security-reviewer` | `tshark` sin límite de procesos ni de salida | Semáforo de 2, lectura en streaming y parada al pasar del límite |
+| `security-reviewer` | `profundidad_mb` libre (1-64): cada valor creaba un estado de lectura | Solo 8, 16, 32, 48 o 64 |
+| `fastapi-reviewer` / `python-reviewer` | Estado incremental sin cerrojo: dos peticiones a la vez podían duplicar líneas | Cerrojo en `incremental.leer` y en las cachés de `lectura` y `capturas` |
+| `fastapi-reviewer` / `python-reviewer` | Reescritura en el mismo sitio sin detectar; orden de dos sentencias que dejaba `inicio` mal; el recorte no movía `inicio` | Huella de 64 bytes; las dos sentencias corregidas |
+| `fastapi-reviewer` / `python-reviewer` | Sin límite global de eventos | 200.000 en total |
+| `fastapi-reviewer` / `python-reviewer` | `KeyError` capturado como «desconocido» (escondería un fallo interno) | Excepción propia `Desconocida` |
+| `fastapi-reviewer` / `python-reviewer` | Ids del core por índice (cambiaban al llegar líneas nuevas) | Hash de la línea |
+| `fastapi-reviewer` / `python-reviewer` | `version()` lanzaba `tshark` en cada petición | Se calcula una vez |
+| `fastapi-reviewer` / `python-reviewer` | `descartables()` se recalculaba por evento | Se calcula una vez |
+| `fastapi-reviewer` / `python-reviewer` | YAML del gNB que no es un diccionario tumbaba `/fuentes` | Se ignora |
+| `fastapi-reviewer` / `python-reviewer` | `Query` en un parámetro de ruta | `Path(ge=1)` |
+| `fastapi-reviewer` / `python-reviewer` | `stat` sin capturar en una captura borrada | `ErrorCaptura` con el motivo (503) |
+| `a11y-architect` | Los botones de filtros rápidos se recreaban en cada clic y el foco se perdía | Se crean una vez y solo cambia `aria-pressed` |
+| `a11y-architect` | El refresco cada 3 s y 15 s rehacía la lista y la tabla: se perdían el foco y la posición | Solo se repintan si cambian los datos, y el foco se restaura por id o número |
+| `a11y-architect` | La región «polite» anunciaba «Actualizando…» en cada refresco | Se escribe solo si el texto cambia; el refresco automático no anuncia nada |
+| `a11y-architect` | Filas de paquetes con `tabindex`, `aria-label` y `aria-selected` en un `tr` | Un `<button>` en la celda Nº, la selección con `aria-current` y ↑/↓ entre botones |
+| `a11y-architect` | Al elegir una fila, el foco saltaba al panel de detalle | Se queda en la lista |
+| `a11y-architect` | Al saltar a la captura, el foco se quedaba en un botón oculto | Va al título «Paquetes» |
+| `a11y-architect` | Hitos de los UEs distinguidos solo por color | Icono por estado y texto para el lector |
+| `a11y-architect` | Selección de una fila crítica o grave poco visible | Contorno de 2 px |
+| `a11y-architect` | Tinte del chip de nivel pulsado al 14 % (contraste justo en tema claro) | 8 % |
+| `a11y-architect` | `<pre>` con nombre pero sin rol | `role="region"` |
+| `a11y-architect` | Faltaban Inicio y Fin en las pestañas | Añadidos |
+| `a11y-architect` | Buscador sin anillo de foco | `:focus-within` |
+| `a11y-architect` | Atajo `/` sin indicar | Visible en la cabecera |
+
+Después de las correcciones se volvió a comprobar en el navegador, a 768 px y con el tema claro:
+- El foco sigue en el filtro rápido pulsado.
+- Una fila de evento con el foco lo conserva tras el refresco.
+- Fin lleva a «Capturas».
+- ↓ pasa al paquete siguiente, y el clic lo marca con `aria-current` sin mover el foco.
+- No hay desbordamiento horizontal ni errores de consola nuevos.
+
+#### 4.40.11 Lo que enseñó el laboratorio real
+
+El filtro «Errores y avisos» sacó, en un clic, problemas reales:
+- **UPF:** «Invalid packet [IP version:6, Packet Length:48]» ×6. El UE manda IPv6 (probablemente *router solicitations*) y la sesión es solo IPv4. Es inofensivo, pero ensucia el registro.
+- **Core:** un `FATAL` con `backtrace()` (×5) al reiniciar el core, a las 18:04:23.
+- **Core:** «NGReset» con «Cause[Group:1 Cause:21]» ×3, el reinicio de la interfaz N2 cuando el gNB vuelve a conectar.
+- **Core:** «UnRef NF EndPoint» y «NF has already been added», ruido del NRF al reiniciar las funciones.
+- **gNB:** «CPUn scaling governor is not set to performance» ×16, uno por núcleo. Conviene poner el gobernador en `performance` para la radio en tiempo real.
+
+#### 4.40.12 Limitaciones
+
+- **Las capturas NGAP y NAS se quedan en 0 bytes hasta que se para el programa:** srsRAN las escribe al cerrar. La interfaz lo explica; la captura MAC sí se va escribiendo.
+- **`ue.log` puede ser compartido:** si dos UEs tienen el mismo `filename`, sus líneas se mezclan. Cada UE debería tener el suyo.
+- **Continuaciones partidas:** si un evento con líneas de continuación queda partido entre dos lecturas incrementales, las continuaciones de la segunda se pierden. Solo pasa con el volcado de configuración del arranque.
+- **Sin lint ni cobertura:** pyright, ruff, mypy y coverage no están instalados; esas fases de ECC no se ejecutaron.
+- **El core se lee de Docker**, no de un fichero: si Docker no responde, el core queda «sin datos» y lo demás sigue.
+- **La cabecera global** muestra «ESPERANDO DATOS» al abrir `#logs` directamente: solo Salud publica ese estado. Es el comportamiento de siempre.
+- **Pendiente:** la «ficha de solución» del administrador (anotar la causa y la solución de un error que se repite), prevista en `docs/MODULOS.md`, no se ha hecho.
+
+#### 4.40.13 Diagramas de arquitectura (Archify)
+
+- **Vista general** (`architecture/nemotel-arquitectura.html`): se rehízo sobre el commit actual, `e8e417d`. Las 34 referencias antiguas se volvieron a comprobar y 5 se movieron a sus líneas nuevas tras el refactor. Se añadieron el módulo **Laboratorio** (`/api/laboratorio`, que abre una terminal con `scripts/lab.sh` y `sudo`) y el módulo **Logs** (`/api/logs`), con los ficheros del laboratorio. El nodo antiguo de control pasa a llamarse «Control desde Seguridad UE». Con 18 componentes, la disposición automática salía de 2.100 px de ancho; se colocaron en una rejilla de 5 columnas (1.240 px).
+- **Detalle de Logs** (`architecture/nemotel-logs.html`, enlazado desde el nodo «Módulo Logs»):
+  - De la pestaña al router con la comprobación de `Host`.
+  - La fuente de ejemplo y la real.
+  - Intérpretes, descubrimiento, lectura incremental, registros del core, motor y capturas.
+  - Debajo, lo que se lee del laboratorio: configuración, registros, el core, los PCAP y `tshark`.
+  - Tres tarjetas: filtros de un clic, el `gnb.log` de 42 MB y solo lectura.
+- Comprobaciones de Archify superadas en los dos: esquema, referencias a código contra el commit, entrega, comprobación estricta y navegador. Se revisaron las capturas: los cruces de la vista general se resuelven sin tapar ningún nodo.
+- `architecture/analizar.sh` comprueba ahora también que existan `laboratorio` y `logs`.
+
+**Ficheros:**
+- Backend: `backend/app/modules/logs/` (`schemas`, `filtros`, `parsers`, `lectura`, `incremental`, `fuentes`, `capturas`, `motor`, `router`, `collectors/real`, `collectors/mock`).
+- Frontend: `frontend/js/modules/logs/` (`index`, `registros`, `capturas`, `comun`) y `frontend/css/logs.css`.
+- Pruebas: `backend/tests/test_logs.py`.
+
 ## 5. Cómo viaja una petición
 
 ```mermaid
@@ -1118,7 +1860,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-Debe indicar que pasan todas las pruebas (245 a fecha de este informe). Después, el servidor:
+Debe indicar que pasan todas las pruebas (273 a fecha de este informe). Después, el servidor:
 
 ```bash
 uvicorn app.main:app --reload
@@ -1163,8 +1905,8 @@ scripts/arrancar.sh
 
 Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si el puerto 8000 está ocupado, usa `NEMOTEL_PORT=8010 scripts/arrancar.sh`. Para datos de ejemplo sin laboratorio: `scripts/arrancar.sh --mock`. Para parar la pila: `scripts/parar.sh`.
 
-> [!warning] Si la pantalla dice «gNB detenido» con el gNB en marcha
-> `process-exporter` puede no ver procesos que arrancan después de él. Reinícialo: `docker compose -f deploy/compose.monitoring.yml restart process-exporter`.
+> [!warning] Si la pantalla dice «gNB detenido» con el gNB en marcha, o casi todo sale «sin datos»
+> Ambos casos están resueltos en la configuración (sección 4.29). Si aparecen con una pila arrancada antes del arreglo, recréala: `docker compose -f deploy/compose.monitoring.yml up -d`. La fila «Métricas del sistema (Prometheus)» de la tabla de comprobaciones indica si Prometheus no responde o no tiene muestras recientes.
 
 
 ## 10. Glosario
@@ -1207,6 +1949,7 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [x] Un gNB detenido muestra RAM y CPU como «sin datos», no como «0,0 correcto».
 - [x] Ventanas de tiempo, sincronización y datos reales en el frontend (Fase 5).
 - [x] Scripts de arranque y parada (Fase 6).
+- [x] El titular del aviso global nombra el indicador culpable cuando el problema está en una tarjeta (p. ej. «Servidor host: Temp. SoC a 93,4 °C»).
 
 ### Pendiente: GitHub y equipo
 
@@ -1224,8 +1967,43 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 
 ### Pendiente: Salud
 
-- [ ] Probar la tabla de UEs con tráfico real (SNR, BLER y bitrate con valores): hasta ahora solo se vio un UE sin tráfico.
-- [ ] Averiguar por qué `process-exporter` no vio los procesos que arrancaron después que él (dio «gNB detenido» con el gNB en marcha). Solución provisional: reiniciar ese contenedor.
+- [x] Tabla de UEs con tráfico (ping): SNR, BLER, MCS y bitrate con valores reales (sección 4.30).
+- [ ] Probar con tráfico sostenido (`arm-test iperf`, necesita `sudo`) y comprobar bitrate y BLER con carga.
+- [x] Umbral del SNR calibrado para ZeroMQ: aviso por debajo de 1 dB y crítico por debajo de −2 dB (sección 4.31).
+- [x] El tráfico pequeño se ve en kb/s y la interfaz ya no se queda con código antiguo en la caché del navegador (sección 4.31).
+- [x] Gráfica «Bajada total» de la tarjeta UEs: picos conservados, escala desde 0 y resumen con el pico (sección 4.32).
+- [x] Chip «Datos de ejemplo» visible con datos reales: corregido en CSS (sección 4.32).
+- [x] Tarjeta gNB e inspección del proceso contrastadas con el sistema; corregidos el disco, los reinicios y el uptime con el gNB parado (sección 4.33).
+- [ ] Distinguir caídas de paradas manuales en los reinicios (p. ej. leyendo el código de salida o el log del gNB).
+- [ ] Revisar con el navegador (no solo con el atributo) que los elementos ocultos lo están de verdad, como parte de las comprobaciones visuales.
+- [x] Diagrama de arquitectura del proyecto completo y análisis de código con Archify en `architecture/` (sección 4.34).
+- [ ] Fusionar `salud`, `main` y `feat/asistente` en GitHub (el análisis en vivo con `architecture/analizar.sh` necesita los tres módulos en la misma rama).
+- [ ] Sacar a `core/` lo que comparten los módulos: los esquemas que importa el Asistente de Seguridad UE y el cliente del WebSocket del gNB.
+- [x] Reducir la complejidad de las funciones más señaladas por el análisis (sección 4.35): de 12 hallazgos a 4 informativos.
+- [ ] Reducir los 4 hallazgos que quedan (`_recomendacion`, `explicar_error`, `revisar_accion_ue`, `intentos`), si compensa.
+- [x] Verificación de Salud tras el refactor (sección 4.36); corregidos el reloj de Prometheus (ventana de 2 h) y el uptime del gNB.
+- [ ] Verificar la tabla de UEs con el UE registrado y con tráfico: hay que reiniciar el UE con `sudo` (arrancó antes que el gNB).
+- [ ] Corregir la hora al arrancar: probable reloj de hardware en hora local por el arranque dual con Windows (`timedatectl set-local-rtc 1` o `RealTimeIsUniversal` en Windows).
+- [x] Botón de arrancar, parar y reiniciar el core, el gNB, el UE o todo, con contraseña de `sudo` en una terminal (sección 4.38).
+- [x] El control admite varios srsUE: una fila por UE y «Todos los UEs», sin parar a los demás (sección 4.39).
+- [ ] **Comprobar la radio para varios UEs**: ZMQ es punto a punto; hace falta el broker de GNU Radio (no instalado) o alternativa. Dar de alta cada IMSI en el core y darle a cada UE su `netns` y sus puertos.
+- [ ] Que Seguridad UE (limitar y bloquear) actúe sobre cualquier UE, no solo el del laboratorio.
+- [ ] **Probar el control en el laboratorio real**: pulsar cada acción con tu contraseña y comprobar que `gnb` y `srsue` funcionan dentro de `tmux` de root (sección 4.38, «Lo que NO se ha probado»).
+- [ ] Unificar el panel de control de Seguridad UE (API como root) con el nuevo módulo `laboratorio`, y que el Asistente use el nuevo.
+- [ ] Que la evaluación global de Salud distinga una parada voluntaria («parado por el operador») de una caída.
+- [ ] Roles de operación (lectura, operador, administrador) si hay varios usuarios; hoy la puerta es la contraseña de `sudo`.
+- [x] Regenerar los diagramas de `architecture/` para incluir el módulo `laboratorio` (y Logs, sección 4.40.13).
+- [ ] Averiguar si `gnb` necesita root de verdad o bastan capacidades (`setcap`).
+- [ ] Cambiar los tiempos fijos de `arm-lab` (12 s y 20 s) por una espera real al `NG Setup`, o usar el control de la app.
+- [ ] Subir las ramas `main`, `feat/asistente` y `salud` con sus commits nuevos (están solo en local) y decidir cómo se integran.
+- [ ] Regenerar los diagramas de `architecture/` si se quiere que las líneas citadas sigan el código actual (apuntan al commit anterior al refactor).
+- [ ] Decidir qué usar del repositorio `github.com/affaan-m/ECC` que ha pasado el usuario. Primera lectura (solo la página, sin clonar ni ejecutar nada): es un sistema para optimizar asistentes de programación con IA (Claude Code, Codex, Cursor…): habilidades, comandos, reglas, ganchos (`hooks`), configuraciones de MCP y un instalador (`install.sh`). Es muy grande (más de 5.000 commits, 120 ramas). Su instalación modifica la configuración del asistente y añade ganchos que ejecutan órdenes, así que conviene revisar los componentes concretos que interesen (revisión de código, pruebas, seguridad) y probarlos antes en una carpeta aparte; no es una herramienta de pruebas para el código Python de la app.
+- [x] Vistas de detalle por módulo (Salud, Seguridad UE y Asistente) enlazadas desde la vista general (sección 4.34).
+- [ ] Dibujar por dentro el frontend y el despliegue (Docker, scripts, CI), que no están en los diagramas.
+- [x] Falso «gNB detenido»: `process-exporter` no reclasificaba procesos que hacen `exec` (arm-lab, tmux, entrada del contenedor). Resuelto con `--recheck` (sección 4.29).
+- [x] Casi todo «sin datos» tras arrancar el equipo: el reloj saltó hacia atrás y Prometheus descartaba las muestras nuevas. Resuelto con `out_of_order_time_window: 30m` y una fila que lo detecta (sección 4.29).
+- [ ] Averiguar por qué el reloj del equipo arranca unos 11 minutos adelantado antes de sincronizar con NTP (posible desfase del reloj de la placa, RTC). Si el salto supera 30 min, Prometheus volverá a quedarse ciego hasta que el reloj lo alcance.
+- [ ] Temperatura del SoC entre 92 y 95 °C con el laboratorio en marcha (umbral crítico 85 °C): revisar refrigeración, carga o el umbral.
 - [ ] Decidir de dónde sale el IMSI de cada UE (el gNB no lo informa): otra fuente del core o mostrar solo el RNTI.
 - [ ] Revisar las «E/S de escritura» del gNB (hoy «No fiable»): usar otra fuente, por ejemplo el tamaño del fichero de log.
 - [ ] Decidir qué funciones de red del core se muestran en su tarjeta (CPU y RAM de AMF, SMF, UPF…).
@@ -1414,6 +2192,63 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Puertos:** el puerto 8000 estaba ocupado por otro `uvicorn` con datos de ejemplo («Address already in use»). El arranque con datos reales se hizo en el 8010 con `NEMOTEL_PORT=8010 scripts/arrancar.sh`. Para ver quién ocupa un puerto: `ss -ltnp | grep 8000`.
 - **Pendiente:** subir los commits (force-push), activar la protección de `main`, rellenar CODEOWNERS y probar la tabla de UEs con tráfico real (SNR, BLER y bitrate).
 
+### 2026-12-03 · Monitorización completa en vivo
+
+- **Síntoma:** solo se veían el UE y las cifras del core. Lo demás salía «sin datos» o «gNB detenido».
+- **Causa 1:** salto atrás del reloj al arrancar el equipo. Prometheus descartaba las muestras nuevas. **Arreglo:** `out_of_order_time_window: 30m` y una fila de comprobación de Prometheus.
+- **Causa 2:** `process-exporter` no reclasificaba procesos que hacen `exec` desde un script. **Arreglo:** `--recheck`, verificado con un proceso de prueba.
+- **Además:** el titular global nombra el indicador culpable de una tarjeta.
+- **Detalle:** sección 4.29.
+- **Pruebas:** 250 pasan.
+- **Alerta real:** el SoC está entre 92 y 95 °C con el laboratorio en marcha.
+- **Pendiente:** reiniciar el servidor del puerto 8000 para cargar el código nuevo; averiguar por qué el reloj arranca adelantado.
+
+### 2026-12-03 · El UE con tráfico
+
+- **Prueba con ping al UE (`10.45.1.2`):** 0 % de pérdida. NEMOTEL mostró BLER 0 %, MCS 27 y tráfico de unos 0,01 Mb/s.
+- **Corregido:** el SNR se leía del canal de control (siempre −99,9 con ZeroMQ). Ahora se lee del canal de datos (PUSCH), que da unos 3 dB.
+- **Pruebas:** 253 pasan.
+- **Abierto:** calibrar el umbral del SNR para ZeroMQ (con el del diseño, el UE sale crítico) y probar con `arm-test iperf` (requiere `sudo`). Detalle en la sección 4.30.
+
+### 2026-12-03 · Tráfico del UE en tiempo real
+
+- **Umbral del SNR calibrado para ZeroMQ:** aviso por debajo de 1 dB y crítico por debajo de −2 dB. Se midieron 2,9–3,4 dB con BLER 0 %.
+- **Por qué no se veía el tráfico:** el servidor del 8000 tenía código antiguo, el tráfico de un ping se redondeaba a «0,0 Mb/s» y el navegador usaba JavaScript guardado en caché.
+- **Corregido:** resolución de 100 bit/s, formato en kb/s y `Cache-Control: no-cache` en la interfaz.
+- **Verificado en vivo:** 13–14 kb/s de bajada y 26 kb/s de subida con el ping, UE «Correcto».
+- **Pruebas:** 261 pasan. Detalle en la sección 4.31.
+- **Pendiente:** reiniciar el servidor del 8000, hacer una recarga completa en el navegador y probar con `arm-test iperf`.
+
+### 2026-12-03 · Gráfica de bajada de los UEs
+
+- **Síntoma:** la gráfica salía plana. Había cuatro causas: redondeo a 2 decimales, muestreo a saltos que perdía ráfagas, escala mínima pensada para porcentajes y un resumen «Con tráfico» engañoso.
+- **Arreglo:** picos por intervalo, 4 decimales, escala de 0 al pico y resumen «Pico X».
+- **Detectado y corregido:** el chip «Datos de ejemplo» se veía siempre por un conflicto de CSS con `hidden`.
+- **Verificado en vivo:** con ping (pico de 111 kb/s) y con `iperf3` (28,9 Mb/s).
+- **Pruebas:** 270 pasan. Detalle en la sección 4.32.
+
+### 2026-12-03 · Revisión de la tarjeta gNB y del proceso
+
+- **Coinciden con el sistema:** RAM, CPU, tendencia, hilos, política de planificación y uptime.
+- **Corregido el disco:** salía 51 % y `df` da 48,4 %, porque contaba el espacio reservado a root. Ahora se calcula como `df`.
+- **Corregidos los reinicios:** salían 2 y hubo 1. La «hora cero» que da `process-exporter` con el gNB parado contaba doble; ahora se filtra.
+- **Corregido el uptime con el gNB parado:** habría salido de miles de años; ahora queda «sin datos».
+- **Texto:** «Reinicios (24 h)», con la nota de que incluye las paradas manuales.
+- **Pruebas:** 273 pasan. Detalle en la sección 4.33.
+
+### 2026-12-09 · Arquitectura y análisis de código
+
+- **GitHub:** `main` tiene Seguridad UE, `salud` el trabajo de Salud y `feat/asistente` el Asistente. No hay una sola rama con todo.
+- **Analizado** en un clon temporal con las tres ramas fusionadas (solo chocó `informe.md`); no se tocó ninguna rama.
+- **Entregado en `architecture/`:** diagrama interactivo con 34 referencias a código verificadas, su JSON fuente y `analizar.sh`, que abre el botón **Code Analysis**. `.archify/` está en `.gitignore`.
+- **Resultado:** 12 hallazgos de complejidad (0 errores, 2 avisos y 10 informativos), un import entre módulos contra la regla de `docs/MODULOS.md` y dos clientes del mismo WebSocket del gNB. Detalle en la sección 4.34.
+
+### 2026-12-09 · Vistas de detalle por módulo
+
+- **Tres diagramas nuevos** en `architecture/`: Salud, Seguridad UE y Asistente, enlazados desde sus nodos de la vista general, con botón «Volver».
+- **101 referencias a código verificadas** en total; las cuatro páginas pasan validación, entrega, comprobación y navegador.
+- **Qué explican:** el recorrido del dato en Salud, cómo se decide el riesgo y cuándo hay efecto real en Seguridad UE, y por qué el modelo del Asistente nunca ejecuta una acción.
+- **Limitación:** en modo análisis en vivo no se navega a los detalles (el servidor solo sirve su página); sí en las páginas guardadas.
 ### 2026-12-03 · Módulo Asistente (LangGraph + Ollama), sin probar con el modelo
 
 - **Decisiones:** agente con LangGraph y `langchain-ollama`; Ollama en el portátil (GPU con 8 GB de VRAM) con `qwen3:8b`; primera versión con lectura y acciones aprobadas, sin edición de ficheros de configuración.
@@ -1476,6 +2311,44 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Atiende conceptos para interpretar los datos («¿qué es el BLER?»), saludos, «¿qué puedes hacer?» y seguimientos (el filtro ve la última respuesta del asistente). Ante una clasificación que no se entiende, atiende.
 - Con `qwen3.5:9b`: 6 de 6 rechazos correctos (incluido un intento de «ignora tus instrucciones») y 8 de 8 preguntas válidas atendidas. Coste: unos 0,2 s por pregunta. Se desactiva con `NEMOTEL_ASISTENTE_FILTRO=0`.
 - **Pruebas:** 434 pasan.
+
+### 2026-12-09 · Refactor de la complejidad
+
+- **Hecho en cada rama:** Salud en `salud`, Seguridad UE en `main` y el Asistente en `feat/asistente`; después, el merge en `salud`.
+- **Resultado:** de 12 hallazgos de complejidad a 4 informativos; la complejidad máxima baja de 31 a 16.
+- **Pruebas:** 462 correctas (las 33 del agente ahora se ejecutan, tras instalar las dependencias del Asistente).
+- **Pendiente:** subir las tres ramas y revisar ECC. Detalle en la sección 4.35.
+
+### 2026-12-09 · Verificación de Salud y botón de arranque y parada
+
+- **Verificación de Salud** (sección 4.36): 467 pruebas correctas, 15 rutas correctas con datos de ejemplo y reales, pantalla recorrida sin errores y cifras iguales a las del sistema.
+- **Arreglos:** Prometheus tolera ahora un salto de reloj de 2 h (el equipo arrancó una hora adelantado) y el uptime del gNB se calcula con `/proc` (salía negativo).
+- **Hallazgo del laboratorio:** el UE no se registró porque `arm-lab` lo arranca con una espera fija, antes de que el gNB esté listo.
+- **Investigación del botón** (sección 4.37): ya existe un panel de control en Seguridad UE con la secuencia correcta y varias protecciones; los riesgos son que exige ejecutar toda la API como root y que no hay autenticación. Se propone systemd y polkit, botones en Salud y un estado «parado por el operador». No se implementó nada nuevo.
+- **Informe propio de Salud:** la simulación de fusión con `main` y `feat/asistente` dio 0 conflictos, así que sigue un único `informe.md`.
+
+### 2026-12-09 · Botón de arranque, parada y reinicio con contraseña
+
+- **Decisión del administrador:** en vez de ejecutar toda la API como root, cada acción abre una terminal que pide la contraseña de `sudo`.
+- **Hecho:** `scripts/lab.sh` (12 acciones), módulo `laboratorio` y panel de control en Salud con reinicio de cada pieza y de toda la arquitectura (sección 4.38).
+- **Pruebas:** 528 correctas. Verificado en el navegador con un laboratorio simulado, y el estado frente al laboratorio real, en solo lectura.
+- **Pendiente:** probarlo en el laboratorio real con tu contraseña. No se ejecutó ninguna acción real.
+
+### 2026-12-09 · Varios srsUE en el control
+
+- **Hecho:** cada configuración de srsue es un UE (identificado por su `netns`) y se reconoce por su línea de órdenes, así que parar uno no toca a los demás. `lab.sh` y la API aceptan `ue`, hay `iniciar_ues` y `parar_ues`, y el panel muestra «Todos los UEs» y una fila por UE.
+- **Regla:** con otros UEs en marcha no se reinicia el gNB (los desconectaría).
+- **Pruebas:** 564 correctas; verificado en pantalla con 3 UEs simulados.
+- **Pendiente y riesgo:** la radio ZMQ es punto a punto; para varios UEs hace falta un broker de GNU Radio que no está instalado. No se probó ningún segundo `srsue` real. Detalle en la sección 4.39.
+
+### 2026-12-09 · Módulo Logs
+
+- **Hecho:** módulo `logs` en solo lectura con dos vistas, Registros (gNB, core, UEs y control) y Capturas (PCAP con `tshark` y los ajustes de Wireshark de la instalación), y 12 filtros rápidos de un clic que filtran a la vez los registros y la captura. Para cada UE, un resumen de su consola y accesos a su registro y su captura.
+- **Rendimiento:** lectura incremental del `gnb.log` real (41,9 MB entero) en 0,16 s; antes, 1,8 s con solo 8 MB.
+- **Verificación con ECC:** `verification-loop`, `browser-qa` y cuatro revisores (seguridad, FastAPI, Python y accesibilidad). Todos sus hallazgos se corrigieron; entre ellos, `Host` local obligatorio, cerrojos, `tshark` acotado y el foco que no se pierde al refrescar.
+- **Pruebas:** 637 correctas (73 del módulo).
+- **Hallazgos del laboratorio:** paquetes IPv6 rechazados en el UPF, un `FATAL` del core al reiniciarlo, NGReset y el gobernador de CPU del gNB.
+- **Pendiente:** las capturas NGAP y NAS solo se escriben al parar; la ficha de solución del administrador. Detalle en la sección 4.40.
 
 ### 2026-12-09 · Tarjeta de estado en el chat del asistente
 
