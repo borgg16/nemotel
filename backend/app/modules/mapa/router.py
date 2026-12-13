@@ -1,0 +1,36 @@
+"""Pestaña Mapa (T23, T35). Rutas montadas bajo /api/mapa.
+
+El gNB está en un punto fijo y el UE recorre una ruta simulada (escenario.yaml, o el fichero de
+NEMOTEL_MAPA). Es solo visual: igual con datos de ejemplo que con el laboratorio, y no cambia nada
+de la radio real.
+"""
+
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, HTTPException
+
+from . import escenario as esc
+from .schemas import Escenario, Posicion
+
+router = APIRouter()
+
+
+def _escenario() -> Escenario:
+    try:
+        return esc.cargar()
+    except esc.ErrorEscenario as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+
+
+@router.get("/escenario", response_model=Escenario)
+def escenario() -> Escenario:
+    """El plano, la posición fija del gNB y la ruta del UE, con su longitud y lo que dura una vuelta."""
+    return _escenario()
+
+
+@router.get("/posicion", response_model=Posicion)
+def posicion(t: float | None = None) -> Posicion:
+    """Dónde está el UE simulado ahora (o en el instante `t`, segundos de Unix) y a qué distancia
+    del gNB. La pantalla calcula lo mismo para animarlo; esto sirve para comprobarlo o para otros usos."""
+    ts = datetime.fromtimestamp(t, timezone.utc) if t is not None else None
+    return esc.posicion(_escenario(), ts)

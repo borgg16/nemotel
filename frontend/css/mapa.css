@@ -1,0 +1,66 @@
+/* Pestaña Mapa (T23, T35). El SVG está en metros: grosores y textos van en metros. */
+.mapa-controles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mapa-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .mapa-cuerpo { grid-template-columns: minmax(0, 1fr); }
+}
+.mapa-lienzo {
+  background: var(--tile);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  padding: 8px;
+}
+.mapa-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+.mapa-suelo { fill: var(--surface); stroke: var(--border-strong); stroke-width: 0.08; }
+.mapa-sala { fill: var(--canvas); stroke: var(--border-strong); stroke-width: 0.06; }
+.mapa-sala--pasillo { fill: var(--hover); }
+.mapa-sala__nombre { fill: var(--text-3); font-size: 0.55px; letter-spacing: 0.02em; }
+.mapa-mueble { fill: var(--grid); stroke: none; }
+.mapa-puerta { stroke: var(--surface); stroke-width: 0.25; }
+.mapa-anillo { fill: none; stroke: var(--c-gnb); stroke-width: 0.04; stroke-dasharray: 0.3 0.25; opacity: 0.55; }
+.mapa-anillo__texto { fill: var(--c-gnb); font-size: 0.45px; opacity: 0.8; }
+.mapa-ruta { fill: none; stroke: var(--c-ue); stroke-width: 0.08; stroke-dasharray: 0.35 0.25; opacity: 0.6; }
+.mapa-punto { fill: var(--c-ue); opacity: 0.7; }
+.mapa-gnb__fondo { fill: var(--c-gnb); }
+.mapa-gnb__antena,
+.mapa-gnb__onda { fill: none; stroke: var(--on-accent); stroke-width: 0.07; stroke-linecap: round; }
+.mapa-gnb__onda { stroke: var(--c-gnb); }
+.mapa-etiqueta { font-size: 0.6px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 0.15; }
+.mapa-etiqueta--gnb { fill: var(--c-gnb); }
+.mapa-etiqueta--ue { fill: var(--c-ue); }
+.mapa-ue { fill: var(--c-ue); stroke: var(--surface); stroke-width: 0.1; }
+.mapa-estela { fill: none; stroke: var(--c-ue); stroke-width: 0.12; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
+.mapa-distancia { stroke: var(--text-3); stroke-width: 0.04; stroke-dasharray: 0.15 0.15; }
+.mapa-distancia__texto { fill: var(--text-2); font-size: 0.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 0.12; }
+.mapa-escala { stroke: var(--text-2); stroke-width: 0.08; }
+.mapa-escala__texto { fill: var(--text-2); font-size: 0.45px; }
+
+.mapa-lado { display: grid; gap: 12px; min-width: 0; }
+.mapa-fichero { word-break: break-all; margin: 0; }
+.mapa-lecturas { display: grid; gap: 10px; margin: 0; }
+.mapa-lecturas dd { margin: 2px 0 0; }
+.mapa-lectura__valor { font-size: 1.05rem; overflow-wrap: anywhere; }
+.mapa-leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mapa-leyenda li { display: flex; gap: 8px; align-items: flex-start; }
+.mapa-leyenda li > span:last-child { display: grid; }
+.mapa-leyenda__gnb,
+.mapa-leyenda__ue { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; flex: none; }
+.mapa-leyenda__gnb { background: var(--c-gnb); }
+.mapa-leyenda__ue { background: var(--c-ue); }
+.mapa-leyenda__ruta { width: 14px; height: 0; margin-top: 9px; border-top: 2px dashed var(--c-ue); flex: none; }
+.mapa-nota { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--text-2); }
+.mapa-nota .icon { flex: none; margin-top: 2px; }

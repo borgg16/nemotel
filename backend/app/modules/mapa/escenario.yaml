@@ -1,0 +1,50 @@
+# Escenario del mapa (T23 y T35): plano del laboratorio, posición fija del gNB y ruta simulada del UE.
+#
+# Todo en metros, con el origen arriba a la izquierda (x hacia la derecha, y hacia abajo).
+# Es un plano ilustrativo: para la demo se ajusta la posición del gNB y la ruta (T35) aquí, o en
+# otro fichero indicado con NEMOTEL_MAPA=/ruta/al/escenario.yaml en nemotel.env.
+#
+# El movimiento es solo visual: no cambia la potencia ni nada de la radio real (ZMQ).
+
+titulo: Laboratorio de Redes Móviles (plano ilustrativo)
+plano:
+  ancho_m: 30
+  alto_m: 18
+  salas:
+    - { nombre: "Laboratorio de Redes Móviles", x: 0.5, y: 0.5, ancho: 14, alto: 9.5 }
+    - { nombre: "Aula", x: 16, y: 0.5, ancho: 13.5, alto: 9.5 }
+    - { nombre: "Pasillo", x: 0.5, y: 10, ancho: 29, alto: 3, pasillo: true }
+    - { nombre: "Despachos", x: 0.5, y: 13, ancho: 29, alto: 4.5 }
+  muebles:
+    - { nombre: "Rack", x: 1.5, y: 1.5, ancho: 1.2, alto: 2 }
+    - { nombre: "Mesa 1", x: 5, y: 2, ancho: 7, alto: 1.2 }
+    - { nombre: "Mesa 2", x: 5, y: 5, ancho: 7, alto: 1.2 }
+    - { nombre: "Mesa del profesor", x: 18, y: 1.5, ancho: 4, alto: 1.2 }
+    - { nombre: "Pupitres", x: 18, y: 4, ancho: 10, alto: 4.5 }
+  puertas:
+    - { x: 12.5, y: 10 }
+    - { x: 24, y: 10 }
+
+gnb:
+  nombre: gNB (OCUDU)
+  x: 2.1
+  y: 4.2
+  detalle: "Rack del laboratorio · 10.53.1.1 · n3, 10 MHz por ZMQ"
+  anillos_m: [5, 10, 15]
+
+ue:
+  nombre: UE (srsUE)
+  detalle: "10.45.1.2 · ue1"
+  velocidad_m_s: 1.2
+  ruta:
+    - { nombre: "Puesto de trabajo", x: 9, y: 7.5 }
+    - { nombre: "Puerta del laboratorio", x: 12.5, y: 9.2 }
+    - { nombre: "Pasillo", x: 12.5, y: 11.5 }
+    - { nombre: "Pasillo, frente al aula", x: 24, y: 11.5 }
+    - { nombre: "Puerta del aula", x: 24, y: 9.2 }
+    - { nombre: "Fondo del aula", x: 25, y: 3 }
+    - { nombre: "Puerta del aula", x: 24, y: 9.2 }
+    - { nombre: "Pasillo, frente al aula", x: 24, y: 11.5 }
+    - { nombre: "Final del pasillo", x: 29, y: 11.5 }
+    - { nombre: "Pasillo", x: 12.5, y: 11.5 }
+    - { nombre: "Puerta del laboratorio", x: 12.5, y: 9.2 }
