@@ -26,6 +26,8 @@ NEMOTEL_OLLAMA_* de arriba).
 
     NEMOTEL_CONTINUUM_TTL=30                     segundos que se recuerda si un nivel está disponible
     NEMOTEL_CONTINUUM_SONDEO=2                   segundos máximos para comprobar un nivel
+    NEMOTEL_EDGE_OLLAMA_PRECARGA=1               si Edge es local, cargar su modelo al arrancar (0 = no)
+    NEMOTEL_EDGE_OLLAMA_KEEP_ALIVE=-1            cuánto lo mantiene Ollama en memoria (-1: siempre; «30m»…)
 
 Ollama no tiene autenticación propia. En este equipo, que escuche solo en 127.0.0.1 (su opción por
 defecto). En otra máquina, detrás de un proxy con HTTPS que exija el token, o por un túnel SSH
@@ -72,6 +74,8 @@ class AjustesAsistente:
         if os.getenv("NEMOTEL_ASISTENTE_DB")
         else _por_defecto_db()
     )
+    # Precarga del modelo de Edge si es local (continuum.py): cargado al arrancar y mantenido en memoria
+    precarga: bool = field(default_factory=lambda: os.getenv("NEMOTEL_EDGE_OLLAMA_PRECARGA", "1") == "1")
     continuum_ttl: float = field(default_factory=lambda: float(os.getenv("NEMOTEL_CONTINUUM_TTL", "30")))
     continuum_sondeo: float = field(default_factory=lambda: float(os.getenv("NEMOTEL_CONTINUUM_SONDEO", "2")))
     # Filtro de alcance: rechaza lo que no trata de la red antes de que llegue al agente

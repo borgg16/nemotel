@@ -8,3 +8,5 @@ le pasan el fichero explícitamente.
 import os
 
 os.environ["NEMOTEL_ENV_FILE"] = ""
+# Ni precargar el modelo de Edge en el Ollama de quien ejecuta las pruebas al arrancar la app
+os.environ["NEMOTEL_EDGE_OLLAMA_PRECARGA"] = "0"

@@ -31,6 +31,14 @@ const REFRESCO_MS = 60000; // con alguno: para ver si vuelve un nivel superior
 // Niveles del continuo Edge-Cloud (backend: continuum.py), del más potente al básico
 const NIVELES = { cloud: "Cloud", fog: "Fog", edge: "Edge" };
 
+// Precarga del modelo de Edge local (backend: continuum.mantener_precargado)
+const PRECARGA = {
+  lista: "modelo precargado en memoria",
+  cargando: "cargando el modelo…",
+  error: "no se pudo precargar el modelo",
+  pendiente: "precarga pendiente",
+};
+
 const SUGERENCIAS = [
   "¿Cómo está el sistema?",
   "¿Hay algún UE sospechoso?",
@@ -199,7 +207,8 @@ export default {
               class: `as-nivel as-nivel--${clase}`,
               title:
                 (n.disponible ? `${n.etiqueta}: ${n.modelo} en ${n.url}` : `${n.etiqueta}: ${n.motivo ?? "no disponible"}`) +
-                (papel.length ? ` (${papel.join(" e ")})` : ""),
+                (papel.length ? ` (${papel.join(" e ")})` : "") +
+                (PRECARGA[n.precarga] ? ` · ${PRECARGA[n.precarga]}` : ""),
             },
             icon(activo ? "check-circle" : n.disponible ? "network" : "slash-circle", { size: 12 }),
             n.etiqueta,

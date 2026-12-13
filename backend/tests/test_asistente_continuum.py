@@ -593,3 +593,136 @@ def test_el_modelo_de_un_nivel_openai_es_chatopenai_sin_razonamiento_y_sin_reint
     assert llm.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
     con_razonamiento = modelo_ollama(AjustesAsistente(razonar=True), nivel)
     assert con_razonamiento.extra_body is None and con_razonamiento.max_tokens is None
+
+
+# --- Precarga del modelo de Edge local ----------------------------------------------------------------
+
+from app.modules.asistente import continuum as modulo_continuum  # noqa: E402
+from app.modules.asistente.continuum import EstadoPrecarga, es_local, mantener_precargado, precargar  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "url,local",
+    [("http://127.0.0.1:11434", True), ("http://localhost:11434", True), ("http://[::1]:11434", True),
+     ("http://192.168.1.20:11434", False), ("https://ia.ejemplo.org", False)],
+)
+def test_que_nivel_es_local(url, local):
+    assert es_local(Nivel("edge", url, "m")) is local
+
+
+def test_edge_se_mantiene_en_memoria_y_los_demas_niveles_no(monkeypatch):
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://cloud")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+    cloud, edge = leer_niveles(AjustesAsistente())
+    assert (cloud.keep_alive, edge.keep_alive) == (None, -1)  # -1: Ollama no lo descarga nunca
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_KEEP_ALIVE", "30m")
+    assert leer_niveles(AjustesAsistente())[-1].keep_alive == "30m"
+
+
+def _peticiones(monkeypatch, codigo=200):
+    enviadas = []
+
+    class Respuesta:
+        status_code = codigo
+        text = "error del servidor"
+
+    async def post(self, url, json=None):
+        enviadas.append((url, json))
+        return Respuesta()
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    return enviadas
+
+
+def test_la_precarga_de_ollama_usa_el_mismo_contexto_que_el_chat_y_keep_alive(monkeypatch):
+    enviadas = _peticiones(monkeypatch)
+    edge = Nivel("edge", "http://127.0.0.1:11434", "qwen3.5:9b", contexto=16384, keep_alive=-1)
+    assert asyncio.run(precargar(edge)) == (True, None)
+    assert enviadas == [(
+        "http://127.0.0.1:11434/api/generate",
+        {"model": "qwen3.5:9b", "prompt": "", "options": {"num_ctx": 16384}, "keep_alive": -1},
+    )]
+
+
+def test_la_precarga_de_un_servidor_openai_es_una_peticion_minima(monkeypatch):
+    enviadas = _peticiones(monkeypatch)
+    asyncio.run(precargar(Nivel("edge", "http://127.0.0.1:8080", "m", api="openai")))
+    assert enviadas[0][0] == "http://127.0.0.1:8080/v1/chat/completions" and enviadas[0][1]["max_tokens"] == 1
+
+
+def test_un_fallo_de_la_precarga_se_explica(monkeypatch):
+    _peticiones(monkeypatch, codigo=404)
+    ok, motivo = asyncio.run(precargar(Nivel("edge", "http://127.0.0.1:11434", "m")))
+    assert not ok and "HTTP 404" in motivo
+
+
+def test_mantener_precargado_reintenta_y_vuelve_a_cargar_si_se_descarga(monkeypatch):
+    intentos = iter([(False, "Ollama no responde"), (True, None), (True, None)])
+    en_memoria = iter([True, False])  # sigue cargado; después Ollama se reinicia y lo pierde
+    cargas = []
+
+    async def precargar_falso(nivel):
+        resultado = next(intentos)
+        cargas.append(resultado[0])
+        return resultado
+
+    async def en_memoria_falso(nivel):
+        try:
+            return next(en_memoria)
+        except StopIteration:
+            raise asyncio.CancelledError  # fin de la prueba
+
+    monkeypatch.setattr(modulo_continuum, "precargar", precargar_falso)
+    monkeypatch.setattr(modulo_continuum, "esta_en_memoria", en_memoria_falso)
+    estado = EstadoPrecarga()
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mantener_precargado(Nivel("edge", "http://127.0.0.1:11434", "m"), estado, reintento=0, vigilancia=0))
+    assert cargas == [False, True, True]  # falla, se reintenta, y se recarga al perderse
+    assert estado.estado == "lista"
+
+
+def test_el_chat_de_edge_mantiene_el_keep_alive():
+    pytest.importorskip("langchain_ollama")
+    pytest.importorskip("langgraph")
+    from app.modules.asistente.agente import modelo_ollama
+
+    edge = Nivel("edge", "http://127.0.0.1:11434", "qwen3.5:9b", keep_alive=-1)
+    assert modelo_ollama(AjustesAsistente(), edge).keep_alive == -1
+
+
+def test_al_arrancar_la_app_se_precarga_edge_si_es_local(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.asistente import router as modulo
+
+    llamadas = []
+
+    async def mantener_falso(nivel, estado):
+        llamadas.append(nivel.nombre)
+        estado.estado = "lista"
+
+    monkeypatch.setattr(modulo_continuum, "mantener_precargado", mantener_falso)
+    monkeypatch.setattr(modulo, "faltan_dependencias", lambda: [])
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_PRECARGA", "1")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+
+    async def sondear(self, nivel):
+        return True, None, True
+
+    monkeypatch.setattr(modulo_continuum.Disponibilidad, "sondear", sondear)
+    with TestClient(app) as cliente:
+        for _ in range(50):
+            if llamadas:
+                break
+            import time as _t
+
+            _t.sleep(0.02)
+        edge = cliente.get("/api/asistente/estado").json()["niveles"][0]
+    assert llamadas == ["edge"] and edge["precarga"] == "lista"
+
+    llamadas.clear()
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://192.168.1.20:11434")  # no es local: no se precarga
+    with TestClient(app):
+        pass
+    assert llamadas == []

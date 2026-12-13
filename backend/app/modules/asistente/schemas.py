@@ -74,6 +74,8 @@ class EstadoNivel(BaseModel):
     token: bool = False              # si se envía token (nunca el token en sí)
     disponible: bool
     motivo: str | None = None        # por qué no está disponible
+    precarga: str | None = None      # solo Edge local: pendiente | cargando | lista | error | desactivada
+    precarga_motivo: str | None = None
 
 
 class EstadoAsistente(BaseModel):

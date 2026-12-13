@@ -151,6 +151,8 @@ def modelo_ollama(ajustes: AjustesAsistente, nivel: Nivel | None = None, **opcio
         reasoning=ajustes.razonar,
         # Token (Ollama en otra máquina, detrás de un proxy) y tiempo máximo de cada respuesta
         client_kwargs={"headers": cabeceras, "timeout": timeout},
+        # Edge se mantiene en memoria (precarga): si no, cada llamada lo devolvería a los 5 min de Ollama
+        keep_alive=nivel.keep_alive if nivel else None,
     )
 
 

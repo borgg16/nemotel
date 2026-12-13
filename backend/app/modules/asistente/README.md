@@ -143,6 +143,15 @@ NEMOTEL_EDGE_OLLAMA_URL=http://127.0.0.1:11434
   nivel la dio («Asistente · Fog»). Con un solo nivel, el indicador no aparece. `/estado` informa de cada
   nivel, del activo y de cuáles son el superior y el inferior.
 - **El filtro de alcance** usa el mismo nivel que el agente, para que Ollama no cargue otro modelo.
+- **Edge local, siempre listo.** Si Edge está en este equipo (`127.0.0.1`, `localhost` o `::1`), su modelo se
+  carga al arrancar el backend, en segundo plano, para que cuando caigan Cloud o Fog responda en segundos y no
+  tras cargar el modelo (con `qwen3.5:9b`: 4,6 s en vez de 69 s). Se carga con el mismo contexto que usará el
+  chat (si no, Ollama lo recargaría en la primera pregunta) y con `keep_alive`, también en cada llamada, para
+  que Ollama no lo descargue a los 5 minutos sin uso. Si Ollama aún no está en marcha, se reintenta cada 30 s;
+  una vez cargado, se comprueba cada minuto que sigue en memoria y, si no (p. ej. Ollama se ha reiniciado), se
+  vuelve a cargar. `NEMOTEL_EDGE_OLLAMA_PRECARGA=0` lo desactiva; `NEMOTEL_EDGE_OLLAMA_KEEP_ALIVE` (por defecto
+  `-1`, sin límite; o `30m`, `2h`…) dice cuánto se mantiene. El chip de Edge indica si está precargado. Ojo: el
+  modelo ocupa la memoria de la GPU mientras el backend esté en marcha (5,6 GB con `qwen3.5:9b`).
 
 ### Ollama en otra máquina
 

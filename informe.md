@@ -1509,3 +1509,9 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Con `NEMOTEL_ASISTENTE_RAZONAR=0` se envía `chat_template_kwargs: {enable_thinking: false}`: con el razonamiento, el filtro de alcance (8 tokens) recibía una respuesta vacía; sin él, responde «NO» en 0,6 s.
 - **Verificado con el `.env` real:** Cloud (superior) y Edge (inferior, Ollama local) disponibles. «¿Cómo está el sistema?» lo respondió Cloud consultando Salud (9,6 s); «simula un ataque UDP…» creó la tarjeta (1,7 s); «¿cuál es la capital de España?», rechazada (0,5 s). Con Cloud caído, respondió Edge (69 s la primera vez, por la carga del modelo en Ollama).
 - **Pruebas:** 490 pasan.
+
+### 2026-12-13 · Precarga del modelo de Edge local
+
+- Si Edge es local, su modelo se carga al arrancar el backend (tarea en segundo plano del ciclo de vida del router del asistente) con el mismo `num_ctx` que el chat y `keep_alive` (por defecto -1, sin límite), que también llevan las llamadas del chat para que Ollama no lo descargue a los 5 minutos. Se reintenta cada 30 s si Ollama no responde y se vigila cada minuto (`/api/ps`) para recargarlo si se pierde. Variables: `NEMOTEL_EDGE_OLLAMA_PRECARGA` y `NEMOTEL_EDGE_OLLAMA_KEEP_ALIVE`. `/estado` y el chip de Edge indican si está precargado.
+- **Verificado:** con el modelo descargado, a los 4 s de arrancar el backend `qwen3.5:9b` estaba en Ollama con contexto 16384, sin caducidad y entero en la GPU (5,6 GB). Con Cloud caído, Edge respondió en 4,6 s (antes, 69 s con la carga); tras el chat, el modelo siguió cargado con el mismo contexto.
+- **Pruebas:** 502 pasan (las pruebas no precargan nada: `tests/conftest.py`).

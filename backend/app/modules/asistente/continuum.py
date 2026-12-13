@@ -28,12 +28,16 @@ respuestas antiguas del asistente. El historial guardado, y el que ve la interfa
 Este fichero no depende de LangChain: el modelo de cada nivel lo crea una «fábrica» que se le pasa.
 """
 
+import asyncio
 import json
+import logging
+import re
 
 import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -52,6 +56,7 @@ class Nivel:
     timeout: float = 120.0
     contexto: int = 16384  # tokens de contexto del modelo de este nivel
     api: str = "ollama"  # ollama | openai (llama-swap, llama.cpp, vLLM… con /v1/chat/completions)
+    keep_alive: str | int | None = None  # cuánto mantiene Ollama el modelo en memoria (None: su valor, 5 min)
 
     @property
     def etiqueta(self) -> str:
@@ -105,9 +110,17 @@ def leer_niveles(ajustes: AjustesAsistente) -> list[Nivel]:
                 timeout=float(leer("TIMEOUT") or ajustes.ollama_timeout),
                 contexto=int(leer("CTX") or ajustes.contexto),
                 api=_api(nombre, leer("API")),
+                keep_alive=_keep_alive(leer("KEEP_ALIVE")) if nombre == "edge" else None,
             )
         )
     return niveles
+
+
+def _keep_alive(valor: str | None) -> str | int:
+    """Edge (normalmente local) se mantiene en memoria para estar listo cuando caigan los niveles
+    superiores: por defecto -1, sin límite. Acepta lo mismo que Ollama: segundos o «30m», «2h»…"""
+    valor = (valor or "-1").strip()
+    return int(valor) if re.fullmatch(r"-?\d+", valor) else valor
 
 
 APIS = ("ollama", "openai")
@@ -417,3 +430,81 @@ class ModeloContinuo:
         if not self.niveles:
             raise SinNiveles(SIN_NIVELES)
         raise SinNiveles("Ningún nivel del continuo Edge-Cloud está disponible. " + "; ".join(motivos))
+
+
+# --- Precarga del nivel local ----------------------------------------------------------------------
+# Si Edge está en este equipo, su modelo se carga al arrancar el backend (y se mantiene en memoria con
+# keep_alive) para que, cuando caigan Cloud o Fog, responda en segundos y no tras cargar el modelo
+# (más de un minuto con qwen3.5:9b). Se carga con el mismo contexto que usará el chat: con otro, Ollama
+# lo volvería a cargar en la primera pregunta.
+
+log = logging.getLogger("nemotel.asistente")
+LOCALES = {"127.0.0.1", "localhost", "::1"}
+
+
+def es_local(nivel: Nivel) -> bool:
+    return (urlsplit(nivel.url).hostname or "").lower() in LOCALES
+
+
+@dataclass
+class EstadoPrecarga:
+    estado: str = "pendiente"  # pendiente | cargando | lista | error | desactivada
+    motivo: str | None = None
+
+
+async def precargar(nivel: Nivel, timeout: float = 300.0) -> tuple[bool, str | None]:
+    """Carga el modelo del nivel en memoria. Ollama: /api/generate sin texto, con el num_ctx y el
+    keep_alive del chat. API compatible con OpenAI: una petición mínima (el servidor lo carga)."""
+    try:
+        async with httpx.AsyncClient(timeout=timeout, headers=nivel.cabeceras) as cliente:
+            if nivel.api == "openai":
+                r = await cliente.post(
+                    f"{nivel.url_v1}/chat/completions",
+                    json={"model": nivel.modelo, "messages": [{"role": "user", "content": "hola"}], "max_tokens": 1},
+                )
+            else:
+                cuerpo = {"model": nivel.modelo, "prompt": "", "options": {"num_ctx": nivel.contexto}}
+                if nivel.keep_alive is not None:
+                    cuerpo["keep_alive"] = nivel.keep_alive
+                r = await cliente.post(f"{nivel.url}/api/generate", json=cuerpo)
+    except (httpx.HTTPError, OSError) as error:
+        return False, f"no se puede conectar con {nivel.url_visible} ({type(error).__name__})"
+    if r.status_code >= 400:
+        return False, f"{nivel.url_visible} responde HTTP {r.status_code}: {r.text[:200]}"
+    return True, None
+
+
+async def esta_en_memoria(nivel: Nivel) -> bool | None:
+    """¿Tiene Ollama el modelo cargado? (GET /api/ps). None si no se puede saber."""
+    if nivel.api != "ollama":
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=5, headers=nivel.cabeceras) as cliente:
+            datos = (await cliente.get(f"{nivel.url}/api/ps")).json()
+    except (httpx.HTTPError, OSError, ValueError):
+        return None
+    buscado = nivel.modelo if ":" in nivel.modelo else f"{nivel.modelo}:latest"
+    return any(m.get("name") == buscado or m.get("model") == buscado for m in datos.get("models", []))
+
+
+async def mantener_precargado(
+    nivel: Nivel, estado: EstadoPrecarga, reintento: float = 30.0, vigilancia: float = 60.0
+) -> None:
+    """Precarga el nivel y lo vigila mientras el backend esté en marcha: si Ollama no responde, lo
+    reintenta cada `reintento` segundos; una vez cargado, comprueba cada `vigilancia` segundos que
+    sigue en memoria (p. ej. si se reinicia Ollama) y, si no, lo vuelve a cargar."""
+    while True:
+        if estado.estado != "lista" or await esta_en_memoria(nivel) is False:
+            estado.estado, estado.motivo = "cargando", None
+            ok, motivo = await precargar(nivel)
+            if ok:
+                estado.estado = "lista"
+                log.info("Modelo %s precargado en %s (%s)", nivel.modelo, nivel.etiqueta, nivel.url_visible)
+            else:
+                estado.estado, estado.motivo = "error", motivo
+                log.warning("No se pudo precargar %s en %s: %s", nivel.modelo, nivel.etiqueta, motivo)
+                await asyncio.sleep(reintento)
+                continue
+            if nivel.api != "ollama":
+                return  # sin forma de saber si sigue cargado: la carga la gestiona el servidor
+        await asyncio.sleep(vigilancia)

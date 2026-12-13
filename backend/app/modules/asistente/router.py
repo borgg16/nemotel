@@ -22,6 +22,7 @@ igual y /estado explica qué falta.
 
 import asyncio
 import importlib.util
+from contextlib import asynccontextmanager
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -45,7 +46,39 @@ from .schemas import (
     MensajeChat,
 )
 
-router = APIRouter()
+_precarga = None  # estado de la precarga del modelo de Edge local (continuum.EstadoPrecarga)
+
+
+@asynccontextmanager
+async def ciclo_de_vida(app):
+    """Al arrancar el backend, precarga en segundo plano el modelo de Edge si es local, para que esté
+    listo cuando caigan los niveles superiores. Al pararlo, cancela la tarea."""
+    tarea = asyncio.create_task(_precargar_edge())
+    try:
+        yield
+    finally:
+        tarea.cancel()
+
+
+async def _precargar_edge() -> None:
+    global _precarga
+    from .continuum import EstadoPrecarga, es_local, leer_niveles, mantener_precargado
+
+    ajustes = get_ajustes()
+    try:
+        edge = next((n for n in leer_niveles(ajustes) if n.nombre == "edge"), None)
+    except ValueError:
+        return  # configuración errónea: /estado lo explica
+    if edge is None or not es_local(edge):
+        return
+    _precarga = EstadoPrecarga()
+    if not ajustes.precarga:
+        _precarga.estado = "desactivada"
+        return
+    await mantener_precargado(edge, _precarga)
+
+
+router = APIRouter(lifespan=ciclo_de_vida)
 
 DEPENDENCIAS = ("langgraph", "langchain_core", "langchain_ollama")
 
@@ -118,8 +151,8 @@ def obtener_asistente(request: Request):
 
 def reiniciar() -> None:
     """Olvida el agente y la auditoría en memoria (para las pruebas)."""
-    global _asistente, _auditoria, _disponibilidad
-    _asistente, _auditoria, _disponibilidad = None, None, None
+    global _asistente, _auditoria, _disponibilidad, _precarga
+    _asistente, _auditoria, _disponibilidad, _precarga = None, None, None, None
     _en_curso.clear()
 
 
@@ -165,6 +198,8 @@ async def estado() -> EstadoAsistente:
                 token=n.token is not None,
                 disponible=bool(sonda and sonda.disponible),
                 motivo=sonda.motivo if sonda else None,
+                precarga=_precarga.estado if n.nombre == "edge" and _precarga else None,
+                precarga_motivo=_precarga.motivo if n.nombre == "edge" and _precarga else None,
             )
         )
     activo = next((e for e in estados if e.disponible), None)
