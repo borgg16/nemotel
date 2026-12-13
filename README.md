@@ -3,7 +3,7 @@
 Consola web de operación para una red 5G privada de laboratorio: gNB **OCUDU**, core **Open5GS** y
 uno o varios UEs **srsue** unidos por ZeroMQ. Desde un solo sitio se ve la salud de la red, se
 vigila el comportamiento de cada UE, se leen los logs y las capturas, y se puede preguntar a un
-asistente local (Ollama) que propone acciones que siempre aprueba una persona.
+asistente (modelos propios en un continuo Edge-Cloud) que propone acciones que siempre aprueba una persona.
 
 Esta guía va de menos a más: primero se arranca con datos de ejemplo (no hace falta laboratorio),
 luego se recorre cada pestaña y al final se explica cómo pasar al laboratorio real.
@@ -178,14 +178,17 @@ la subpestaña **UEs** aparece cuántos hay que vigilar.
 
 ### Asistente — preguntar en lenguaje natural
 
-Un modelo local (Ollama) que **consulta** Salud, Seguridad UE y el laboratorio y puede **proponer**
-acciones, pero nunca ejecuta nada por su cuenta.
+Un modelo de lenguaje que **consulta** Salud, Seguridad UE, el laboratorio, los logs y la configuración, y
+puede **proponer** acciones, pero nunca ejecuta nada por su cuenta. Qué se puede hacer, cambiar y qué no:
+`backend/app/modules/asistente/README.md`.
 
 - **Conversación**:
   1. Escribe una pregunta o usa una sugerencia: «¿Cómo está el sistema?», «¿Hay algún UE
      sospechoso?», «¿Qué está en marcha en el laboratorio?», «Simula un ataque UDP de subida a 30 Mb/s».
   2. Si el modelo propone una acción, aparece una tarjeta con lo que haría y por qué. Pulsa
      **Aprobar y ejecutar** (se ejecuta con las mismas comprobaciones que Seguridad UE) o **Rechazar**.
+     Después comprueba que ha surtido efecto (**Verificada**, **No verificada**…). Un cambio de
+     configuración muestra el diff del fichero y se puede **Revertir**.
   3. **Nueva conversación** empieza de cero. Las preguntas que no tratan de la red se rechazan.
 - **Auditoría**: todas las propuestas del asistente y qué se decidió con cada una.
 
@@ -198,8 +201,11 @@ ollama pull qwen3.5:9b       # el modelo por defecto (debe admitir herramientas)
 ```
 
 **Continuo Edge‑Cloud**: además del Ollama local (Edge) se pueden declarar un nivel Fog y uno
-Cloud con `NEMOTEL_FOG_OLLAMA_*` y `NEMOTEL_CLOUD_OLLAMA_*`; se usa el más alto disponible y, si
-cae, el siguiente. Todas las variables están en `backend/app/modules/asistente/README.md`.
+Cloud en `nemotel.env` (`NEMOTEL_FOG_OLLAMA_*` y `NEMOTEL_CLOUD_OLLAMA_*`, también con la API compatible
+con OpenAI, p. ej. llama-swap); se usa el más alto disponible y, si cae, el siguiente, con la misma
+conversación. Con Cloud o Fog hay además funciones avanzadas: cambios de configuración, planes de
+varias acciones e informe de turno. Todas las variables están en `backend/app/modules/asistente/README.md`.
+Para comprobar cómo responde cada nivel con los modelos reales: `scripts/evaluar_asistente.sh`.
 
 ## 4. Con el laboratorio real
 

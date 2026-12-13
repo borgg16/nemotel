@@ -36,9 +36,42 @@ EDGE = Nivel("edge", "http://127.0.0.1:11434", "qwen3.5:9b")
 # --- Configuración ------------------------------------------------------------------------------
 
 
-def test_por_defecto_solo_existe_edge_con_el_ollama_local():
+def test_sin_configurar_no_hay_ningun_nivel():
+    from app.modules.asistente.continuum import superior_e_inferior
+
+    assert leer_niveles(AjustesAsistente()) == []
+    assert superior_e_inferior([]) == (None, None)
+
+
+def test_edge_con_el_ollama_local_es_a_la_vez_superior_e_inferior(monkeypatch):
+    from app.modules.asistente.continuum import superior_e_inferior
+
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     niveles = leer_niveles(AjustesAsistente())
     assert [(n.nombre, n.url, n.modelo) for n in niveles] == [("edge", "http://127.0.0.1:11434", "qwen3.5:9b")]
+    superior, inferior = superior_e_inferior(niveles)
+    assert superior is inferior and superior.nombre == "edge"
+
+
+@pytest.mark.parametrize(
+    "configurados,esperado",
+    [
+        (("cloud", "fog", "edge"), ["cloud", "fog", "edge"]),
+        (("cloud", "edge"), ["cloud", "edge"]),
+        (("cloud", "fog"), ["cloud", "fog"]),
+        (("fog", "edge"), ["fog", "edge"]),
+        (("fog",), ["fog"]),
+    ],
+)
+def test_cualquier_nivel_puede_faltar_y_el_orden_es_siempre_cloud_fog_edge(monkeypatch, configurados, esperado):
+    from app.modules.asistente.continuum import superior_e_inferior
+
+    for nombre in reversed(configurados):  # el orden en que se definen no importa
+        monkeypatch.setenv(f"NEMOTEL_{nombre.upper()}_OLLAMA_URL", f"http://{nombre}:11434")
+    niveles = leer_niveles(AjustesAsistente())
+    assert [n.nombre for n in niveles] == esperado
+    superior, inferior = superior_e_inferior(niveles)
+    assert (superior.nombre, inferior.nombre) == (esperado[0], esperado[-1])
 
 
 def test_cloud_y_fog_se_anaden_con_su_url_y_quedan_por_encima_de_edge(monkeypatch):
@@ -47,6 +80,7 @@ def test_cloud_y_fog_se_anaden_con_su_url_y_quedan_por_encima_de_edge(monkeypatc
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_TOKEN", "secreto-cloud")
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_TIMEOUT", "60")
     monkeypatch.setenv("NEMOTEL_FOG_OLLAMA_URL", "http://fog.lab:11434")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     niveles = leer_niveles(AjustesAsistente())
     assert [n.nombre for n in niveles] == ["cloud", "fog", "edge"]
     cloud, fog, _edge = niveles
@@ -326,11 +360,13 @@ def test_estado_informa_de_cada_nivel_y_del_activo(monkeypatch):
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://u:clave@ia.ejemplo.org")
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_TOKEN", "secreto")
     monkeypatch.setenv("NEMOTEL_FOG_OLLAMA_URL", "http://fog:11434")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     modulo.reiniciar()
     try:
         r = TestClient(app).get("/api/asistente/estado")
         datos = r.json()
         assert datos["disponible"] is True and datos["nivel"] == "fog"
+        assert (datos["superior"], datos["inferior"]) == ("cloud", "edge")
         assert [(n["nombre"], n["disponible"]) for n in datos["niveles"]] == [
             ("cloud", False), ("fog", True), ("edge", True)
         ]
@@ -416,6 +452,7 @@ def test_en_un_contexto_muy_pequeno_se_acortan_y_como_ultimo_recurso_se_quitan_m
 def test_cada_nivel_recibe_la_conversacion_ajustada_a_su_propio_contexto(monkeypatch):
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://cloud")
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_CTX", "65536")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_CTX", "4096")
     cloud, edge = leer_niveles(AjustesAsistente())
     assert (cloud.contexto, edge.contexto) == (65536, 4096)
@@ -470,3 +507,360 @@ def test_el_agente_avisa_del_recorte_y_la_interfaz_conserva_la_conversacion_comp
             assert [m["rol"] for m in mensajes] == ["usuario", "asistente"] * 6  # la interfaz, completa
     finally:
         app.dependency_overrides.clear()
+
+
+
+def test_sin_ningun_nivel_el_asistente_no_esta_disponible_y_explica_como_configurarlo(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.asistente import router as modulo
+
+    monkeypatch.setattr(modulo, "faltan_dependencias", lambda: [])
+    modulo.reiniciar()
+    try:
+        datos = TestClient(app).get("/api/asistente/estado").json()
+        assert datos["disponible"] is False and datos["niveles"] == []
+        assert (datos["superior"], datos["inferior"]) == (None, None)
+        assert "nemotel.env.example" in datos["motivo"] and "NEMOTEL_EDGE_OLLAMA_URL" in datos["motivo"]
+    finally:
+        modulo.reiniciar()
+    llm, _, _ = continuo(SondaFalsa(), niveles=())
+    with pytest.raises(SinNiveles, match="No hay ningún nivel"):
+        asyncio.run(llm.ainvoke(["hola"]))
+
+
+# --- Niveles con API compatible con OpenAI (llama-swap, llama.cpp, vLLM…) ---------------------------
+
+
+def test_el_tipo_de_api_se_elige_por_nivel_y_se_valida(monkeypatch):
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://ia.ejemplo.org/v1/")
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_API", "OpenAI")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+    cloud, edge = leer_niveles(AjustesAsistente())
+    assert (cloud.api, edge.api) == ("openai", "ollama")
+    assert cloud.url_v1 == "https://ia.ejemplo.org/v1"  # con o sin /v1 en la URL
+    assert Nivel("fog", "http://fog:8080", "m", api="openai").url_v1 == "http://fog:8080/v1"
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_API", "grpc")
+    with pytest.raises(ValueError, match="NEMOTEL_CLOUD_OLLAMA_API"):
+        leer_niveles(AjustesAsistente())
+
+
+def _servidor_falso(monkeypatch, respuestas):
+    class Respuesta:
+        def __init__(self, codigo, datos=None):
+            self.status_code = codigo
+            self._datos = datos
+
+        def json(self):
+            return self._datos
+
+    async def get(self, url):
+        codigo, datos = respuestas.get(url, (404, None))
+        return Respuesta(codigo, datos)
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+
+
+def test_la_sonda_de_un_nivel_openai_usa_v1_models(monkeypatch):
+    nivel = Nivel("cloud", "https://cloud", "qwen4-35B-A3B-Q6", api="openai")
+    _servidor_falso(monkeypatch, {"https://cloud/v1/models": (200, {"data": [{"id": "qwen4-35B-A3B-Q6"}, {"id": "otro"}]})})
+    assert asyncio.run(Disponibilidad().sondear(nivel)) == (True, None, True)
+    ausente = Nivel("cloud", "https://cloud", "no-esta", api="openai")
+    disponible, motivo, responde = asyncio.run(Disponibilidad().sondear(ausente))
+    assert not disponible and responde and "«no-esta»" in motivo and "qwen4-35B-A3B-Q6" in motivo  # lista los que hay
+
+
+def test_un_nivel_ollama_que_en_realidad_es_openai_lo_explica(monkeypatch):
+    nivel = Nivel("cloud", "https://cloud", "m")  # api por defecto: ollama
+    _servidor_falso(monkeypatch, {"https://cloud/v1/models": (200, {"data": [{"id": "m"}]})})  # /api/tags da 404
+    disponible, motivo, _ = asyncio.run(Disponibilidad().sondear(nivel))
+    assert not disponible and "NEMOTEL_CLOUD_OLLAMA_API=openai" in motivo
+
+
+def test_el_modelo_de_un_nivel_openai_es_chatopenai_sin_razonamiento_y_sin_reintentos():
+    pytest.importorskip("langchain_openai")
+    pytest.importorskip("langgraph")
+    from app.modules.asistente.agente import modelo_ollama
+
+    nivel = Nivel("cloud", "https://cloud", "qwen4-35B-A3B-Q6", token="secreto", timeout=60, api="openai")
+    llm = modelo_ollama(AjustesAsistente(razonar=False), nivel, num_predict=8)
+    assert type(llm).__name__ == "ChatOpenAI"
+    assert (llm.model_name, llm.openai_api_base, llm.max_tokens, llm.max_retries) == (
+        "qwen4-35B-A3B-Q6", "https://cloud/v1", 8, 0
+    )
+    assert llm.openai_api_key.get_secret_value() == "secreto"
+    assert llm.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
+    con_razonamiento = modelo_ollama(AjustesAsistente(), Nivel("cloud", "https://cloud", "m", api="openai", razonar=True))
+    assert con_razonamiento.extra_body is None and con_razonamiento.max_tokens is None
+
+
+# --- Precarga del modelo de Edge local ----------------------------------------------------------------
+
+from app.modules.asistente import continuum as modulo_continuum  # noqa: E402
+from app.modules.asistente.continuum import EstadoPrecarga, es_local, mantener_precargado, precargar  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "url,local",
+    [("http://127.0.0.1:11434", True), ("http://localhost:11434", True), ("http://[::1]:11434", True),
+     ("http://192.168.1.20:11434", False), ("https://ia.ejemplo.org", False)],
+)
+def test_que_nivel_es_local(url, local):
+    assert es_local(Nivel("edge", url, "m")) is local
+
+
+def test_edge_se_mantiene_en_memoria_y_los_demas_niveles_no(monkeypatch):
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://cloud")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+    cloud, edge = leer_niveles(AjustesAsistente())
+    assert (cloud.keep_alive, edge.keep_alive) == (None, -1)  # -1: Ollama no lo descarga nunca
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_KEEP_ALIVE", "30m")
+    assert leer_niveles(AjustesAsistente())[-1].keep_alive == "30m"
+
+
+def _peticiones(monkeypatch, codigo=200):
+    enviadas = []
+
+    class Respuesta:
+        status_code = codigo
+        text = "error del servidor"
+
+    async def post(self, url, json=None):
+        enviadas.append((url, json))
+        return Respuesta()
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    return enviadas
+
+
+def test_la_precarga_de_ollama_usa_el_mismo_contexto_que_el_chat_y_keep_alive(monkeypatch):
+    enviadas = _peticiones(monkeypatch)
+    edge = Nivel("edge", "http://127.0.0.1:11434", "qwen3.5:9b", contexto=16384, keep_alive=-1)
+    assert asyncio.run(precargar(edge)) == (True, None)
+    assert enviadas == [(
+        "http://127.0.0.1:11434/api/generate",
+        {"model": "qwen3.5:9b", "prompt": "", "options": {"num_ctx": 16384}, "keep_alive": -1},
+    )]
+
+
+def test_la_precarga_de_un_servidor_openai_es_una_peticion_minima(monkeypatch):
+    enviadas = _peticiones(monkeypatch)
+    asyncio.run(precargar(Nivel("edge", "http://127.0.0.1:8080", "m", api="openai")))
+    assert enviadas[0][0] == "http://127.0.0.1:8080/v1/chat/completions" and enviadas[0][1]["max_tokens"] == 1
+
+
+def test_un_fallo_de_la_precarga_se_explica(monkeypatch):
+    _peticiones(monkeypatch, codigo=404)
+    ok, motivo = asyncio.run(precargar(Nivel("edge", "http://127.0.0.1:11434", "m")))
+    assert not ok and "HTTP 404" in motivo
+
+
+def test_mantener_precargado_reintenta_y_vuelve_a_cargar_si_se_descarga(monkeypatch):
+    intentos = iter([(False, "Ollama no responde"), (True, None), (True, None)])
+    en_memoria = iter([True, False])  # sigue cargado; después Ollama se reinicia y lo pierde
+    cargas = []
+
+    async def precargar_falso(nivel):
+        resultado = next(intentos)
+        cargas.append(resultado[0])
+        return resultado
+
+    async def en_memoria_falso(nivel):
+        try:
+            return next(en_memoria)
+        except StopIteration:
+            raise asyncio.CancelledError  # fin de la prueba
+
+    monkeypatch.setattr(modulo_continuum, "precargar", precargar_falso)
+    monkeypatch.setattr(modulo_continuum, "esta_en_memoria", en_memoria_falso)
+    estado = EstadoPrecarga()
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mantener_precargado(Nivel("edge", "http://127.0.0.1:11434", "m"), estado, reintento=0, vigilancia=0))
+    assert cargas == [False, True, True]  # falla, se reintenta, y se recarga al perderse
+    assert estado.estado == "lista"
+
+
+def test_el_chat_de_edge_mantiene_el_keep_alive():
+    pytest.importorskip("langchain_ollama")
+    pytest.importorskip("langgraph")
+    from app.modules.asistente.agente import modelo_ollama
+
+    edge = Nivel("edge", "http://127.0.0.1:11434", "qwen3.5:9b", keep_alive=-1)
+    assert modelo_ollama(AjustesAsistente(), edge).keep_alive == -1
+
+
+def test_al_arrancar_la_app_se_precarga_edge_si_es_local(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.asistente import router as modulo
+
+    llamadas = []
+
+    async def mantener_falso(nivel, estado):
+        llamadas.append(nivel.nombre)
+        estado.estado = "lista"
+
+    monkeypatch.setattr(modulo_continuum, "mantener_precargado", mantener_falso)
+    monkeypatch.setattr(modulo, "faltan_dependencias", lambda: [])
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_PRECARGA", "1")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+
+    async def sondear(self, nivel):
+        return True, None, True
+
+    monkeypatch.setattr(modulo_continuum.Disponibilidad, "sondear", sondear)
+    with TestClient(app) as cliente:
+        for _ in range(50):
+            if llamadas:
+                break
+            import time as _t
+
+            _t.sleep(0.02)
+        edge = cliente.get("/api/asistente/estado").json()["niveles"][0]
+    assert llamadas == ["edge"] and edge["precarga"] == "lista"
+
+    llamadas.clear()
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://192.168.1.20:11434")  # no es local: no se precarga
+    with TestClient(app):
+        pass
+    assert llamadas == []
+
+
+# --- Perfiles: funciones avanzadas solo en los niveles que pueden hacerlas -----------------------------
+
+
+def test_perfil_y_razonamiento_por_nivel(monkeypatch):
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://cloud")
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_RAZONAR", "1")
+    monkeypatch.setenv("NEMOTEL_FOG_OLLAMA_URL", "http://fog:11434")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+    cloud, fog, edge = leer_niveles(AjustesAsistente(razonar=False))
+    assert [(n.nombre, n.perfil, n.razonar) for n in (cloud, fog, edge)] == [
+        ("cloud", "avanzado", True), ("fog", "avanzado", False), ("edge", "basico", False)
+    ]
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_PERFIL", "Avanzado")  # un Edge potente
+    assert leer_niveles(AjustesAsistente())[-1].perfil == "avanzado"
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_PERFIL", "experto")
+    with pytest.raises(ValueError, match="NEMOTEL_EDGE_OLLAMA_PERFIL"):
+        leer_niveles(AjustesAsistente())
+
+
+def test_las_herramientas_avanzadas_solo_llegan_a_los_niveles_avanzados():
+    from app.modules.asistente.herramientas import admite, avanzadas, esquemas
+
+    basico = {e["function"]["name"] for e in esquemas("basico")}
+    avanzado = {e["function"]["name"] for e in esquemas("avanzado")}
+    assert "informe_turno" in avanzadas() and "informe_turno" not in basico and "informe_turno" in avanzado
+    assert basico < avanzado and admite("avanzado", "basico") and not admite("basico", "avanzado")
+
+
+def test_el_continuo_da_a_cada_nivel_sus_herramientas_y_al_basico_su_nota():
+    cloud = Nivel("cloud", "https://cloud", "grande", perfil="avanzado")
+    edge = Nivel("edge", "http://127.0.0.1:11434", "pequeño", perfil="basico")
+    llm, modelos, _ = continuo(SondaFalsa("cloud", "edge"), niveles=(cloud, edge))
+    llm = llm.bind_tools({"basico": ["h_basica"], "avanzado": ["h_basica", "h_avanzada"]}, notas={"basico": " [NOTA]"})
+    mensajes = [SystemMessage(content="Sistema"), HumanMessage(content="hola")]
+
+    r = asyncio.run(llm.ainvoke(mensajes))
+    assert r.response_metadata["nivel_perfil"] == "avanzado"
+    assert modelos["cloud"].herramientas == ["h_basica", "h_avanzada"]
+    assert modelos["cloud"].recibidos[0][0].content == "Sistema"  # sin nota
+
+    llm.disponibilidad.marcar_caido(cloud, "caído")
+    r = asyncio.run(llm.ainvoke(mensajes))
+    assert r.response_metadata["nivel_perfil"] == "basico"
+    assert modelos["edge"].herramientas == ["h_basica"]
+    assert modelos["edge"].recibidos[0][0].content == "Sistema [NOTA]"
+    assert mensajes[0].content == "Sistema"  # la conversación original no cambia
+
+
+def test_el_agente_avisa_al_cambiar_de_nivel_y_un_nivel_basico_no_usa_herramientas_avanzadas():
+    pytest.importorskip("langgraph")
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.asistente import router as modulo
+    from app.modules.asistente.agente import Asistente
+    from app.modules.asistente.auditoria import Auditoria
+
+    class ModeloChat:
+        """Pide el informe de turno y, con su resultado, responde."""
+
+        def __init__(self, nombre):
+            self.nombre = nombre
+            self.recibidos = []
+            self.herramientas = None
+
+        def bind_tools(self, herramientas):
+            self.herramientas = [h["function"]["name"] for h in herramientas]
+            return self
+
+        async def ainvoke(self, mensajes, *args, **kwargs):
+            self.recibidos.append(list(mensajes))
+            if isinstance(mensajes[-1], HumanMessage):
+                return AIMessage(content="", tool_calls=[{"name": "informe_turno", "args": {}, "id": f"i-{len(self.recibidos)}"}])
+            return AIMessage(content=f"Informe de {self.nombre}.")
+
+    modelos = {"cloud": ModeloChat("cloud"), "edge": ModeloChat("edge")}
+    cloud = Nivel("cloud", "https://cloud", "grande", perfil="avanzado")
+    edge = Nivel("edge", "http://127.0.0.1:11434", "pequeño", perfil="basico")
+    disp = SondaFalsa("cloud", "edge")
+    llm = ModeloContinuo([cloud, edge], lambda nivel, **o: modelos[nivel.nombre], disp)
+    asistente = Asistente(app, llm, AjustesAsistente(), Auditoria(None))
+    app.dependency_overrides[modulo.obtener_asistente] = lambda: asistente
+    try:
+        with TestClient(app, headers={"X-Nemotel": "1"}) as cliente:
+
+            def chat(texto, hilo=None):
+                r = cliente.post("/api/asistente/chat", json={"texto": texto, "hilo_id": hilo})
+                return [json.loads(linea[5:]) for linea in r.text.splitlines() if linea.startswith("data:")]
+
+            ev = chat("Genera el informe del turno")
+            hilo = ev[-1]["hilo_id"]
+            assert [e["perfil"] for e in ev if e["tipo"] == "nivel"] == ["avanzado"]
+            assert [e for e in ev if e["tipo"] == "estado"]  # el informe trae la tarjeta de estado
+            informe = [m for m in modelos["cloud"].recibidos[-1] if isinstance(m, ToolMessage)][0].content
+            assert '"periodo"' in informe and '"registros_ue"' in informe and '"acciones_asistente"' in informe
+            assert "informe_turno" in modelos["cloud"].herramientas
+
+            disp.marcar_caido(cloud, "caído")  # cae Cloud: responde Edge (básico)
+            ev = chat("Genera el informe del turno", hilo)
+            avisos = [e["detalle"] for e in ev if e["tipo"] == "aviso"]
+            assert any("Cambio de nivel: Cloud → Edge (perfil básico)" in a and "informe de turno" in a for a in avisos)
+            assert "informe_turno" not in modelos["edge"].herramientas
+            rechazo = [m for m in modelos["edge"].recibidos[-1] if isinstance(m, ToolMessage)][-1].content
+            assert "necesita un nivel avanzado" in rechazo  # aunque el modelo la pida, el código la rechaza
+            assert "nivel básico" in modelos["edge"].recibidos[0][0].content  # la nota del perfil básico
+
+            disp.estado  # noqa: B018
+            disp._sondas.pop("cloud")  # vuelve Cloud
+            ev = chat("¿Y ahora?", hilo)
+            assert any("vuelven a estar disponibles" in e["detalle"] for e in ev if e["tipo"] == "aviso")
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_estado_y_herramientas_informan_del_perfil(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.asistente import router as modulo
+
+    async def sondear(self, nivel):
+        return True, None, True
+
+    monkeypatch.setattr(modulo_continuum.Disponibilidad, "sondear", sondear)
+    monkeypatch.setattr(modulo, "faltan_dependencias", lambda: [])
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://cloud")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+    modulo.reiniciar()
+    try:
+        c = TestClient(app)
+        datos = c.get("/api/asistente/estado").json()
+        assert datos["perfil"] == "avanzado" and [n["perfil"] for n in datos["niveles"]] == ["avanzado", "basico"]
+        perfiles = {h["nombre"]: h["perfil"] for h in c.get("/api/asistente/herramientas").json()}
+        assert perfiles["informe_turno"] == "avanzado" and perfiles["salud"] == "basico"
+    finally:
+        modulo.reiniciar()

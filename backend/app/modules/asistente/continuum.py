@@ -1,12 +1,21 @@
 """Continuo Edge-Cloud del asistente: tres niveles de Ollama, del más potente al básico.
 
-    Cloud  (nivel superior)    NEMOTEL_CLOUD_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
-    Fog    (nivel intermedio)  NEMOTEL_FOG_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
-    Edge   (caso base)         NEMOTEL_EDGE_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
-                               (si no están, las de siempre: NEMOTEL_OLLAMA_*; por defecto, el Ollama local)
+    Cloud   NEMOTEL_CLOUD_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API, _PERFIL, _RAZONAR
+    Fog     NEMOTEL_FOG_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API, _PERFIL, _RAZONAR
+    Edge    NEMOTEL_EDGE_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API, _PERFIL, _RAZONAR
+            (también valen las de antes del continuo, NEMOTEL_OLLAMA_*; lo normal es el Ollama local)
 
-Cloud y Fog solo existen si tienen URL; Edge existe siempre. En cada llamada al modelo se usa el primer
-nivel disponible en ese orden. «Disponible» = responde, acepta el token y tiene el modelo descargado.
+_API es «ollama» (por defecto) u «openai» para servidores con la API compatible con OpenAI
+(/v1/models y /v1/chat/completions: llama-swap, llama.cpp, vLLM…).
+
+_PERFIL es «avanzado» (por defecto en Cloud y Fog) o «basico» (por defecto en Edge): un nivel básico no
+recibe las herramientas avanzadas (p. ej. el informe de turno). _RAZONAR (1/0) activa el razonamiento
+del modelo de ese nivel; por defecto, NEMOTEL_ASISTENTE_RAZONAR.
+
+Se configuran en nemotel.env (plantilla: nemotel.env.example). Cada nivel existe solo si tiene URL, y
+cualquiera puede faltar. El orden es siempre Cloud → Fog → Edge entre los que existan: el primero es el
+nivel superior y el último, el inferior (con uno solo, son el mismo). En cada llamada al modelo se usa el
+primer nivel disponible. «Disponible» = responde, acepta el token y tiene el modelo descargado.
 
 Para no penalizar cada pregunta, la disponibilidad de cada nivel se recuerda durante
 NEMOTEL_CONTINUUM_TTL segundos (30 por defecto): un nivel caído se vuelve a probar pasado ese tiempo,
@@ -23,12 +32,16 @@ respuestas antiguas del asistente. El historial guardado, y el que ve la interfa
 Este fichero no depende de LangChain: el modelo de cada nivel lo crea una «fábrica» que se le pasa.
 """
 
+import asyncio
 import json
+import logging
+import re
 
 import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -46,6 +59,10 @@ class Nivel:
     token: str | None = field(default=None, repr=False)  # nunca en trazas
     timeout: float = 120.0
     contexto: int = 16384  # tokens de contexto del modelo de este nivel
+    api: str = "ollama"  # ollama | openai (llama-swap, llama.cpp, vLLM… con /v1/chat/completions)
+    keep_alive: str | int | None = None  # cuánto mantiene Ollama el modelo en memoria (None: su valor, 5 min)
+    perfil: str = "basico"  # basico | avanzado: qué herramientas recibe (ver herramientas.py)
+    razonar: bool = False  # el modelo razona antes de responder (más lento, mejor en tareas largas)
 
     @property
     def etiqueta(self) -> str:
@@ -59,6 +76,11 @@ class Nivel:
     def url_visible(self) -> str:
         return url_sin_credenciales(self.url)
 
+    @property
+    def url_v1(self) -> str:
+        """La base de la API compatible con OpenAI (acepta la URL con o sin /v1)."""
+        return self.url if self.url.endswith("/v1") else f"{self.url}/v1"
+
     def variable(self, campo: str) -> str:
         """La variable de entorno de un campo (Edge acepta también las NEMOTEL_OLLAMA_* de siempre)."""
         propia = f"NEMOTEL_{self.nombre.upper()}_OLLAMA_{campo}"
@@ -69,33 +91,77 @@ def _entorno(nivel: str, campo: str) -> str | None:
     return os.getenv(f"NEMOTEL_{nivel.upper()}_OLLAMA_{campo}") or None
 
 
+def _entorno_edge(campo: str) -> str | None:
+    """Edge acepta también las variables de antes del continuo (NEMOTEL_OLLAMA_*)."""
+    return _entorno("edge", campo) or os.getenv(f"NEMOTEL_OLLAMA_{campo}") or None
+
+
 def leer_niveles(ajustes: AjustesAsistente) -> list[Nivel]:
-    """Los niveles configurados, del más potente al básico."""
+    """Los niveles configurados, del superior al inferior (Cloud → Fog → Edge).
+
+    Cada nivel existe solo si tiene URL; cualquiera puede faltar. Sin ninguno, el asistente no está
+    disponible (y /estado explica cómo configurarlo: nemotel.env, plantilla en nemotel.env.example)."""
     niveles = []
-    for nombre in ("cloud", "fog"):
-        url = _entorno(nombre, "URL")
-        if url:
-            niveles.append(
-                Nivel(
-                    nombre=nombre,
-                    url=url.rstrip("/"),
-                    modelo=_entorno(nombre, "MODELO") or ajustes.modelo,
-                    token=_entorno(nombre, "TOKEN"),
-                    timeout=float(_entorno(nombre, "TIMEOUT") or ajustes.ollama_timeout),
-                    contexto=int(_entorno(nombre, "CTX") or ajustes.contexto),
-                )
+    for nombre in ORDEN:
+        leer = _entorno_edge if nombre == "edge" else (lambda campo, n=nombre: _entorno(n, campo))
+        url = leer("URL")
+        if not url:
+            continue
+        niveles.append(
+            Nivel(
+                nombre=nombre,
+                url=url.rstrip("/"),
+                modelo=leer("MODELO") or ajustes.modelo,
+                token=leer("TOKEN"),
+                timeout=float(leer("TIMEOUT") or ajustes.ollama_timeout),
+                contexto=int(leer("CTX") or ajustes.contexto),
+                api=_api(nombre, leer("API")),
+                keep_alive=_keep_alive(leer("KEEP_ALIVE")) if nombre == "edge" else None,
+                perfil=_perfil(nombre, leer("PERFIL")),
+                razonar=(leer("RAZONAR") == "1") if leer("RAZONAR") is not None else ajustes.razonar,
             )
-    niveles.append(
-        Nivel(
-            nombre="edge",
-            url=(_entorno("edge", "URL") or ajustes.ollama_url).rstrip("/"),
-            modelo=_entorno("edge", "MODELO") or ajustes.modelo,
-            token=_entorno("edge", "TOKEN") or ajustes.ollama_token,
-            timeout=float(_entorno("edge", "TIMEOUT") or ajustes.ollama_timeout),
-            contexto=int(_entorno("edge", "CTX") or ajustes.contexto),
         )
-    )
     return niveles
+
+
+PERFILES = ("basico", "avanzado")  # de menos a más capaz
+PERFIL_POR_DEFECTO = {"cloud": "avanzado", "fog": "avanzado", "edge": "basico"}
+
+
+def _perfil(nivel: str, valor: str | None) -> str:
+    perfil = (valor or PERFIL_POR_DEFECTO[nivel]).strip().lower().replace("á", "a")
+    if perfil not in PERFILES:
+        raise ValueError(f"NEMOTEL_{nivel.upper()}_OLLAMA_PERFIL debe ser «basico» o «avanzado», no «{valor}»")
+    return perfil
+
+
+def _keep_alive(valor: str | None) -> str | int:
+    """Edge (normalmente local) se mantiene en memoria para estar listo cuando caigan los niveles
+    superiores: por defecto -1, sin límite. Acepta lo mismo que Ollama: segundos o «30m», «2h»…"""
+    valor = (valor or "-1").strip()
+    return int(valor) if re.fullmatch(r"-?\d+", valor) else valor
+
+
+APIS = ("ollama", "openai")
+
+
+def _api(nivel: str, valor: str | None) -> str:
+    api = (valor or "ollama").strip().lower()
+    if api not in APIS:
+        raise ValueError(f"NEMOTEL_{nivel.upper()}_OLLAMA_API debe ser «ollama» u «openai», no «{valor}»")
+    return api
+
+
+def superior_e_inferior(niveles: list[Nivel]) -> tuple[Nivel | None, Nivel | None]:
+    """El nivel superior (el primero que se intenta) y el inferior (el último recurso). Con un solo nivel
+    son el mismo; sin ninguno, (None, None)."""
+    return (niveles[0], niveles[-1]) if niveles else (None, None)
+
+
+SIN_NIVELES = (
+    "No hay ningún nivel del continuo configurado. Define al menos uno en nemotel.env "
+    "(plantilla: nemotel.env.example), p. ej. el Ollama local: NEMOTEL_EDGE_OLLAMA_URL=http://127.0.0.1:11434."
+)
 
 
 # --- Disponibilidad ------------------------------------------------------------------------------
@@ -119,13 +185,20 @@ class Disponibilidad:
         self._sondas: dict[str, Sonda] = {}
 
     async def sondear(self, nivel: Nivel) -> tuple[bool, str | None, bool]:
-        """Pregunta al Ollama del nivel si responde y tiene el modelo (GET /api/tags).
-        Devuelve (disponible, motivo si no lo está, si el servidor responde)."""
+        """Pregunta al servidor del nivel si responde y tiene el modelo: GET /api/tags (Ollama) o
+        GET /v1/models (API compatible con OpenAI). Devuelve (disponible, motivo si no lo está, si el
+        servidor responde)."""
+        ruta = f"{nivel.url_v1}/models" if nivel.api == "openai" else f"{nivel.url}/api/tags"
         try:
             async with httpx.AsyncClient(timeout=self._timeout, headers=nivel.cabeceras) as cliente:
-                respuesta = await cliente.get(f"{nivel.url}/api/tags")
+                respuesta = await cliente.get(ruta)
+                otra_api = None
+                if nivel.api == "ollama" and respuesta.status_code == 404:
+                    # ¿Es un servidor compatible con OpenAI (llama-swap, llama.cpp, vLLM…)?
+                    otra_api = await cliente.get(f"{nivel.url_v1}/models")
         except (httpx.HTTPError, OSError):
-            return False, f"no se puede conectar con {nivel.url_visible} (¿está en marcha «ollama serve»?)", False
+            pista = "¿está en marcha «ollama serve»?" if nivel.api == "ollama" else "¿está en marcha el servidor?"
+            return False, f"no se puede conectar con {nivel.url_visible} ({pista})", False
         if respuesta.status_code in (401, 403):
             return (
                 False,
@@ -133,12 +206,27 @@ class Disponibilidad:
                 f"revisa {nivel.variable('TOKEN')}",
                 True,
             )
+        if otra_api is not None and otra_api.status_code == 200:
+            return (
+                False,
+                f"{nivel.url_visible} no es un Ollama sino un servidor compatible con OpenAI: "
+                f"pon {nivel.variable('API')}=openai",
+                True,
+            )
         if respuesta.status_code >= 400:
             return False, f"{nivel.url_visible} responde HTTP {respuesta.status_code}", True
         try:
-            nombres = {m.get("name", "") for m in respuesta.json().get("models", [])}
+            if nivel.api == "openai":
+                nombres = {m.get("id", "") for m in respuesta.json().get("data", [])}
+            else:
+                nombres = {m.get("name", "") for m in respuesta.json().get("models", [])}
         except (ValueError, AttributeError):
-            return False, f"{nivel.url_visible} no responde como un Ollama", True
+            return False, f"{nivel.url_visible} no responde como se esperaba (API {nivel.api})", True
+        if nivel.api == "openai":
+            if nivel.modelo not in nombres:
+                disponibles = ", ".join(sorted(nombres)) or "ninguno"
+                return False, f"no tiene el modelo «{nivel.modelo}» (tiene: {disponibles})", True
+            return True, None, True
         buscado = nivel.modelo if ":" in nivel.modelo else f"{nivel.modelo}:latest"
         if buscado not in nombres:
             return False, f"no tiene el modelo «{nivel.modelo}»: descárgalo con «ollama pull {nivel.modelo}»", True
@@ -330,6 +418,9 @@ class ModeloContinuo:
     el nivel más potente disponible y, si falla, pasa al siguiente.
 
     `fabrica(nivel, **opciones)` crea el modelo de un nivel (ChatOllama, o uno falso en las pruebas).
+    Las herramientas pueden ser una lista (todas para todos) o un diccionario por perfil: así un nivel
+    básico (Edge) no ve las herramientas avanzadas. `notas` añade al prompt de sistema un texto según
+    el perfil del nivel que responde (p. ej. qué no puede hacer un nivel básico).
     """
 
     def __init__(
@@ -338,33 +429,48 @@ class ModeloContinuo:
         fabrica: Callable,
         disponibilidad: Disponibilidad,
         opciones: dict | None = None,
-        herramientas: list | None = None,
+        herramientas: list | dict | None = None,
+        notas: dict | None = None,
     ):
         self.niveles = niveles
         self._fabrica = fabrica
         self.disponibilidad = disponibilidad
         self._opciones = opciones or {}
         self._herramientas = herramientas
+        self._notas = notas or {}
         self._modelos: dict[str, object] = {}
-        # Lo que ocupa la definición de las herramientas en cada petición (cuenta para el contexto)
-        self._tokens_herramientas = (
-            tokens_aprox(json.dumps(herramientas, ensure_ascii=False, default=str)) if herramientas else 0
-        )
 
-    def bind_tools(self, herramientas: list) -> "ModeloContinuo":
-        return ModeloContinuo(self.niveles, self._fabrica, self.disponibilidad, self._opciones, herramientas)
+    def bind_tools(self, herramientas: list | dict, notas: dict | None = None) -> "ModeloContinuo":
+        return ModeloContinuo(self.niveles, self._fabrica, self.disponibilidad, self._opciones, herramientas, notas)
 
     def con_opciones(self, **opciones) -> "ModeloContinuo":
         """El mismo continuo con otras opciones de llamada (p. ej. respuestas cortas para el filtro)."""
         return ModeloContinuo(
-            self.niveles, self._fabrica, self.disponibilidad, {**self._opciones, **opciones}, self._herramientas
+            self.niveles,
+            self._fabrica,
+            self.disponibilidad,
+            {**self._opciones, **opciones},
+            self._herramientas,
+            self._notas,
         )
+
+    def herramientas_de(self, nivel: Nivel) -> list | None:
+        if isinstance(self._herramientas, dict):
+            return self._herramientas.get(nivel.perfil) or None
+        return self._herramientas
 
     def _modelo(self, nivel: Nivel):
         if nivel.nombre not in self._modelos:
             modelo = self._fabrica(nivel, **self._opciones)
-            self._modelos[nivel.nombre] = modelo.bind_tools(self._herramientas) if self._herramientas else modelo
+            herramientas = self.herramientas_de(nivel)
+            self._modelos[nivel.nombre] = modelo.bind_tools(herramientas) if herramientas else modelo
         return self._modelos[nivel.nombre]
+
+    def _con_nota(self, mensajes: list, nivel: Nivel) -> list:
+        nota = self._notas.get(nivel.perfil)
+        if not nota or not mensajes or getattr(mensajes[0], "type", None) != "system":
+            return mensajes
+        return [mensajes[0].model_copy(update={"content": _texto(mensajes[0]) + nota}), *mensajes[1:]]
 
     async def ainvoke(self, mensajes, *args, **kwargs):
         motivos = []
@@ -373,7 +479,9 @@ class ModeloContinuo:
             if not disponible:
                 motivos.append(f"{nivel.etiqueta}: {motivo}")
                 continue
-            enviados, recortados = ajustar_al_contexto(mensajes, nivel.contexto, self._tokens_herramientas)
+            herramientas = self.herramientas_de(nivel)
+            extra = tokens_aprox(json.dumps(herramientas, ensure_ascii=False, default=str)) if herramientas else 0
+            enviados, recortados = ajustar_al_contexto(self._con_nota(mensajes, nivel), nivel.contexto, extra)
             try:
                 respuesta = await self._modelo(nivel).ainvoke(enviados, *args, **kwargs)
             except Exception as error:
@@ -388,8 +496,89 @@ class ModeloContinuo:
             if isinstance(metadatos, dict):
                 metadatos["nivel"] = nivel.nombre
                 metadatos["nivel_modelo"] = nivel.modelo
+                metadatos["nivel_perfil"] = nivel.perfil
                 metadatos["nivel_contexto"] = nivel.contexto
                 metadatos["recortados"] = recortados.total
                 metadatos["recorte"] = recortados.describir() if recortados.total else None
             return respuesta
+        if not self.niveles:
+            raise SinNiveles(SIN_NIVELES)
         raise SinNiveles("Ningún nivel del continuo Edge-Cloud está disponible. " + "; ".join(motivos))
+
+
+# --- Precarga del nivel local ----------------------------------------------------------------------
+# Si Edge está en este equipo, su modelo se carga al arrancar el backend (y se mantiene en memoria con
+# keep_alive) para que, cuando caigan Cloud o Fog, responda en segundos y no tras cargar el modelo
+# (más de un minuto con qwen3.5:9b). Se carga con el mismo contexto que usará el chat: con otro, Ollama
+# lo volvería a cargar en la primera pregunta.
+
+log = logging.getLogger("nemotel.asistente")
+LOCALES = {"127.0.0.1", "localhost", "::1"}
+
+
+def es_local(nivel: Nivel) -> bool:
+    return (urlsplit(nivel.url).hostname or "").lower() in LOCALES
+
+
+@dataclass
+class EstadoPrecarga:
+    estado: str = "pendiente"  # pendiente | cargando | lista | error | desactivada
+    motivo: str | None = None
+
+
+async def precargar(nivel: Nivel, timeout: float = 300.0) -> tuple[bool, str | None]:
+    """Carga el modelo del nivel en memoria. Ollama: /api/generate sin texto, con el num_ctx y el
+    keep_alive del chat. API compatible con OpenAI: una petición mínima (el servidor lo carga)."""
+    try:
+        async with httpx.AsyncClient(timeout=timeout, headers=nivel.cabeceras) as cliente:
+            if nivel.api == "openai":
+                r = await cliente.post(
+                    f"{nivel.url_v1}/chat/completions",
+                    json={"model": nivel.modelo, "messages": [{"role": "user", "content": "hola"}], "max_tokens": 1},
+                )
+            else:
+                cuerpo = {"model": nivel.modelo, "prompt": "", "options": {"num_ctx": nivel.contexto}}
+                if nivel.keep_alive is not None:
+                    cuerpo["keep_alive"] = nivel.keep_alive
+                r = await cliente.post(f"{nivel.url}/api/generate", json=cuerpo)
+    except (httpx.HTTPError, OSError) as error:
+        return False, f"no se puede conectar con {nivel.url_visible} ({type(error).__name__})"
+    if r.status_code >= 400:
+        return False, f"{nivel.url_visible} responde HTTP {r.status_code}: {r.text[:200]}"
+    return True, None
+
+
+async def esta_en_memoria(nivel: Nivel) -> bool | None:
+    """¿Tiene Ollama el modelo cargado? (GET /api/ps). None si no se puede saber."""
+    if nivel.api != "ollama":
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=5, headers=nivel.cabeceras) as cliente:
+            datos = (await cliente.get(f"{nivel.url}/api/ps")).json()
+    except (httpx.HTTPError, OSError, ValueError):
+        return None
+    buscado = nivel.modelo if ":" in nivel.modelo else f"{nivel.modelo}:latest"
+    return any(m.get("name") == buscado or m.get("model") == buscado for m in datos.get("models", []))
+
+
+async def mantener_precargado(
+    nivel: Nivel, estado: EstadoPrecarga, reintento: float = 30.0, vigilancia: float = 60.0
+) -> None:
+    """Precarga el nivel y lo vigila mientras el backend esté en marcha: si Ollama no responde, lo
+    reintenta cada `reintento` segundos; una vez cargado, comprueba cada `vigilancia` segundos que
+    sigue en memoria (p. ej. si se reinicia Ollama) y, si no, lo vuelve a cargar."""
+    while True:
+        if estado.estado != "lista" or await esta_en_memoria(nivel) is False:
+            estado.estado, estado.motivo = "cargando", None
+            ok, motivo = await precargar(nivel)
+            if ok:
+                estado.estado = "lista"
+                log.info("Modelo %s precargado en %s (%s)", nivel.modelo, nivel.etiqueta, nivel.url_visible)
+            else:
+                estado.estado, estado.motivo = "error", motivo
+                log.warning("No se pudo precargar %s en %s: %s", nivel.modelo, nivel.etiqueta, motivo)
+                await asyncio.sleep(reintento)
+                continue
+            if nivel.api != "ollama":
+                return  # sin forma de saber si sigue cargado: la carga la gestiona el servidor
+        await asyncio.sleep(vigilancia)

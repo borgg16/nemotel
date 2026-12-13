@@ -81,6 +81,9 @@ visor enseña además las de alrededor (`GET /api/logs/fragmento`) y un enlace a
   guarda el token y lo envía en cada acción (`app/core/seguridad.py`, `frontend/js/shared/token.js`).
 - Cada acción se ejecuta al pulsar su botón (la aprobación del operador); parar y bloquear piden
   una segunda pulsación. Todo queda en el historial con su resultado.
+- `POST /acciones/{accion}?ue=…` solo ejecuta la acción que las reglas recomiendan ahora (si ha cambiado,
+  responde 409). Con `&forzar=true` acepta también otra: la usa el Asistente cuando el operador la confirma
+  expresamente tras avisarle, y queda en el historial como «forzado por el operador».
 - Solo se actúa sobre el UE que lanza el laboratorio (el de `ue_zmq.conf`). Limitar pone una cola
   de 1 Mb/s en su subida (`tc` en `tun_srsue`); bloquear lo para con `scripts/lab.sh parar_ue` y lo
   deja marcado hasta liberarlo; liberar lo vuelve a iniciar con `scripts/lab.sh iniciar_ue` (con ZMQ,

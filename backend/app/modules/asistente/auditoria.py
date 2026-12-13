@@ -11,7 +11,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from .schemas import EstadoPropuesta, Propuesta
+from .schemas import EstadoPropuesta, PasoPlan, Propuesta
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS propuestas (
@@ -25,11 +25,22 @@ CREATE TABLE IF NOT EXISTS propuestas (
     estado TEXT NOT NULL,       -- propuesta | rechazada | aplicada | fallida
     ts TEXT NOT NULL,           -- UTC ISO
     resultado TEXT,
-    aviso TEXT                  -- p. ej. acción forzada que las reglas no recomiendan
+    aviso TEXT,                 -- p. ej. acción forzada que las reglas no recomiendan
+    verificacion TEXT,          -- verificada | no_verificada | error | sin_verificar
+    verificacion_detalle TEXT,
+    pasos TEXT,                 -- JSON: los pasos de un plan con su estado
+    diff TEXT                   -- cambio de configuración: el diff aprobado
 );
 """
 
-COLUMNAS = "id, hilo_id, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso"
+COLUMNAS = (
+    "id, hilo_id, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso, "
+    "verificacion, verificacion_detalle, pasos, diff"
+)
+
+
+def _pasos_json(pasos: list[PasoPlan] | None) -> str | None:
+    return json.dumps([p.model_dump() for p in pasos], ensure_ascii=False) if pasos else None
 
 
 class Auditoria:
@@ -49,10 +60,11 @@ class Auditoria:
                 self._ruta.parent.mkdir(parents=True, exist_ok=True)
                 conexion = sqlite3.connect(self._ruta, check_same_thread=False)
             conexion.executescript(ESQUEMA)
-            # Bases de datos creadas antes de existir la columna «aviso»
+            # Bases de datos creadas antes de existir estas columnas
             columnas = {fila[1] for fila in conexion.execute("PRAGMA table_info(propuestas)")}
-            if "aviso" not in columnas:
-                conexion.execute("ALTER TABLE propuestas ADD COLUMN aviso TEXT")
+            for nueva in ("aviso", "verificacion", "verificacion_detalle", "pasos", "diff"):
+                if nueva not in columnas:
+                    conexion.execute(f"ALTER TABLE propuestas ADD COLUMN {nueva} TEXT")
             conexion.commit()
             self._conexion = conexion
             self._devolver_al_usuario()
@@ -90,7 +102,7 @@ class Auditoria:
 
     def guardar(self, p: Propuesta) -> None:
         self._ejecutar(
-            f"INSERT OR IGNORE INTO propuestas ({COLUMNAS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT OR IGNORE INTO propuestas ({COLUMNAS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 p.id,
                 p.hilo_id,
@@ -103,6 +115,10 @@ class Auditoria:
                 p.ts.isoformat(),
                 p.resultado,
                 p.aviso,
+                p.verificacion,
+                p.verificacion_detalle,
+                _pasos_json(p.pasos),
+                p.diff,
             ),
         )
 
@@ -111,9 +127,19 @@ class Auditoria:
             "UPDATE propuestas SET estado = ?, resultado = ? WHERE id = ?", (estado.value, resultado, propuesta_id)
         )
 
+    def verificar(self, propuesta_id: str, estado: str, detalle: str | None) -> None:
+        self._ejecutar(
+            "UPDATE propuestas SET verificacion = ?, verificacion_detalle = ? WHERE id = ?",
+            (estado, detalle, propuesta_id),
+        )
+
+    def actualizar_pasos(self, propuesta_id: str, pasos: list[PasoPlan]) -> None:
+        self._ejecutar("UPDATE propuestas SET pasos = ? WHERE id = ?", (_pasos_json(pasos), propuesta_id))
+
     @staticmethod
     def _propuesta(fila: tuple) -> Propuesta:
-        id_, hilo, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso = fila
+        (id_, hilo, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso,
+         verificacion, verificacion_detalle, pasos, diff) = fila
         return Propuesta(
             id=id_,
             hilo_id=hilo,
@@ -126,6 +152,10 @@ class Auditoria:
             ts=ts,
             resultado=resultado,
             aviso=aviso,
+            verificacion=verificacion,
+            verificacion_detalle=verificacion_detalle,
+            pasos=json.loads(pasos) if pasos else None,
+            diff=diff,
         )
 
     def obtener(self, propuesta_id: str) -> Propuesta | None:

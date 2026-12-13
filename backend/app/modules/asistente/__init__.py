@@ -1,1 +1,1 @@
-"""Módulo Asistente: chat con un LLM local (Ollama) que consulta el sistema y propone acciones."""
+"""Módulo Asistente: chat con un LLM (continuo Edge-Cloud) que consulta el sistema y propone acciones."""

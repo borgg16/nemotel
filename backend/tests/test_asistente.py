@@ -260,6 +260,7 @@ def test_estado_explica_que_falta_el_modelo(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "get", get)
     monkeypatch.setattr(modulo, "faltan_dependencias", lambda: [])
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     monkeypatch.setenv("NEMOTEL_OLLAMA_MODELO", "qwen3:8b")
     r = client.get("/api/asistente/estado").json()
     assert r["ollama_ok"] is True and r["modelo_ok"] is False and r["disponible"] is False

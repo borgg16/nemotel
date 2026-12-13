@@ -1,11 +1,16 @@
 """Herramientas del Asistente: qué puede consultar y qué puede proponer el modelo.
 
 Dos tipos:
-  - lectura: el agente las ejecuta solo. Piden a la API propia (GET /api/salud/..., /api/seguridad_ue/...)
-    y devuelven el JSON compactado, para no llenar el contexto de un modelo pequeño.
+  - lectura: el agente las ejecuta solo. Piden a la API propia (GET /api/salud/..., /api/seguridad_ue/...,
+    /api/logs/..., /api/asistente/configuracion) y devuelven el JSON compactado, para no llenar el
+    contexto de un modelo pequeño.
   - accion: el agente NUNCA las ejecuta. Solo crean una Propuesta; la ejecuta el router cuando el
-    operador la aprueba, llamando a la ruta protegida de Seguridad UE que ya existe. Esa ruta sigue
-    exigiendo sudo, NEMOTEL_SEGURIDAD_CONTROL=1 y, para los UEs, que la acción sea la recomendada.
+    operador la aprueba: las del laboratorio, el simulador y los UEs, llamando a la ruta protegida de
+    Seguridad UE que ya existe (sigue exigiendo sudo, NEMOTEL_SEGURIDAD_CONTROL=1 y, para los UEs, que la
+    acción sea la recomendada); un plan, paso a paso (plan.py); un cambio de configuración, escribiendo el
+    diff aprobado (configuracion.py).
+  - Cada herramienta tiene un perfil mínimo: las «avanzadas» solo las reciben los niveles avanzados del
+    continuo.
 
 Los argumentos se validan con Pydantic (enums cerrados y rangos): el modelo no puede pasar texto
 libre a ningún comando. Este fichero no depende de LangChain, para poder probarlo solo.
@@ -16,17 +21,20 @@ contratos y mismas protecciones que usa la interfaz, sin abrir otra conexión de
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Literal
 from urllib.parse import quote, urlencode
 
 import httpx
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ...core.seguridad import token_actual
 from ..laboratorio.schemas import Accion as AccionLab  # arrancar y parar: el módulo Laboratorio (scripts/lab.sh)
 from ..seguridad_ue.schemas import Direccion, Protocolo
-from .schemas import Propuesta, Riesgo
+from . import configuracion as cfg
+from . import diagnostico
+from .continuum import PERFILES
+from .schemas import PasoPlan, Propuesta, Riesgo
 
 # --- Argumentos -----------------------------------------------------------------------------------
 
@@ -49,6 +57,71 @@ class ArgsSalud(_Args):
         description="Ventana de las tendencias: 15m (por defecto), 1h, 24h o live. Úsala si preguntan por la "
         "evolución en un periodo («en la última hora» → 1h).",
     )
+
+
+class ArgsInforme(_Args):
+    horas: int = Field(default=8, ge=1, le=24, description="Duración del turno en horas (1 a 24; por defecto 8).")
+
+
+class ArgsLogs(_Args):
+    elemento: Literal["todo", "gnb", "core", "ue"] = Field(
+        default="todo", description="De qué elemento son los logs: todo (por defecto), gnb, core o ue."
+    )
+    procedimiento: Literal["registro", "seguridad", "pdu", "rrc", "ngap", "acceso"] | None = Field(
+        default=None,
+        description="Solo si preguntan por un procedimiento concreto, para ver su secuencia completa: registro "
+        "(registro del UE), seguridad (autenticación), pdu (sesión PDU), rrc, ngap (enlace N2) o acceso "
+        "(acceso aleatorio). Si no, déjalo vacío y salen los avisos y errores.",
+    )
+
+
+ACCIONES_DE_PLAN = ("controlar_laboratorio", "simular_trafico", "parar_simulacion", "actuar_sobre_ue")
+MAX_PASOS = 6
+
+
+class PasoArgs(_Args):
+    accion: Literal[ACCIONES_DE_PLAN] = Field(  # type: ignore[valid-type]
+        validation_alias=_ACCION, description="La herramienta de acción de este paso."
+    )
+    parametros: dict[str, Any] = Field(
+        default_factory=dict, description="Sus argumentos: los mismos que pide esa herramienta."
+    )
+
+
+class ArgsPlan(_Args):
+    objetivo: str = Field(min_length=3, max_length=120, description="Qué consigue el plan, p. ej. «Levantar el laboratorio».")
+    pasos: list[PasoArgs] = Field(
+        min_length=2,
+        max_length=MAX_PASOS,
+        description=f"Las acciones, en el orden en que se ejecutan (de 2 a {MAX_PASOS}).",
+    )
+
+    @model_validator(mode="after")
+    def _pasos_validos(self):
+        """Cada paso se valida como su herramienta y se guarda normalizado (p. ej. con sus valores por
+        defecto): lo que se aprueba es exactamente lo que se ejecutará."""
+        for i, paso in enumerate(self.pasos, 1):
+            try:
+                _, args = validar(paso.accion, paso.parametros)
+            except ErrorHerramienta as error:
+                raise ValueError(f"paso {i}: {error}") from None
+            paso.parametros = args.model_dump()
+        return self
+
+
+def pasos_de(args: "ArgsPlan") -> list[tuple["Herramienta", _Args]]:
+    """Las herramientas y argumentos validados de cada paso de un plan."""
+    return [validar(p.accion, p.parametros) for p in args.pasos]
+
+
+class ArgsConfig(_Args):
+    elemento: str = Field(
+        pattern=r"^[A-Za-z0-9_-]{1,32}$", description="gnb, core, o el UE (su netns, p. ej. «ue1»): consulta configuracion_laboratorio."
+    )
+    parametro: Literal[cfg.NOMBRES] = Field(  # type: ignore[valid-type]
+        description="El parámetro, como «sección.clave» (p. ej. log.all_level): los que lista configuracion_laboratorio."
+    )
+    valor: str = Field(min_length=1, max_length=40, description="El valor nuevo (dentro de su rango).")
 
 
 class ArgsUE(_Args):
@@ -107,6 +180,10 @@ class Herramienta:
     # Resumen para la interfaz (no lo ve el modelo), sacado de la respuesta completa de la API:
     # p. ej. la tarjeta de estado que el chat muestra al consultar Salud.
     artefacto: Callable[[Any], dict | None] | None = None
+    # Perfil mínimo del nivel del continuo que puede usarla: «basico» (todos) o «avanzado» (Cloud, Fog…)
+    perfil: str = "basico"
+    # Nombre de una función de este módulo que reúne los datos de varias rutas (en vez de un solo GET)
+    recopilar: str | None = None
 
 
 def _q(texto: str) -> str:
@@ -199,7 +276,79 @@ HERRAMIENTAS: list[Herramienta] = [
         lambda a: "/api/seguridad_ue/control",
         nulos="no se pudo comprobar",
     ),
+    Herramienta(
+        "diagnosticar_logs",
+        "lectura",
+        "Logs del laboratorio (gNB, core, UEs y acciones del control): avisos y errores recientes agrupados, "
+        "el resumen de cada UE y las posibles causas de los problemas conocidos. Úsala cuando pregunten por "
+        "errores o fallos, por qué algo no funciona (p. ej. por qué no se registra el UE o se cae el enlace "
+        "N2) o qué dicen los logs. Explica el problema y su posible causa citando los eventos.",
+        ArgsLogs,
+        lambda a: "/api/logs/eventos",
+        recopilar="recopilar_diagnostico_logs",
+    ),
+    Herramienta(
+        "configuracion_laboratorio",
+        "lectura",
+        "Configuración del gNB, de cada UE y del core: los parámetros que se pueden cambiar desde aquí, su "
+        "valor actual y sus valores válidos (nivel de los registros, capturas, temporizador de inactividad, "
+        "ganancias; en el core, modo depuración, nombre de la red y zona horaria). En el core también dice qué "
+        "cambios están pendientes de reiniciarlo. Úsala si preguntan por la configuración o antes de proponer "
+        "un cambio.",
+        SinArgs,
+        lambda a: "/api/asistente/configuracion",
+    ),
+    # Avanzadas: solo para niveles de perfil avanzado (Cloud, Fog…), que tienen contexto y capacidad
+    Herramienta(
+        "informe_turno",
+        "lectura",
+        "Datos para el INFORME DE TURNO de las últimas horas: estado de la red (Salud, con tendencias), "
+        "clasificación de seguridad de los UEs, intentos de registro, cambios de clasificación y acciones "
+        "ejecutadas en Seguridad UE, y propuestas del asistente con su decisión. Úsala cuando pidan un "
+        "informe, un resumen del turno o qué ha pasado en las últimas horas. Redacta el informe con estas "
+        "secciones: Resumen, Estado de la red, Incidencias, Seguridad de los UEs, Acciones y decisiones, "
+        "Recomendaciones para el siguiente turno.",
+        ArgsInforme,
+        lambda a: "/api/salud/snapshot",
+        artefacto=lambda datos: resumen_salud(datos.get("salud") if isinstance(datos, dict) else None),
+        perfil="avanzado",
+        recopilar="recopilar_informe_turno",
+    ),
     # Acciones: solo se proponen
+    Herramienta(
+        "cambiar_configuracion",
+        "accion",
+        "PROPONE cambiar UN parámetro de la configuración del gNB, de un UE o del core (solo los que lista "
+        "configuracion_laboratorio, con un valor de su rango). La tarjeta muestra el diff exacto del fichero; "
+        "se guarda una copia para poder revertirlo. El cambio no tiene efecto hasta reiniciar el elemento: "
+        "cuando se aplique, ofrece al operador reiniciarlo con controlar_laboratorio. No lo ejecuta: muestra "
+        "una tarjeta para que el operador lo apruebe.",
+        ArgsConfig,
+        lambda a: "",  # no tiene ruta: el router lo aplica (configuracion.py)
+        titulo=lambda a: f"Cambiar {a.parametro} de {a.elemento} a {a.valor}",
+        riesgo=lambda a: _riesgo_config(a),
+        revertible=True,
+        revisar="revisar_cambio_config",
+        perfil="avanzado",
+    ),
+    Herramienta(
+        "plan_de_acciones",
+        "accion",
+        "PROPONE un plan de VARIAS acciones seguidas cuando lo que pide el operador las necesita y no hay "
+        "una sola acción que lo haga (p. ej. reiniciar el gNB y después lanzar una simulación). Para levantar, "
+        "parar o reiniciar todo el laboratorio hay acciones únicas en controlar_laboratorio (iniciar_todo, "
+        "parar_todo, reiniciar_todo): usa esas. Cada paso es una de las herramientas de acción (controlar_laboratorio, "
+        "simular_trafico, parar_simulacion, actuar_sobre_ue) con sus parámetros. Al aprobarlo, se ejecutan "
+        "en orden y se comprueba cada uno; si uno falla, no se sigue. Para una sola acción, usa su "
+        "herramienta. No lo ejecuta: muestra una tarjeta para que el operador lo apruebe.",
+        ArgsPlan,
+        lambda a: "",  # no tiene ruta propia: se ejecuta paso a paso (plan.py)
+        titulo=lambda a: f"Plan: {a.objetivo} ({len(a.pasos)} pasos)",
+        riesgo=lambda a: max((h.riesgo(x) for h, x in pasos_de(a)), key=list(Riesgo).index),
+        revertible=False,
+        revisar="revisar_plan",
+        perfil="avanzado",
+    ),
     Herramienta(
         "controlar_laboratorio",
         "accion",
@@ -273,17 +422,36 @@ def validar(nombre: str, args: dict | None) -> tuple[Herramienta, _Args]:
 def esquema(herramienta: Herramienta) -> dict:
     """La herramienta en el formato de «function calling» que entienden Ollama y LangChain."""
     parametros = herramienta.args.model_json_schema()
-    parametros.pop("title", None)
-    for propiedad in parametros.get("properties", {}).values():
-        propiedad.pop("title", None)
+    # Todo en línea: sin $defs ni $ref (los modelos pequeños no siempre los resuelven) y sin «title»
+    parametros = _en_linea(parametros, parametros.pop("$defs", {}))
     return {
         "type": "function",
         "function": {"name": herramienta.nombre, "description": herramienta.descripcion, "parameters": parametros},
     }
 
 
-def esquemas() -> list[dict]:
-    return [esquema(h) for h in HERRAMIENTAS]
+def _en_linea(nodo: Any, definiciones: dict) -> Any:
+    if isinstance(nodo, list):
+        return [_en_linea(n, definiciones) for n in nodo]
+    if not isinstance(nodo, dict):
+        return nodo
+    if "$ref" in nodo:
+        return _en_linea(definiciones[nodo["$ref"].rsplit("/", 1)[-1]], definiciones)
+    return {k: _en_linea(v, definiciones) for k, v in nodo.items() if k != "title"}
+
+
+def admite(perfil_nivel: str, perfil_herramienta: str) -> bool:
+    """¿Puede un nivel de este perfil usar una herramienta que pide ese perfil mínimo?"""
+    return PERFILES.index(perfil_nivel) >= PERFILES.index(perfil_herramienta)
+
+
+def esquemas(perfil: str = "avanzado") -> list[dict]:
+    """Las herramientas que puede usar un nivel de este perfil (por defecto, todas)."""
+    return [esquema(h) for h in HERRAMIENTAS if admite(perfil, h.perfil)]
+
+
+def avanzadas() -> list[str]:
+    return [h.nombre for h in HERRAMIENTAS if h.perfil == "avanzado"]
 
 
 # --- Compactar resultados -----------------------------------------------------------------------
@@ -416,13 +584,19 @@ async def consultar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: 
     """Ejecuta una herramienta de lectura: el texto para el modelo y, si la herramienta lo tiene, el
     artefacto para la interfaz."""
     assert herramienta.tipo == "lectura"
-    try:
-        respuesta = await cliente.get(herramienta.ruta(args), headers={"Accept": "application/json"})
-    except httpx.HTTPError as error:
-        return f"Error: no se pudo consultar ({error}).", None
-    if respuesta.status_code >= 400:
-        return f"Error {respuesta.status_code}: {_detalle(respuesta)}", None
-    crudo = respuesta.json()
+    if herramienta.recopilar:
+        try:
+            crudo = await globals()[herramienta.recopilar](cliente, args)
+        except httpx.HTTPError as error:
+            return f"Error: no se pudo consultar ({error}).", None
+    else:
+        try:
+            respuesta = await cliente.get(herramienta.ruta(args), headers={"Accept": "application/json"})
+        except httpx.HTTPError as error:
+            return f"Error: no se pudo consultar ({error}).", None
+        if respuesta.status_code >= 400:
+            return f"Error {respuesta.status_code}: {_detalle(respuesta)}", None
+        crudo = respuesta.json()
     datos = compactar(crudo)
     if herramienta.nulos and isinstance(datos, dict):
         datos = {k: herramienta.nulos if v is None else v for k, v in datos.items()}
@@ -452,10 +626,18 @@ async def ejecutar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _
 
 
 def proponer(
-    herramienta: Herramienta, args: _Args, propuesta_id: str, hilo_id: str, aviso: str | None = None
+    herramienta: Herramienta, args: _Args, propuesta_id: str, hilo_id: str, aviso: str | None = None,
+    diff: str | None = None,
 ) -> Propuesta:
     assert herramienta.tipo == "accion" and herramienta.titulo and herramienta.riesgo
+    pasos = (
+        [PasoPlan(herramienta=h.nombre, titulo=h.titulo(a), parametros=a.model_dump()) for h, a in pasos_de(args)]
+        if isinstance(args, ArgsPlan)
+        else None
+    )
     return Propuesta(
+        diff=diff,
+        pasos=pasos,
         aviso=aviso,
         id=propuesta_id,
         hilo_id=hilo_id,
@@ -476,6 +658,7 @@ class Revision:
     procede: bool
     mensaje: str | None = None  # si no procede: lo que se le dice al modelo (no se crea tarjeta)
     aviso: str | None = None  # si procede forzada: lo que se muestra en la tarjeta
+    diff: str | None = None  # cambio de configuración: lo que se va a escribir
 
 
 def marca_no_recomendada(accion: str, ue: str) -> str:
@@ -488,6 +671,36 @@ async def revisar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _A
     if not herramienta.revisar:
         return Revision(True)
     return await globals()[herramienta.revisar](cliente, args, anteriores)
+
+
+async def revisar_plan(cliente: httpx.AsyncClient, args: ArgsPlan, anteriores: list[str]) -> Revision:
+    """Cada paso pasa la misma comprobación que si se propusiera solo (p. ej. la acción sobre un UE debe
+    ser la recomendada); si uno no procede, no hay tarjeta y el modelo recibe el motivo."""
+    avisos = []
+    for i, (herramienta, paso) in enumerate(pasos_de(args), 1):
+        revision = await revisar(cliente, herramienta, paso, anteriores)
+        if not revision.procede:
+            return Revision(False, mensaje=f"Paso {i} ({herramienta.titulo(paso)}): {revision.mensaje}")
+        if revision.aviso:
+            avisos.append(f"Paso {i}: {revision.aviso}")
+    return Revision(True, aviso=" ".join(avisos) or None)
+
+
+def _riesgo_config(args: "ArgsConfig") -> Riesgo:
+    try:
+        return Riesgo(cfg.parametro(args.elemento, args.parametro).riesgo)
+    except cfg.ErrorConfiguracion:
+        return Riesgo.medio
+
+
+async def revisar_cambio_config(cliente: httpx.AsyncClient, args: ArgsConfig, anteriores: list[str]) -> Revision:
+    """Calcula el cambio (sin escribir nada): si no procede, el modelo recibe el motivo; si procede, la
+    tarjeta lleva el diff exacto."""
+    try:
+        cambio = cfg.preparar(args.elemento, args.parametro, args.valor)
+    except cfg.ErrorConfiguracion as error:
+        return Revision(False, mensaje=f"No se puede proponer: {error}")
+    return Revision(True, diff=cambio.diff)
 
 
 def _impedimento(control: dict, modo: dict, respuesta: httpx.Response, args: ArgsAccionUE) -> str | None:
@@ -569,3 +782,48 @@ async def revisar_accion_ue(cliente: httpx.AsyncClient, args: ArgsAccionUE, ante
     if rec and rec.get("accion") == args.accion:
         return _revisar_recomendada(rec, args)
     return _revisar_no_recomendada(ue, args, anteriores)
+
+
+# --- Informe de turno (perfil avanzado) --------------------------------------------------------
+
+
+def _dentro(ts: str | None, desde: datetime) -> bool:
+    try:
+        momento = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=timezone.utc)
+    return momento >= desde
+
+
+async def recopilar_diagnostico_logs(cliente: httpx.AsyncClient, args: ArgsLogs) -> dict:
+    """Eventos, resumen de los UEs y posibles causas (diagnostico.py)."""
+    return await diagnostico.recopilar(cliente, args.elemento, args.procedimiento)
+
+
+async def recopilar_informe_turno(cliente: httpx.AsyncClient, args: ArgsInforme) -> dict:
+    """Reúne lo que necesita el informe de turno, filtrado a las últimas `horas`."""
+    hasta = datetime.now(timezone.utc)
+    desde = hasta - timedelta(hours=args.horas)
+    ventana = "1h" if args.horas <= 1 else "24h"
+
+    async def json(ruta: str) -> Any:
+        respuesta = await cliente.get(ruta, headers={"Accept": "application/json"})
+        if respuesta.status_code >= 400:
+            return {"error": f"HTTP {respuesta.status_code}: {_detalle(respuesta)}"}
+        return respuesta.json()
+
+    salud = await json(f"/api/salud/snapshot?ventana={ventana}")
+    seguridad = await json("/api/seguridad_ue/panorama")
+    historial = await json("/api/seguridad_ue/historial?limite=200")
+    auditoria = await json("/api/asistente/propuestas?limite=200")
+    return {
+        "periodo": {"desde": desde.isoformat(), "hasta": hasta.isoformat(), "horas": args.horas},
+        "salud": salud,
+        "seguridad": seguridad,
+        "registros_ue": [r for r in historial.get("registros", []) if _dentro(r.get("inicio"), desde)],
+        "eventos_seguridad": [e for e in historial.get("eventos", []) if _dentro(e.get("ts"), desde)],
+        "historial_disponible": historial.get("disponible", False),
+        "acciones_asistente": [p for p in auditoria.get("propuestas", []) if _dentro(p.get("ts"), desde)],
+    }
