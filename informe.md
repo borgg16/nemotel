@@ -1494,3 +1494,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Prueba real:** Cloud (`qwen3.5:9b` tras un reenviador TCP), Fog caído y Edge (`lfm2.5:8b`). Respondió Cloud; al cortarlo a mitad de conversación, Edge respondió recordando lo que había dicho Cloud («la RAM del gNB, al 87 %»).
 - **Arreglos encontrados en la prueba:** las cifras que ya salieron en la conversación ya no cuentan como «inventadas» (la corrección impedía responder de memoria tras cambiar de nivel), y las respuestas descartadas por esa corrección ya no aparecen en el historial.
 - **Pruebas:** 474 pasan.
+
+### 2026-12-13 · Fichero .env y niveles del continuo opcionales
+
+- **Configuración en `.env`:** el backend carga el `.env` de la raíz al arrancar (`app/core/entorno.py`, sin dependencias), así que vale igual con `scripts/arrancar.sh`, con `uvicorn` y con `sudo`; lo que se pasa en la línea de comandos tiene prioridad. `.env.example` (en el repositorio) recoge todas las variables `NEMOTEL_*` con sus valores por defecto y deja Edge como el Ollama local. El `.env` no se sube (puede llevar tokens). Las pruebas no lo leen (`tests/conftest.py`). `scripts/arrancar.sh` avisa si falta.
+- **Niveles opcionales:** Cloud, Fog y Edge existen solo si tienen URL; cualquiera puede faltar. El orden es siempre Cloud → Fog → Edge: el primero configurado es el nivel superior y el último, el inferior (con uno solo, el mismo). `/estado` los informa y la pantalla lo indica en los chips. Sin ningún nivel, el asistente no está disponible y explica cómo configurarlo. `NEMOTEL_OLLAMA_URL` y `_TOKEN` siguen valiendo para Edge.
+- Comprobado: sin variables en el entorno, el backend toma Edge del `.env`; con `NEMOTEL_FOG_OLLAMA_URL` en la línea de comandos, Fog pasa a ser el superior y Edge el inferior.
+- **Pruebas:** 486 pasan.

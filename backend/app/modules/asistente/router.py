@@ -144,7 +144,7 @@ def _sse(eventos: AsyncIterator[dict], primero: dict | None = None) -> Streaming
 @router.get("/estado", response_model=EstadoAsistente)
 async def estado() -> EstadoAsistente:
     """Comprueba de nuevo cada nivel del continuo (Cloud → Fog → Edge) y dice cuál se usaría."""
-    from .continuum import leer_niveles
+    from .continuum import SIN_NIVELES, leer_niveles, superior_e_inferior
 
     ajustes = get_ajustes()
     faltan = faltan_dependencias()
@@ -168,9 +168,12 @@ async def estado() -> EstadoAsistente:
             )
         )
     activo = next((e for e in estados if e.disponible), None)
-    principal = activo or estados[-1]  # sin ninguno disponible, se informa de Edge (el caso base)
+    principal = activo or (estados[-1] if estados else None)  # sin ninguno disponible, el inferior
+    superior, inferior = superior_e_inferior(niveles)
     if faltan:
         motivo = f"Faltan dependencias del asistente ({', '.join(faltan)}): pip install -r requirements.txt"
+    elif not estados:
+        motivo = SIN_NIVELES
     elif activo is None:
         motivo = "Ningún nivel del continuo Edge-Cloud está disponible. " + "; ".join(
             f"{e.etiqueta}: {e.motivo}" for e in estados
@@ -179,15 +182,17 @@ async def estado() -> EstadoAsistente:
         motivo = None
     return EstadoAsistente(
         disponible=not faltan and activo is not None,
-        modelo=principal.modelo,
-        ollama_url=principal.url,
-        token=principal.token,
+        modelo=principal.modelo if principal else ajustes.modelo,
+        ollama_url=principal.url if principal else "",
+        token=principal.token if principal else False,
         ollama_ok=responde,
         modelo_ok=activo is not None,
         dependencias_ok=not faltan,
         motivo=motivo,
         nivel=activo.nombre if activo else None,
         niveles=estados,
+        superior=superior.nombre if superior else None,
+        inferior=inferior.nombre if inferior else None,
     )
 
 

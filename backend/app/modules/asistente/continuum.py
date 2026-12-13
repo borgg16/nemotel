@@ -1,12 +1,14 @@
 """Continuo Edge-Cloud del asistente: tres niveles de Ollama, del más potente al básico.
 
-    Cloud  (nivel superior)    NEMOTEL_CLOUD_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
-    Fog    (nivel intermedio)  NEMOTEL_FOG_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
-    Edge   (caso base)         NEMOTEL_EDGE_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
-                               (si no están, las de siempre: NEMOTEL_OLLAMA_*; por defecto, el Ollama local)
+    Cloud   NEMOTEL_CLOUD_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
+    Fog     NEMOTEL_FOG_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
+    Edge    NEMOTEL_EDGE_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX
+            (también valen las de antes del continuo, NEMOTEL_OLLAMA_*; lo normal es el Ollama local)
 
-Cloud y Fog solo existen si tienen URL; Edge existe siempre. En cada llamada al modelo se usa el primer
-nivel disponible en ese orden. «Disponible» = responde, acepta el token y tiene el modelo descargado.
+Se configuran en el .env de la raíz (plantilla: .env.example). Cada nivel existe solo si tiene URL, y
+cualquiera puede faltar. El orden es siempre Cloud → Fog → Edge entre los que existan: el primero es el
+nivel superior y el último, el inferior (con uno solo, son el mismo). En cada llamada al modelo se usa el
+primer nivel disponible. «Disponible» = responde, acepta el token y tiene el modelo descargado.
 
 Para no penalizar cada pregunta, la disponibilidad de cada nivel se recuerda durante
 NEMOTEL_CONTINUUM_TTL segundos (30 por defecto): un nivel caído se vuelve a probar pasado ese tiempo,
@@ -69,33 +71,45 @@ def _entorno(nivel: str, campo: str) -> str | None:
     return os.getenv(f"NEMOTEL_{nivel.upper()}_OLLAMA_{campo}") or None
 
 
+def _entorno_edge(campo: str) -> str | None:
+    """Edge acepta también las variables de antes del continuo (NEMOTEL_OLLAMA_*)."""
+    return _entorno("edge", campo) or os.getenv(f"NEMOTEL_OLLAMA_{campo}") or None
+
+
 def leer_niveles(ajustes: AjustesAsistente) -> list[Nivel]:
-    """Los niveles configurados, del más potente al básico."""
+    """Los niveles configurados, del superior al inferior (Cloud → Fog → Edge).
+
+    Cada nivel existe solo si tiene URL; cualquiera puede faltar. Sin ninguno, el asistente no está
+    disponible (y /estado explica cómo configurarlo: .env, plantilla en .env.example)."""
     niveles = []
-    for nombre in ("cloud", "fog"):
-        url = _entorno(nombre, "URL")
-        if url:
-            niveles.append(
-                Nivel(
-                    nombre=nombre,
-                    url=url.rstrip("/"),
-                    modelo=_entorno(nombre, "MODELO") or ajustes.modelo,
-                    token=_entorno(nombre, "TOKEN"),
-                    timeout=float(_entorno(nombre, "TIMEOUT") or ajustes.ollama_timeout),
-                    contexto=int(_entorno(nombre, "CTX") or ajustes.contexto),
-                )
+    for nombre in ORDEN:
+        leer = _entorno_edge if nombre == "edge" else (lambda campo, n=nombre: _entorno(n, campo))
+        url = leer("URL")
+        if not url:
+            continue
+        niveles.append(
+            Nivel(
+                nombre=nombre,
+                url=url.rstrip("/"),
+                modelo=leer("MODELO") or ajustes.modelo,
+                token=leer("TOKEN"),
+                timeout=float(leer("TIMEOUT") or ajustes.ollama_timeout),
+                contexto=int(leer("CTX") or ajustes.contexto),
             )
-    niveles.append(
-        Nivel(
-            nombre="edge",
-            url=(_entorno("edge", "URL") or ajustes.ollama_url).rstrip("/"),
-            modelo=_entorno("edge", "MODELO") or ajustes.modelo,
-            token=_entorno("edge", "TOKEN") or ajustes.ollama_token,
-            timeout=float(_entorno("edge", "TIMEOUT") or ajustes.ollama_timeout),
-            contexto=int(_entorno("edge", "CTX") or ajustes.contexto),
         )
-    )
     return niveles
+
+
+def superior_e_inferior(niveles: list[Nivel]) -> tuple[Nivel | None, Nivel | None]:
+    """El nivel superior (el primero que se intenta) y el inferior (el último recurso). Con un solo nivel
+    son el mismo; sin ninguno, (None, None)."""
+    return (niveles[0], niveles[-1]) if niveles else (None, None)
+
+
+SIN_NIVELES = (
+    "No hay ningún nivel del continuo configurado. Define al menos uno en el fichero .env de la raíz "
+    "(plantilla: .env.example), p. ej. el Ollama local: NEMOTEL_EDGE_OLLAMA_URL=http://127.0.0.1:11434."
+)
 
 
 # --- Disponibilidad ------------------------------------------------------------------------------
@@ -358,4 +372,6 @@ class ModeloContinuo:
                 metadatos["recortados"] = recortados.total
                 metadatos["recorte"] = recortados.describir() if recortados.total else None
             return respuesta
+        if not self.niveles:
+            raise SinNiveles(SIN_NIVELES)
         raise SinNiveles("Ningún nivel del continuo Edge-Cloud está disponible. " + "; ".join(motivos))

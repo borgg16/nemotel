@@ -87,6 +87,7 @@ export default {
     const continuo = h("div", { class: "as-continuo", "aria-label": "Continuo Edge-Cloud" });
     let niveles = []; // último estado de los niveles (GET /estado)
     let nivelActivo = null;
+    let extremos = { superior: null, inferior: null }; // primer y último nivel configurados
     const nueva = h(
       "button",
       { class: "btn", type: "button", onClick: () => nuevaConversacion() },
@@ -187,12 +188,18 @@ export default {
       for (const n of niveles) {
         const activo = n.nombre === nivelActivo;
         const clase = activo ? "activo" : n.disponible ? "disponible" : "caido";
+        const papel = [
+          n.nombre === extremos.superior ? "nivel superior" : null,
+          n.nombre === extremos.inferior ? "nivel inferior" : null,
+        ].filter(Boolean);
         continuo.append(
           h(
             "span",
             {
               class: `as-nivel as-nivel--${clase}`,
-              title: n.disponible ? `${n.etiqueta}: ${n.modelo} en ${n.url}` : `${n.etiqueta}: ${n.motivo ?? "no disponible"}`,
+              title:
+                (n.disponible ? `${n.etiqueta}: ${n.modelo} en ${n.url}` : `${n.etiqueta}: ${n.motivo ?? "no disponible"}`) +
+                (papel.length ? ` (${papel.join(" e ")})` : ""),
             },
             icon(activo ? "check-circle" : n.disponible ? "network" : "slash-circle", { size: 12 }),
             n.etiqueta,
@@ -449,6 +456,7 @@ export default {
       }
       disponible = estado.disponible;
       niveles = estado.niveles ?? [];
+      extremos = { superior: estado.superior ?? null, inferior: estado.inferior ?? null };
       if (estado.nivel) usarNivel(estado.nivel, estado.modelo);
       else if (estado.modelo) subtitulo.textContent = `Ollama · ${estado.modelo}`;
       pintarContinuo();

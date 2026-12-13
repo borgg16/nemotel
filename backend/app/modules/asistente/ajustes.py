@@ -1,8 +1,11 @@
-"""Ajustes del módulo Asistente. Cada valor se cambia con una variable de entorno.
+"""Ajustes del módulo Asistente. Cada valor se cambia con una variable de entorno, normalmente en el
+.env de la raíz (plantilla: .env.example; lo carga app/core/entorno.py).
 
-Ollama (puede estar en este equipo o en otro):
+Los niveles de Ollama (Cloud, Fog, Edge) se configuran con NEMOTEL_<NIVEL>_OLLAMA_* (ver continuum.py).
+Estas son las de antes del continuo: NEMOTEL_OLLAMA_URL y _TOKEN equivalen a las de Edge, y _MODELO y
+_TIMEOUT son los valores por defecto de los niveles que no los definan.
 
-    NEMOTEL_OLLAMA_URL=http://127.0.0.1:11434   dónde escucha Ollama (http o https)
+    NEMOTEL_OLLAMA_URL=                          Edge (si no hay NEMOTEL_EDGE_OLLAMA_URL)
     NEMOTEL_OLLAMA_MODELO=qwen3.5:9b             modelo (debe admitir herramientas: qwen3.5, lfm2.5, llama3.1…)
     NEMOTEL_OLLAMA_TOKEN=                        token que se envía como «Authorization: Bearer …» (vacío: ninguno)
     NEMOTEL_OLLAMA_TIMEOUT=120                   segundos máximos de espera de cada respuesta

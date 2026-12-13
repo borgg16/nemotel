@@ -89,22 +89,30 @@ acciones fallan al aprobarlas con el motivo.
 
 ### Continuo Edge-Cloud
 
-El asistente puede usar tres niveles de Ollama, del más potente al básico. En cada llamada al modelo usa
-el primero **disponible** (responde, acepta el token y tiene el modelo descargado):
+El asistente puede usar hasta tres niveles de Ollama. En cada llamada al modelo usa el primero
+**disponible** (responde, acepta el token y tiene el modelo descargado), siempre en este orden:
 
-| Nivel | Variables | Si no se configura |
-|---|---|---|
-| **Cloud** (superior) | `NEMOTEL_CLOUD_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` | No existe |
-| **Fog** (intermedio) | `NEMOTEL_FOG_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` | No existe |
-| **Edge** (caso base) | `NEMOTEL_EDGE_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` | Las `NEMOTEL_OLLAMA_*` de arriba (el Ollama local) |
+| Nivel | Variables |
+|---|---|
+| **Cloud** | `NEMOTEL_CLOUD_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` |
+| **Fog** | `NEMOTEL_FOG_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` |
+| **Edge** | `NEMOTEL_EDGE_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX` (también valen las `NEMOTEL_OLLAMA_*` de antes) |
 
-Cloud y Fog existen solo si tienen URL; sin `_MODELO`, `_TIMEOUT` o `_CTX` usan los valores generales. Por
-ejemplo, Cloud con un modelo grande y Edge con el local:
+Se configuran en el `.env` de la raíz; la plantilla (`.env.example`) deja Edge como el Ollama local y Cloud y
+Fog comentados. **Cada nivel existe solo si tiene URL, y cualquiera puede faltar.** Entre los que existan,
+el primero (en el orden Cloud → Fog → Edge) es el **nivel superior** y el último, el **nivel inferior**;
+con uno solo, es los dos. Sin `_MODELO`, `_TIMEOUT` o `_CTX`, un nivel usa los valores generales. Sin
+ningún nivel, el asistente no está disponible y la pantalla explica cómo configurarlo.
+
+Por ejemplo, en el `.env`, Cloud con un modelo grande, Fog en otro equipo del laboratorio y Edge local:
 
 ```bash
-NEMOTEL_CLOUD_OLLAMA_URL=https://ia.ejemplo.org NEMOTEL_CLOUD_OLLAMA_MODELO=qwen3.5:27b \
-NEMOTEL_CLOUD_OLLAMA_TOKEN=<token> NEMOTEL_CLOUD_OLLAMA_CTX=32768 \
-NEMOTEL_FOG_OLLAMA_URL=http://fog.lab:11434 scripts/arrancar.sh
+NEMOTEL_CLOUD_OLLAMA_URL=https://ia.ejemplo.org
+NEMOTEL_CLOUD_OLLAMA_MODELO=qwen3.5:27b
+NEMOTEL_CLOUD_OLLAMA_TOKEN=<token>
+NEMOTEL_CLOUD_OLLAMA_CTX=32768
+NEMOTEL_FOG_OLLAMA_URL=http://fog.lab:11434
+NEMOTEL_EDGE_OLLAMA_URL=http://127.0.0.1:11434
 ```
 
 - **Elección:** Cloud → Fog → Edge. La disponibilidad de cada nivel se recuerda `NEMOTEL_CONTINUUM_TTL`
@@ -124,8 +132,9 @@ NEMOTEL_FOG_OLLAMA_URL=http://fog.lab:11434 scripts/arrancar.sh
   antiguos del operador. Se avisa al modelo (en el prompt) y al operador (evento `aviso`), y **la
   interfaz sigue mostrando la conversación completa**.
 - **En la pantalla:** bajo el título, un chip por nivel (el activo resaltado, el caído tachado; al pasar
-  el ratón, su modelo o el motivo), y cada respuesta indica qué nivel la dio («Asistente · Fog»). Con solo
-  Edge configurado, el indicador no aparece. `/estado` informa de los tres niveles y del activo.
+  el ratón, su modelo o el motivo, y si es el nivel superior o el inferior), y cada respuesta indica qué
+  nivel la dio («Asistente · Fog»). Con un solo nivel, el indicador no aparece. `/estado` informa de cada
+  nivel, del activo y de cuáles son el superior y el inferior.
 - **El filtro de alcance** usa el mismo nivel que el agente, para que Ollama no cargue otro modelo.
 
 ### Ollama en otra máquina
@@ -147,8 +156,8 @@ en la red podría usarlo. Dos opciones:
 - **Túnel SSH**, sin token ni proxy: `ssh -N -L 11434:127.0.0.1:11434 usuario@maquina-ia` y se deja
   `NEMOTEL_OLLAMA_URL` como está.
 
-El token es un secreto: ponedlo en el entorno o en un `.env` (está en `.gitignore`), nunca en el
-repositorio. La API de NEMOTEL no lo devuelve nunca: `/estado` solo dice si hay token (`"token": true`) y
+El token es un secreto: ponedlo en el `.env` (está en `.gitignore`; mejor con permisos `600`), nunca en
+el repositorio. La API de NEMOTEL no lo devuelve nunca: `/estado` solo dice si hay token (`"token": true`) y
 enseña la URL sin credenciales.
 
 ## Rutas

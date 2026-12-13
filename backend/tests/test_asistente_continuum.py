@@ -36,9 +36,42 @@ EDGE = Nivel("edge", "http://127.0.0.1:11434", "qwen3.5:9b")
 # --- Configuración ------------------------------------------------------------------------------
 
 
-def test_por_defecto_solo_existe_edge_con_el_ollama_local():
+def test_sin_configurar_no_hay_ningun_nivel():
+    from app.modules.asistente.continuum import superior_e_inferior
+
+    assert leer_niveles(AjustesAsistente()) == []
+    assert superior_e_inferior([]) == (None, None)
+
+
+def test_edge_con_el_ollama_local_es_a_la_vez_superior_e_inferior(monkeypatch):
+    from app.modules.asistente.continuum import superior_e_inferior
+
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     niveles = leer_niveles(AjustesAsistente())
     assert [(n.nombre, n.url, n.modelo) for n in niveles] == [("edge", "http://127.0.0.1:11434", "qwen3.5:9b")]
+    superior, inferior = superior_e_inferior(niveles)
+    assert superior is inferior and superior.nombre == "edge"
+
+
+@pytest.mark.parametrize(
+    "configurados,esperado",
+    [
+        (("cloud", "fog", "edge"), ["cloud", "fog", "edge"]),
+        (("cloud", "edge"), ["cloud", "edge"]),
+        (("cloud", "fog"), ["cloud", "fog"]),
+        (("fog", "edge"), ["fog", "edge"]),
+        (("fog",), ["fog"]),
+    ],
+)
+def test_cualquier_nivel_puede_faltar_y_el_orden_es_siempre_cloud_fog_edge(monkeypatch, configurados, esperado):
+    from app.modules.asistente.continuum import superior_e_inferior
+
+    for nombre in reversed(configurados):  # el orden en que se definen no importa
+        monkeypatch.setenv(f"NEMOTEL_{nombre.upper()}_OLLAMA_URL", f"http://{nombre}:11434")
+    niveles = leer_niveles(AjustesAsistente())
+    assert [n.nombre for n in niveles] == esperado
+    superior, inferior = superior_e_inferior(niveles)
+    assert (superior.nombre, inferior.nombre) == (esperado[0], esperado[-1])
 
 
 def test_cloud_y_fog_se_anaden_con_su_url_y_quedan_por_encima_de_edge(monkeypatch):
@@ -47,6 +80,7 @@ def test_cloud_y_fog_se_anaden_con_su_url_y_quedan_por_encima_de_edge(monkeypatc
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_TOKEN", "secreto-cloud")
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_TIMEOUT", "60")
     monkeypatch.setenv("NEMOTEL_FOG_OLLAMA_URL", "http://fog.lab:11434")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     niveles = leer_niveles(AjustesAsistente())
     assert [n.nombre for n in niveles] == ["cloud", "fog", "edge"]
     cloud, fog, _edge = niveles
@@ -326,11 +360,13 @@ def test_estado_informa_de_cada_nivel_y_del_activo(monkeypatch):
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://u:clave@ia.ejemplo.org")
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_TOKEN", "secreto")
     monkeypatch.setenv("NEMOTEL_FOG_OLLAMA_URL", "http://fog:11434")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     modulo.reiniciar()
     try:
         r = TestClient(app).get("/api/asistente/estado")
         datos = r.json()
         assert datos["disponible"] is True and datos["nivel"] == "fog"
+        assert (datos["superior"], datos["inferior"]) == ("cloud", "edge")
         assert [(n["nombre"], n["disponible"]) for n in datos["niveles"]] == [
             ("cloud", False), ("fog", True), ("edge", True)
         ]
@@ -416,6 +452,7 @@ def test_en_un_contexto_muy_pequeno_se_acortan_y_como_ultimo_recurso_se_quitan_m
 def test_cada_nivel_recibe_la_conversacion_ajustada_a_su_propio_contexto(monkeypatch):
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://cloud")
     monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_CTX", "65536")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
     monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_CTX", "4096")
     cloud, edge = leer_niveles(AjustesAsistente())
     assert (cloud.contexto, edge.contexto) == (65536, 4096)
@@ -470,3 +507,24 @@ def test_el_agente_avisa_del_recorte_y_la_interfaz_conserva_la_conversacion_comp
             assert [m["rol"] for m in mensajes] == ["usuario", "asistente"] * 6  # la interfaz, completa
     finally:
         app.dependency_overrides.clear()
+
+
+
+def test_sin_ningun_nivel_el_asistente_no_esta_disponible_y_explica_como_configurarlo(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.asistente import router as modulo
+
+    monkeypatch.setattr(modulo, "faltan_dependencias", lambda: [])
+    modulo.reiniciar()
+    try:
+        datos = TestClient(app).get("/api/asistente/estado").json()
+        assert datos["disponible"] is False and datos["niveles"] == []
+        assert (datos["superior"], datos["inferior"]) == (None, None)
+        assert ".env.example" in datos["motivo"] and "NEMOTEL_EDGE_OLLAMA_URL" in datos["motivo"]
+    finally:
+        modulo.reiniciar()
+    llm, _, _ = continuo(SondaFalsa(), niveles=())
+    with pytest.raises(SinNiveles, match="No hay ningún nivel"):
+        asyncio.run(llm.ainvoke(["hola"]))

@@ -78,7 +78,7 @@ class EstadoNivel(BaseModel):
 
 class EstadoAsistente(BaseModel):
     """GET /api/asistente/estado: si el asistente puede contestar y, si no, por qué y qué hacer.
-    `modelo`, `ollama_url` y `token` son los del nivel activo (o los de Edge si no hay ninguno)."""
+    `modelo`, `ollama_url` y `token` son los del nivel activo (o los del inferior si no hay ninguno)."""
 
     disponible: bool
     modelo: str
@@ -90,6 +90,8 @@ class EstadoAsistente(BaseModel):
     motivo: str | None = None
     nivel: str | None = None         # nivel activo: el más potente disponible
     niveles: list[EstadoNivel] = Field(default_factory=list)  # de Cloud a Edge, solo los configurados
+    superior: str | None = None      # el primer nivel configurado (el que se intenta antes)
+    inferior: str | None = None      # el último (el último recurso); con uno solo, el mismo
 
 
 class MensajeHilo(BaseModel):

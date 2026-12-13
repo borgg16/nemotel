@@ -13,6 +13,12 @@ PUERTO="${NEMOTEL_PORT:-8000}"
 FUENTE=real
 [ "${1:-}" = "--mock" ] && FUENTE=mock
 
+# La configuración (NEMOTEL_*) va en .env, que carga el propio backend. Sin él, el asistente no tiene
+# ningún nivel de Ollama configurado (el resto funciona con los valores por defecto).
+if [ ! -f "$RAIZ/.env" ]; then
+  echo "Aviso: no hay .env. Créalo a partir de la plantilla: cp .env.example .env" >&2
+fi
+
 if [ ! -x "$RAIZ/backend/.venv/bin/uvicorn" ]; then
   echo "Falta el entorno virtual. Créalo con:" >&2
   echo "  cd backend && python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt" >&2

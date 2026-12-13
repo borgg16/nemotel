@@ -24,6 +24,17 @@ nemotel/
 └─ README.md
 ```
 
+## Configuración
+
+Todo se configura con variables `NEMOTEL_*`, escritas en un fichero `.env` en la raíz del repositorio. El
+backend lo carga al arrancar, así que vale igual con `scripts/arrancar.sh`, con `uvicorn` directamente y con
+`sudo`. Lo que se pase en la línea de comandos tiene prioridad. El `.env` no se sube a Git (puede llevar
+tokens); la plantilla, con todas las variables y sus valores por defecto, es `.env.example`:
+
+```bash
+cp .env.example .env      # deja el asistente con Edge = el Ollama local
+```
+
 ## Arrancar el backend
 
 ```bash
