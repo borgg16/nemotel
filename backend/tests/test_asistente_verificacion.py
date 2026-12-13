@@ -307,3 +307,41 @@ def test_si_el_laboratorio_termina_con_error_la_accion_queda_fallida(monkeypatch
         assert "ha terminado con error" in decision and "el core no está en marcha" in decision
     finally:
         app.dependency_overrides.clear()
+
+
+def test_cada_respuesta_nueva_del_modelo_empieza_en_otro_parrafo():
+    """«Voy a revisar los logs.» + «El fallo…» no deben salir pegados («logs.El fallo»)."""
+    pytest.importorskip("langgraph")
+    from fastapi.testclient import TestClient
+    from langchain_core.messages import AIMessage
+
+    from app.main import app
+    from app.modules.asistente import router as router_asistente
+    from app.modules.asistente.agente import Asistente
+    from app.modules.asistente.ajustes import AjustesAsistente
+    from app.modules.asistente.auditoria import Auditoria
+
+    class Modelo:
+        def __init__(self):
+            self.n = 0
+
+        def bind_tools(self, herramientas):
+            return self
+
+        async def ainvoke(self, mensajes, *a, **k):
+            self.n += 1
+            if self.n == 1:
+                return AIMessage(content="Voy a revisar el laboratorio.",
+                                 tool_calls=[{"name": "estado_laboratorio", "args": {}, "id": "l1"}])
+            return AIMessage(content="El control está desactivado.")
+
+    asistente = Asistente(app, Modelo(), AjustesAsistente(), Auditoria(None))
+    app.dependency_overrides[router_asistente.obtener_asistente] = lambda: asistente
+    try:
+        c = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5), headers={"X-Nemotel": "1"})
+        ev = [json.loads(l[5:]) for l in c.post("/api/asistente/chat", json={"texto": "¿Qué hay en marcha?"}).text.splitlines()
+              if l.startswith("data:")]
+        texto = "".join(e["texto"] for e in ev if e["tipo"] == "texto")
+        assert texto == "Voy a revisar el laboratorio.\n\nEl control está desactivado."
+    finally:
+        app.dependency_overrides.clear()

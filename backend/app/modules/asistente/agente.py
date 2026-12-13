@@ -476,7 +476,7 @@ class Asistente:
         except Exception as error:  # Ollama caído, modelo sin descargar…: se explica en el chat
             yield {"tipo": "error", "detalle": explicar_error(error, self._ajustes)}
         if traductor.retenido:
-            yield {"tipo": "texto", "texto": traductor.retenido}
+            yield traductor.texto(traductor.retenido)
         yield {"tipo": "fin", "hilo_id": hilo_id}
 
 
@@ -521,12 +521,22 @@ class _Traductor:
         self._ultimo_nivel = ultimo_nivel  # hilo → (nivel, perfil) de la última respuesta (del Asistente)
         self._nivel_avisado = None  # último nivel del continuo comunicado a la interfaz en esta respuesta
         self._recorte_avisado = False
+        self._hubo_texto = False  # ¿se ha enviado ya texto en esta pregunta?
         self._nueva_respuesta()
 
     def _nueva_respuesta(self) -> None:
         self.hubo_tokens = False
         self.retenido = ""
         self._filtro = FiltroPensamiento()  # por si el modelo escribe su razonamiento dentro del texto
+        self._texto_en_esta = False  # ¿ha enviado ya texto esta respuesta del modelo?
+
+    def texto(self, texto: str) -> dict:
+        """Evento de texto. Una respuesta nueva del modelo (p. ej. tras consultar una herramienta) empieza
+        en otro párrafo: si no, «Voy a revisar los logs.» y «El fallo…» salen pegados («logs.El fallo»)."""
+        if self._hubo_texto and not self._texto_en_esta:
+            texto = "\n\n" + texto.lstrip()
+        self._hubo_texto = self._texto_en_esta = True
+        return {"tipo": "texto", "texto": texto}
 
     def traducir(self, modo: str, datos) -> Iterator[dict]:
         if modo == "messages":
@@ -542,7 +552,7 @@ class _Traductor:
         self.hubo_tokens = self.hubo_tokens or bool(crudo)
         texto = self._filtro(crudo)
         if texto and self.consulto:
-            yield {"tipo": "texto", "texto": texto}
+            yield self.texto(texto)
         else:
             self.retenido += texto
 
@@ -555,7 +565,7 @@ class _Traductor:
                 if isinstance(m, ToolMessage) and es_resumen_de_estado(m.artifact):
                     yield {"tipo": "estado", "estado": m.artifact}
         elif nodo == "filtro" and valor:  # fuera de alcance: el rechazo fijo
-            yield {"tipo": "texto", "texto": texto_de(valor["messages"][-1].content)}
+            yield self.texto(texto_de(valor["messages"][-1].content))
         elif nodo == "modelo" and valor:
             yield from self._respuesta_del_modelo(valor["messages"])
 
@@ -575,7 +585,7 @@ class _Traductor:
         if sin_datos:
             texto = ""  # respuesta sin datos consultados: no se enseña
         if texto:
-            yield {"tipo": "texto", "texto": texto}
+            yield self.texto(texto)
         metadatos = getattr(mensaje, "response_metadata", None) or {}
         yield from self._nivel(metadatos)
         yield from self._recorte(metadatos)
