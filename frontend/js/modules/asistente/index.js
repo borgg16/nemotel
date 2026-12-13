@@ -39,15 +39,18 @@ const PRECARGA = {
   pendiente: "precarga pendiente",
 };
 
+// Las «avanzadas» solo aparecen cuando responde un nivel de perfil avanzado (Cloud, Fog…)
 const SUGERENCIAS = [
-  "¿Cómo está el sistema?",
-  "¿Hay algún UE sospechoso?",
-  "¿Qué está en marcha en el laboratorio?",
-  "Simula un ataque UDP de subida a 30 Mb/s durante 30 s",
+  { texto: "¿Cómo está el sistema?" },
+  { texto: "¿Hay algún UE sospechoso?" },
+  { texto: "¿Qué está en marcha en el laboratorio?" },
+  { texto: "Simula un ataque UDP de subida a 30 Mb/s durante 30 s" },
+  { texto: "Genera el informe del turno (últimas 8 horas)", avanzada: true },
 ];
 
 const ETIQUETAS = {
   salud: "Salud de la red",
+  informe_turno: "Informe de turno",
   panorama_seguridad: "Panorama de seguridad",
   detalle_ue: "Ficha de seguridad del UE",
   reglas_seguridad: "Reglas de seguridad",
@@ -95,6 +98,7 @@ export default {
     const continuo = h("div", { class: "as-continuo", "aria-label": "Continuo Edge-Cloud" });
     let niveles = []; // último estado de los niveles (GET /estado)
     let nivelActivo = null;
+    let perfilActivo = null; // basico | avanzado: qué funciones ofrece el nivel activo
     let extremos = { superior: null, inferior: null }; // primer y último nivel configurados
     const nueva = h(
       "button",
@@ -122,12 +126,14 @@ export default {
     const sugerencias = h(
       "div",
       { class: "as-sugerencias" },
-      SUGERENCIAS.map((texto) =>
+      SUGERENCIAS.map(({ texto, avanzada }) =>
         h(
           "button",
           {
-            class: "chip as-sugerencia",
+            class: `chip as-sugerencia${avanzada ? " as-sugerencia--avanzada" : ""}`,
             type: "button",
+            hidden: avanzada,
+            title: avanzada ? "Función avanzada: disponible con un nivel de perfil avanzado (Cloud, Fog…)" : null,
             onClick: () => {
               entrada.value = texto;
               entrada.focus();
@@ -199,6 +205,7 @@ export default {
         const papel = [
           n.nombre === extremos.superior ? "nivel superior" : null,
           n.nombre === extremos.inferior ? "nivel inferior" : null,
+          n.perfil === "avanzado" ? "perfil avanzado" : "perfil básico",
         ].filter(Boolean);
         continuo.append(
           h(
@@ -207,7 +214,7 @@ export default {
               class: `as-nivel as-nivel--${clase}`,
               title:
                 (n.disponible ? `${n.etiqueta}: ${n.modelo} en ${n.url}` : `${n.etiqueta}: ${n.motivo ?? "no disponible"}`) +
-                (papel.length ? ` (${papel.join(" e ")})` : "") +
+                (papel.length ? ` (${papel.join(", ")})` : "") +
                 (PRECARGA[n.precarga] ? ` · ${PRECARGA[n.precarga]}` : ""),
             },
             icon(activo ? "check-circle" : n.disponible ? "network" : "slash-circle", { size: 12 }),
@@ -217,9 +224,12 @@ export default {
       }
     }
 
-    function usarNivel(nombre, modelo) {
+    function usarNivel(nombre, modelo, perfil) {
       nivelActivo = nombre;
+      if (perfil) perfilActivo = perfil;
       if (nombre) subtitulo.textContent = `${NIVELES[nombre] ?? nombre}${modelo ? ` · ${modelo}` : ""}`;
+      // Las funciones avanzadas solo se ofrecen si el nivel activo puede hacerlas
+      for (const b of sugerencias.querySelectorAll(".as-sugerencia--avanzada")) b.hidden = perfilActivo !== "avanzado";
       pintarContinuo();
     }
 
@@ -327,7 +337,7 @@ export default {
             // El nivel del continuo que ha respondido (puede cambiar en mitad de la conversación)
             nivelEnCurso = ev.nivel;
             actual?.etiquetar(ev.nivel);
-            usarNivel(ev.nivel, ev.modelo);
+            usarNivel(ev.nivel, ev.modelo, ev.perfil);
             break;
           case "estado":
             // Tarjeta con el estado de Salud, antes de la respuesta del modelo
@@ -466,7 +476,7 @@ export default {
       disponible = estado.disponible;
       niveles = estado.niveles ?? [];
       extremos = { superior: estado.superior ?? null, inferior: estado.inferior ?? null };
-      if (estado.nivel) usarNivel(estado.nivel, estado.modelo);
+      if (estado.nivel) usarNivel(estado.nivel, estado.modelo, estado.perfil);
       else if (estado.modelo) subtitulo.textContent = `Ollama · ${estado.modelo}`;
       pintarContinuo();
       clear(aviso);

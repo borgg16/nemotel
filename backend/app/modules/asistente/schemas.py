@@ -74,6 +74,8 @@ class EstadoNivel(BaseModel):
     token: bool = False              # si se envía token (nunca el token en sí)
     disponible: bool
     motivo: str | None = None        # por qué no está disponible
+    perfil: str = "basico"           # basico | avanzado: qué funciones ofrece este nivel
+    razonar: bool = False            # el modelo razona antes de responder
     precarga: str | None = None      # solo Edge local: pendiente | cargando | lista | error | desactivada
     precarga_motivo: str | None = None
 
@@ -92,6 +94,7 @@ class EstadoAsistente(BaseModel):
     motivo: str | None = None
     nivel: str | None = None         # nivel activo: el más potente disponible
     niveles: list[EstadoNivel] = Field(default_factory=list)  # de Cloud a Edge, solo los configurados
+    perfil: str | None = None        # perfil del nivel activo (basico | avanzado)
     superior: str | None = None      # el primer nivel configurado (el que se intenta antes)
     inferior: str | None = None      # el último (el último recurso); con uno solo, el mismo
 
@@ -115,6 +118,7 @@ class Herramienta(BaseModel):
     nombre: str
     tipo: str                        # lectura | accion
     descripcion: str
+    perfil: str = "basico"           # perfil mínimo del nivel que puede usarla
 
 
 class Auditoria(BaseModel):

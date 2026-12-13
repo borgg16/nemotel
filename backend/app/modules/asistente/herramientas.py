@@ -16,7 +16,7 @@ contratos y mismas protecciones que usa la interfaz, sin abrir otra conexión de
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Literal
 from urllib.parse import quote, urlencode
 
@@ -24,6 +24,7 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
 from ..seguridad_ue.schemas import AccionLab, Direccion, Protocolo
+from .continuum import PERFILES
 from .schemas import Propuesta, Riesgo
 
 # --- Argumentos -----------------------------------------------------------------------------------
@@ -47,6 +48,10 @@ class ArgsSalud(_Args):
         description="Ventana de las tendencias: 15m (por defecto), 1h, 24h o live. Úsala si preguntan por la "
         "evolución en un periodo («en la última hora» → 1h).",
     )
+
+
+class ArgsInforme(_Args):
+    horas: int = Field(default=8, ge=1, le=24, description="Duración del turno en horas (1 a 24; por defecto 8).")
 
 
 class ArgsUE(_Args):
@@ -105,6 +110,10 @@ class Herramienta:
     # Resumen para la interfaz (no lo ve el modelo), sacado de la respuesta completa de la API:
     # p. ej. la tarjeta de estado que el chat muestra al consultar Salud.
     artefacto: Callable[[Any], dict | None] | None = None
+    # Perfil mínimo del nivel del continuo que puede usarla: «basico» (todos) o «avanzado» (Cloud, Fog…)
+    perfil: str = "basico"
+    # Nombre de una función de este módulo que reúne los datos de varias rutas (en vez de un solo GET)
+    recopilar: str | None = None
 
 
 def _q(texto: str) -> str:
@@ -192,6 +201,22 @@ HERRAMIENTAS: list[Herramienta] = [
         lambda a: "/api/seguridad_ue/control",
         nulos="no se pudo comprobar",
     ),
+    # Avanzadas: solo para niveles de perfil avanzado (Cloud, Fog…), que tienen contexto y capacidad
+    Herramienta(
+        "informe_turno",
+        "lectura",
+        "Datos para el INFORME DE TURNO de las últimas horas: estado de la red (Salud, con tendencias), "
+        "clasificación de seguridad de los UEs, intentos de registro, cambios de clasificación y acciones "
+        "ejecutadas en Seguridad UE, y propuestas del asistente con su decisión. Úsala cuando pidan un "
+        "informe, un resumen del turno o qué ha pasado en las últimas horas. Redacta el informe con estas "
+        "secciones: Resumen, Estado de la red, Incidencias, Seguridad de los UEs, Acciones y decisiones, "
+        "Recomendaciones para el siguiente turno.",
+        ArgsInforme,
+        lambda a: "/api/salud/snapshot",
+        artefacto=lambda datos: resumen_salud(datos.get("salud") if isinstance(datos, dict) else None),
+        perfil="avanzado",
+        recopilar="recopilar_informe_turno",
+    ),
     # Acciones: solo se proponen
     Herramienta(
         "controlar_laboratorio",
@@ -274,8 +299,18 @@ def esquema(herramienta: Herramienta) -> dict:
     }
 
 
-def esquemas() -> list[dict]:
-    return [esquema(h) for h in HERRAMIENTAS]
+def admite(perfil_nivel: str, perfil_herramienta: str) -> bool:
+    """¿Puede un nivel de este perfil usar una herramienta que pide ese perfil mínimo?"""
+    return PERFILES.index(perfil_nivel) >= PERFILES.index(perfil_herramienta)
+
+
+def esquemas(perfil: str = "avanzado") -> list[dict]:
+    """Las herramientas que puede usar un nivel de este perfil (por defecto, todas)."""
+    return [esquema(h) for h in HERRAMIENTAS if admite(perfil, h.perfil)]
+
+
+def avanzadas() -> list[str]:
+    return [h.nombre for h in HERRAMIENTAS if h.perfil == "avanzado"]
 
 
 # --- Compactar resultados -----------------------------------------------------------------------
@@ -396,13 +431,19 @@ async def consultar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: 
     """Ejecuta una herramienta de lectura: el texto para el modelo y, si la herramienta lo tiene, el
     artefacto para la interfaz."""
     assert herramienta.tipo == "lectura"
-    try:
-        respuesta = await cliente.get(herramienta.ruta(args), headers={"Accept": "application/json"})
-    except httpx.HTTPError as error:
-        return f"Error: no se pudo consultar ({error}).", None
-    if respuesta.status_code >= 400:
-        return f"Error {respuesta.status_code}: {_detalle(respuesta)}", None
-    crudo = respuesta.json()
+    if herramienta.recopilar:
+        try:
+            crudo = await globals()[herramienta.recopilar](cliente, args)
+        except httpx.HTTPError as error:
+            return f"Error: no se pudo consultar ({error}).", None
+    else:
+        try:
+            respuesta = await cliente.get(herramienta.ruta(args), headers={"Accept": "application/json"})
+        except httpx.HTTPError as error:
+            return f"Error: no se pudo consultar ({error}).", None
+        if respuesta.status_code >= 400:
+            return f"Error {respuesta.status_code}: {_detalle(respuesta)}", None
+        crudo = respuesta.json()
     datos = compactar(crudo)
     if herramienta.nulos and isinstance(datos, dict):
         datos = {k: herramienta.nulos if v is None else v for k, v in datos.items()}
@@ -536,3 +577,43 @@ async def revisar_accion_ue(cliente: httpx.AsyncClient, args: ArgsAccionUE, ante
             "a actuar_sobre_ue sin forzar.",
         )
     return Revision(True, aviso=f"Las reglas no recomiendan esta acción; recomiendan {actual}. La ha pedido el operador.")
+
+
+# --- Informe de turno (perfil avanzado) --------------------------------------------------------
+
+
+def _dentro(ts: str | None, desde: datetime) -> bool:
+    try:
+        momento = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=timezone.utc)
+    return momento >= desde
+
+
+async def recopilar_informe_turno(cliente: httpx.AsyncClient, args: ArgsInforme) -> dict:
+    """Reúne lo que necesita el informe de turno, filtrado a las últimas `horas`."""
+    hasta = datetime.now(timezone.utc)
+    desde = hasta - timedelta(hours=args.horas)
+    ventana = "1h" if args.horas <= 1 else "24h"
+
+    async def json(ruta: str) -> Any:
+        respuesta = await cliente.get(ruta, headers={"Accept": "application/json"})
+        if respuesta.status_code >= 400:
+            return {"error": f"HTTP {respuesta.status_code}: {_detalle(respuesta)}"}
+        return respuesta.json()
+
+    salud = await json(f"/api/salud/snapshot?ventana={ventana}")
+    seguridad = await json("/api/seguridad_ue/panorama")
+    historial = await json("/api/seguridad_ue/historial?limite=200")
+    auditoria = await json("/api/asistente/propuestas?limite=200")
+    return {
+        "periodo": {"desde": desde.isoformat(), "hasta": hasta.isoformat(), "horas": args.horas},
+        "salud": salud,
+        "seguridad": seguridad,
+        "registros_ue": [r for r in historial.get("registros", []) if _dentro(r.get("inicio"), desde)],
+        "eventos_seguridad": [e for e in historial.get("eventos", []) if _dentro(e.get("ts"), desde)],
+        "historial_disponible": historial.get("disponible", False),
+        "acciones_asistente": [p for p in auditoria.get("propuestas", []) if _dentro(p.get("ts"), desde)],
+    }

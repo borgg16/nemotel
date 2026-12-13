@@ -94,9 +94,9 @@ El asistente puede usar hasta tres niveles de Ollama. En cada llamada al modelo 
 
 | Nivel | Variables |
 |---|---|
-| **Cloud** | `NEMOTEL_CLOUD_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API` |
-| **Fog** | `NEMOTEL_FOG_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API` |
-| **Edge** | `NEMOTEL_EDGE_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API` (también valen las `NEMOTEL_OLLAMA_*` de antes) |
+| **Cloud** | `NEMOTEL_CLOUD_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API`, `_PERFIL`, `_RAZONAR` |
+| **Fog** | `NEMOTEL_FOG_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API`, `_PERFIL`, `_RAZONAR` |
+| **Edge** | `NEMOTEL_EDGE_OLLAMA_URL`, `_MODELO`, `_TOKEN`, `_TIMEOUT`, `_CTX`, `_API`, `_PERFIL`, `_RAZONAR` (también valen las `NEMOTEL_OLLAMA_*` de antes) |
 
 `_API` es `ollama` (por defecto) u **`openai`** para servidores con la API compatible con OpenAI
 (`/v1/models` y `/v1/chat/completions`): llama-swap, llama.cpp, vLLM… Con `openai`, la URL puede ir con o
@@ -153,6 +153,34 @@ NEMOTEL_EDGE_OLLAMA_URL=http://127.0.0.1:11434
   `-1`, sin límite; o `30m`, `2h`…) dice cuánto se mantiene. El chip de Edge indica si está precargado. Ojo: el
   modelo ocupa la memoria de la GPU mientras el backend esté en marcha (5,6 GB con `qwen3.5:9b`).
 
+### Perfiles: funciones avanzadas según el nivel
+
+Cada nivel tiene un **perfil** (`_PERFIL`): `avanzado` (por defecto en Cloud y Fog) o `basico` (por
+defecto en Edge). Las funciones avanzadas, que necesitan un modelo con más contexto y capacidad, solo se
+ofrecen cuando responde un nivel avanzado:
+
+| Función | Básico | Avanzado |
+|---|---|---|
+| Consultar Salud y Seguridad UE, acciones con aprobación | ✓ | ✓ |
+| **Informe de turno** (`informe_turno`): estado, incidencias, seguridad, acciones y decisiones y recomendaciones de las últimas 1-24 h | — | ✓ |
+
+- El modelo de cada nivel solo recibe las herramientas de su perfil: Edge ni siquiera ve las avanzadas. Si
+  aun así se pide una, el código la rechaza y el modelo responde que necesita un nivel avanzado.
+- Los niveles básicos reciben en el prompt una nota de lo que no pueden hacer, para explicarlo bien.
+- **Aviso al cambiar de nivel** en mitad de una conversación: «Cambio de nivel: Cloud → Edge (perfil
+  básico). … Mientras tanto no están disponibles las funciones avanzadas (el informe de turno)», y al volver,
+  «Las funciones avanzadas vuelven a estar disponibles».
+- En la pantalla, las sugerencias avanzadas (p. ej. «Genera el informe del turno») solo aparecen con un nivel
+  avanzado activo, y los chips indican el perfil de cada nivel.
+- `_RAZONAR` (`1`/`0`) activa el razonamiento del modelo de ese nivel; por defecto, `NEMOTEL_ASISTENTE_RAZONAR`.
+  Por ejemplo, Cloud razonando y Edge no. El filtro de alcance nunca razona (es una respuesta SI/NO).
+- Para añadir una función avanzada: una herramienta con `perfil="avanzado"` en `herramientas.py` y su nombre
+  en `FUNCIONES_AVANZADAS` (`prompt.py`).
+
+Probado con los modelos reales: el informe de turno de Cloud (`qwen4-35B-A3B-Q6`) sale en unos 19 s con
+todas las secciones; con Cloud caído, Edge responde en 2 s que el informe necesita un nivel avanzado y qué
+puede ofrecer en su lugar.
+
 ### Ollama en otra máquina
 
 El backend solo necesita llegar a la API de Ollama, así que el modelo puede correr en otro equipo
@@ -204,6 +232,7 @@ y muestra el estado nuevo, con la sugerencia de volver a preguntar.
 
 ## Herramientas
 
+- **Avanzadas** (solo niveles de perfil avanzado): `informe_turno`, que reúne los datos del informe de turno.
 - **Consulta** (se ejecutan solas):
   - `salud`: todo lo que muestra la pestaña Salud, con la ventana de tiempo que se pida (`15m`, `1h`,
     `24h` o `live`) y las tendencias resumidas.

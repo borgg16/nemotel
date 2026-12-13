@@ -250,6 +250,11 @@
   gap: 6px;
 }
 
+.as-sugerencia--avanzada {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
 .as-sugerencia {
   cursor: pointer;
 }

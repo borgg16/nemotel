@@ -591,7 +591,7 @@ def test_el_modelo_de_un_nivel_openai_es_chatopenai_sin_razonamiento_y_sin_reint
     )
     assert llm.openai_api_key.get_secret_value() == "secreto"
     assert llm.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
-    con_razonamiento = modelo_ollama(AjustesAsistente(razonar=True), nivel)
+    con_razonamiento = modelo_ollama(AjustesAsistente(), Nivel("cloud", "https://cloud", "m", api="openai", razonar=True))
     assert con_razonamiento.extra_body is None and con_razonamiento.max_tokens is None
 
 
@@ -726,3 +726,141 @@ def test_al_arrancar_la_app_se_precarga_edge_si_es_local(monkeypatch):
     with TestClient(app):
         pass
     assert llamadas == []
+
+
+# --- Perfiles: funciones avanzadas solo en los niveles que pueden hacerlas -----------------------------
+
+
+def test_perfil_y_razonamiento_por_nivel(monkeypatch):
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://cloud")
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_RAZONAR", "1")
+    monkeypatch.setenv("NEMOTEL_FOG_OLLAMA_URL", "http://fog:11434")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+    cloud, fog, edge = leer_niveles(AjustesAsistente(razonar=False))
+    assert [(n.nombre, n.perfil, n.razonar) for n in (cloud, fog, edge)] == [
+        ("cloud", "avanzado", True), ("fog", "avanzado", False), ("edge", "basico", False)
+    ]
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_PERFIL", "Avanzado")  # un Edge potente
+    assert leer_niveles(AjustesAsistente())[-1].perfil == "avanzado"
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_PERFIL", "experto")
+    with pytest.raises(ValueError, match="NEMOTEL_EDGE_OLLAMA_PERFIL"):
+        leer_niveles(AjustesAsistente())
+
+
+def test_las_herramientas_avanzadas_solo_llegan_a_los_niveles_avanzados():
+    from app.modules.asistente.herramientas import admite, avanzadas, esquemas
+
+    basico = {e["function"]["name"] for e in esquemas("basico")}
+    avanzado = {e["function"]["name"] for e in esquemas("avanzado")}
+    assert "informe_turno" in avanzadas() and "informe_turno" not in basico and "informe_turno" in avanzado
+    assert basico < avanzado and admite("avanzado", "basico") and not admite("basico", "avanzado")
+
+
+def test_el_continuo_da_a_cada_nivel_sus_herramientas_y_al_basico_su_nota():
+    cloud = Nivel("cloud", "https://cloud", "grande", perfil="avanzado")
+    edge = Nivel("edge", "http://127.0.0.1:11434", "pequeño", perfil="basico")
+    llm, modelos, _ = continuo(SondaFalsa("cloud", "edge"), niveles=(cloud, edge))
+    llm = llm.bind_tools({"basico": ["h_basica"], "avanzado": ["h_basica", "h_avanzada"]}, notas={"basico": " [NOTA]"})
+    mensajes = [SystemMessage(content="Sistema"), HumanMessage(content="hola")]
+
+    r = asyncio.run(llm.ainvoke(mensajes))
+    assert r.response_metadata["nivel_perfil"] == "avanzado"
+    assert modelos["cloud"].herramientas == ["h_basica", "h_avanzada"]
+    assert modelos["cloud"].recibidos[0][0].content == "Sistema"  # sin nota
+
+    llm.disponibilidad.marcar_caido(cloud, "caído")
+    r = asyncio.run(llm.ainvoke(mensajes))
+    assert r.response_metadata["nivel_perfil"] == "basico"
+    assert modelos["edge"].herramientas == ["h_basica"]
+    assert modelos["edge"].recibidos[0][0].content == "Sistema [NOTA]"
+    assert mensajes[0].content == "Sistema"  # la conversación original no cambia
+
+
+def test_el_agente_avisa_al_cambiar_de_nivel_y_un_nivel_basico_no_usa_herramientas_avanzadas():
+    pytest.importorskip("langgraph")
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.asistente import router as modulo
+    from app.modules.asistente.agente import Asistente
+    from app.modules.asistente.auditoria import Auditoria
+
+    class ModeloChat:
+        """Pide el informe de turno y, con su resultado, responde."""
+
+        def __init__(self, nombre):
+            self.nombre = nombre
+            self.recibidos = []
+            self.herramientas = None
+
+        def bind_tools(self, herramientas):
+            self.herramientas = [h["function"]["name"] for h in herramientas]
+            return self
+
+        async def ainvoke(self, mensajes, *args, **kwargs):
+            self.recibidos.append(list(mensajes))
+            if isinstance(mensajes[-1], HumanMessage):
+                return AIMessage(content="", tool_calls=[{"name": "informe_turno", "args": {}, "id": f"i-{len(self.recibidos)}"}])
+            return AIMessage(content=f"Informe de {self.nombre}.")
+
+    modelos = {"cloud": ModeloChat("cloud"), "edge": ModeloChat("edge")}
+    cloud = Nivel("cloud", "https://cloud", "grande", perfil="avanzado")
+    edge = Nivel("edge", "http://127.0.0.1:11434", "pequeño", perfil="basico")
+    disp = SondaFalsa("cloud", "edge")
+    llm = ModeloContinuo([cloud, edge], lambda nivel, **o: modelos[nivel.nombre], disp)
+    asistente = Asistente(app, llm, AjustesAsistente(), Auditoria(None))
+    app.dependency_overrides[modulo.obtener_asistente] = lambda: asistente
+    try:
+        with TestClient(app, headers={"X-Nemotel": "1"}) as cliente:
+
+            def chat(texto, hilo=None):
+                r = cliente.post("/api/asistente/chat", json={"texto": texto, "hilo_id": hilo})
+                return [json.loads(linea[5:]) for linea in r.text.splitlines() if linea.startswith("data:")]
+
+            ev = chat("Genera el informe del turno")
+            hilo = ev[-1]["hilo_id"]
+            assert [e["perfil"] for e in ev if e["tipo"] == "nivel"] == ["avanzado"]
+            assert [e for e in ev if e["tipo"] == "estado"]  # el informe trae la tarjeta de estado
+            informe = [m for m in modelos["cloud"].recibidos[-1] if isinstance(m, ToolMessage)][0].content
+            assert '"periodo"' in informe and '"registros_ue"' in informe and '"acciones_asistente"' in informe
+            assert "informe_turno" in modelos["cloud"].herramientas
+
+            disp.marcar_caido(cloud, "caído")  # cae Cloud: responde Edge (básico)
+            ev = chat("Genera el informe del turno", hilo)
+            avisos = [e["detalle"] for e in ev if e["tipo"] == "aviso"]
+            assert any("Cambio de nivel: Cloud → Edge (perfil básico)" in a and "informe de turno" in a for a in avisos)
+            assert "informe_turno" not in modelos["edge"].herramientas
+            rechazo = [m for m in modelos["edge"].recibidos[-1] if isinstance(m, ToolMessage)][-1].content
+            assert "necesita un nivel avanzado" in rechazo  # aunque el modelo la pida, el código la rechaza
+            assert "nivel básico" in modelos["edge"].recibidos[0][0].content  # la nota del perfil básico
+
+            disp.estado  # noqa: B018
+            disp._sondas.pop("cloud")  # vuelve Cloud
+            ev = chat("¿Y ahora?", hilo)
+            assert any("vuelven a estar disponibles" in e["detalle"] for e in ev if e["tipo"] == "aviso")
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_estado_y_herramientas_informan_del_perfil(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.asistente import router as modulo
+
+    async def sondear(self, nivel):
+        return True, None, True
+
+    monkeypatch.setattr(modulo_continuum.Disponibilidad, "sondear", sondear)
+    monkeypatch.setattr(modulo, "faltan_dependencias", lambda: [])
+    monkeypatch.setenv("NEMOTEL_CLOUD_OLLAMA_URL", "https://cloud")
+    monkeypatch.setenv("NEMOTEL_EDGE_OLLAMA_URL", "http://127.0.0.1:11434")
+    modulo.reiniciar()
+    try:
+        c = TestClient(app)
+        datos = c.get("/api/asistente/estado").json()
+        assert datos["perfil"] == "avanzado" and [n["perfil"] for n in datos["niveles"]] == ["avanzado", "basico"]
+        perfiles = {h["nombre"]: h["perfil"] for h in c.get("/api/asistente/herramientas").json()}
+        assert perfiles["informe_turno"] == "avanzado" and perfiles["salud"] == "basico"
+    finally:
+        modulo.reiniciar()

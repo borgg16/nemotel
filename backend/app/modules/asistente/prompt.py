@@ -148,3 +148,19 @@ def interpretar_clasificacion(respuesta: str) -> bool:
 
     texto = sin_pensamiento(respuesta or "").strip().strip("*«»\"'.").upper()
     return not re.match(r"^NO\b", texto)
+
+
+# --- Perfil básico del continuo ---------------------------------------------------------------------
+# Un nivel básico (normalmente Edge) no recibe las herramientas avanzadas. Esta nota, añadida a su prompt
+# de sistema, le explica qué responder si se las piden.
+
+
+def nota_basico(avanzadas: str) -> str:
+    return (
+        "\n\n(Estás respondiendo desde un nivel básico del continuo Edge-Cloud. No tienes las funciones "
+        f"avanzadas: {avanzadas}. Si te las piden, di que necesitan un nivel avanzado (Cloud o Fog), que ahora "
+        "no está disponible, y ofrece lo que sí puedes hacer.)"
+    )
+
+
+FUNCIONES_AVANZADAS = "el informe de turno"

@@ -1515,3 +1515,14 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Si Edge es local, su modelo se carga al arrancar el backend (tarea en segundo plano del ciclo de vida del router del asistente) con el mismo `num_ctx` que el chat y `keep_alive` (por defecto -1, sin límite), que también llevan las llamadas del chat para que Ollama no lo descargue a los 5 minutos. Se reintenta cada 30 s si Ollama no responde y se vigila cada minuto (`/api/ps`) para recargarlo si se pierde. Variables: `NEMOTEL_EDGE_OLLAMA_PRECARGA` y `NEMOTEL_EDGE_OLLAMA_KEEP_ALIVE`. `/estado` y el chip de Edge indican si está precargado.
 - **Verificado:** con el modelo descargado, a los 4 s de arrancar el backend `qwen3.5:9b` estaba en Ollama con contexto 16384, sin caducidad y entero en la GPU (5,6 GB). Con Cloud caído, Edge respondió en 4,6 s (antes, 69 s con la carga); tras el chat, el modelo siguió cargado con el mismo contexto.
 - **Pruebas:** 502 pasan (las pruebas no precargan nada: `tests/conftest.py`).
+
+### 2026-12-13 · Perfiles del continuo e informe de turno
+
+- **Perfil por nivel** (`NEMOTEL_<NIVEL>_OLLAMA_PERFIL`): `avanzado` por defecto en Cloud y Fog, `basico` en Edge. Cada herramienta declara su perfil mínimo y el continuo da a cada nivel solo las suyas (Edge no ve las avanzadas); si aun así se pide una, el código la rechaza. Los niveles básicos llevan en el prompt una nota de lo que no pueden hacer.
+- **Razonamiento por nivel** (`NEMOTEL_<NIVEL>_OLLAMA_RAZONAR`; por defecto, el general). El filtro de alcance nunca razona.
+- **Aviso al cambiar de nivel** en mitad de una conversación, con el perfil y qué funciones dejan de estar (o vuelven a estar) disponibles.
+- **Informe de turno** (`informe_turno`, avanzada): reúne Salud, Seguridad UE, historial de registros y eventos y la auditoría del asistente de las últimas 1-24 h (unos 5.000 tokens) y trae la tarjeta de estado. Con Cloud real (`qwen4-35B-A3B-Q6`): informe completo en 19 s. Con Cloud caído, Edge explica en 2 s que necesita un nivel avanzado.
+- En la pantalla, la sugerencia «Genera el informe del turno» solo aparece con un nivel avanzado activo, y los chips indican el perfil.
+- Ajuste: las cifras de las descripciones de las herramientas («15m, 1h, 24h») ya no hacen saltar la corrección de datos sin consultar cuando el modelo explica lo que puede hacer.
+- Contexto de Cloud: llama-swap acepta 512K y NEMOTEL usa 262K; basta con que NEMOTEL no supere al servidor.
+- **Pruebas:** 508 pasan.

@@ -1,12 +1,16 @@
 """Continuo Edge-Cloud del asistente: tres niveles de Ollama, del más potente al básico.
 
-    Cloud   NEMOTEL_CLOUD_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API
-    Fog     NEMOTEL_FOG_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API
-    Edge    NEMOTEL_EDGE_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API
+    Cloud   NEMOTEL_CLOUD_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API, _PERFIL, _RAZONAR
+    Fog     NEMOTEL_FOG_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API, _PERFIL, _RAZONAR
+    Edge    NEMOTEL_EDGE_OLLAMA_URL, _MODELO, _TOKEN, _TIMEOUT, _CTX, _API, _PERFIL, _RAZONAR
             (también valen las de antes del continuo, NEMOTEL_OLLAMA_*; lo normal es el Ollama local)
 
 _API es «ollama» (por defecto) u «openai» para servidores con la API compatible con OpenAI
 (/v1/models y /v1/chat/completions: llama-swap, llama.cpp, vLLM…).
+
+_PERFIL es «avanzado» (por defecto en Cloud y Fog) o «basico» (por defecto en Edge): un nivel básico no
+recibe las herramientas avanzadas (p. ej. el informe de turno). _RAZONAR (1/0) activa el razonamiento
+del modelo de ese nivel; por defecto, NEMOTEL_ASISTENTE_RAZONAR.
 
 Se configuran en el .env de la raíz (plantilla: .env.example). Cada nivel existe solo si tiene URL, y
 cualquiera puede faltar. El orden es siempre Cloud → Fog → Edge entre los que existan: el primero es el
@@ -57,6 +61,8 @@ class Nivel:
     contexto: int = 16384  # tokens de contexto del modelo de este nivel
     api: str = "ollama"  # ollama | openai (llama-swap, llama.cpp, vLLM… con /v1/chat/completions)
     keep_alive: str | int | None = None  # cuánto mantiene Ollama el modelo en memoria (None: su valor, 5 min)
+    perfil: str = "basico"  # basico | avanzado: qué herramientas recibe (ver herramientas.py)
+    razonar: bool = False  # el modelo razona antes de responder (más lento, mejor en tareas largas)
 
     @property
     def etiqueta(self) -> str:
@@ -111,9 +117,22 @@ def leer_niveles(ajustes: AjustesAsistente) -> list[Nivel]:
                 contexto=int(leer("CTX") or ajustes.contexto),
                 api=_api(nombre, leer("API")),
                 keep_alive=_keep_alive(leer("KEEP_ALIVE")) if nombre == "edge" else None,
+                perfil=_perfil(nombre, leer("PERFIL")),
+                razonar=(leer("RAZONAR") == "1") if leer("RAZONAR") is not None else ajustes.razonar,
             )
         )
     return niveles
+
+
+PERFILES = ("basico", "avanzado")  # de menos a más capaz
+PERFIL_POR_DEFECTO = {"cloud": "avanzado", "fog": "avanzado", "edge": "basico"}
+
+
+def _perfil(nivel: str, valor: str | None) -> str:
+    perfil = (valor or PERFIL_POR_DEFECTO[nivel]).strip().lower().replace("á", "a")
+    if perfil not in PERFILES:
+        raise ValueError(f"NEMOTEL_{nivel.upper()}_OLLAMA_PERFIL debe ser «basico» o «avanzado», no «{valor}»")
+    return perfil
 
 
 def _keep_alive(valor: str | None) -> str | int:
@@ -365,6 +384,9 @@ class ModeloContinuo:
     el nivel más potente disponible y, si falla, pasa al siguiente.
 
     `fabrica(nivel, **opciones)` crea el modelo de un nivel (ChatOllama, o uno falso en las pruebas).
+    Las herramientas pueden ser una lista (todas para todos) o un diccionario por perfil: así un nivel
+    básico (Edge) no ve las herramientas avanzadas. `notas` añade al prompt de sistema un texto según
+    el perfil del nivel que responde (p. ej. qué no puede hacer un nivel básico).
     """
 
     def __init__(
@@ -373,33 +395,48 @@ class ModeloContinuo:
         fabrica: Callable,
         disponibilidad: Disponibilidad,
         opciones: dict | None = None,
-        herramientas: list | None = None,
+        herramientas: list | dict | None = None,
+        notas: dict | None = None,
     ):
         self.niveles = niveles
         self._fabrica = fabrica
         self.disponibilidad = disponibilidad
         self._opciones = opciones or {}
         self._herramientas = herramientas
+        self._notas = notas or {}
         self._modelos: dict[str, object] = {}
-        # Lo que ocupa la definición de las herramientas en cada petición (cuenta para el contexto)
-        self._tokens_herramientas = (
-            tokens_aprox(json.dumps(herramientas, ensure_ascii=False, default=str)) if herramientas else 0
-        )
 
-    def bind_tools(self, herramientas: list) -> "ModeloContinuo":
-        return ModeloContinuo(self.niveles, self._fabrica, self.disponibilidad, self._opciones, herramientas)
+    def bind_tools(self, herramientas: list | dict, notas: dict | None = None) -> "ModeloContinuo":
+        return ModeloContinuo(self.niveles, self._fabrica, self.disponibilidad, self._opciones, herramientas, notas)
 
     def con_opciones(self, **opciones) -> "ModeloContinuo":
         """El mismo continuo con otras opciones de llamada (p. ej. respuestas cortas para el filtro)."""
         return ModeloContinuo(
-            self.niveles, self._fabrica, self.disponibilidad, {**self._opciones, **opciones}, self._herramientas
+            self.niveles,
+            self._fabrica,
+            self.disponibilidad,
+            {**self._opciones, **opciones},
+            self._herramientas,
+            self._notas,
         )
+
+    def herramientas_de(self, nivel: Nivel) -> list | None:
+        if isinstance(self._herramientas, dict):
+            return self._herramientas.get(nivel.perfil) or None
+        return self._herramientas
 
     def _modelo(self, nivel: Nivel):
         if nivel.nombre not in self._modelos:
             modelo = self._fabrica(nivel, **self._opciones)
-            self._modelos[nivel.nombre] = modelo.bind_tools(self._herramientas) if self._herramientas else modelo
+            herramientas = self.herramientas_de(nivel)
+            self._modelos[nivel.nombre] = modelo.bind_tools(herramientas) if herramientas else modelo
         return self._modelos[nivel.nombre]
+
+    def _con_nota(self, mensajes: list, nivel: Nivel) -> list:
+        nota = self._notas.get(nivel.perfil)
+        if not nota or not mensajes or getattr(mensajes[0], "type", None) != "system":
+            return mensajes
+        return [mensajes[0].model_copy(update={"content": _texto(mensajes[0]) + nota}), *mensajes[1:]]
 
     async def ainvoke(self, mensajes, *args, **kwargs):
         motivos = []
@@ -408,7 +445,9 @@ class ModeloContinuo:
             if not disponible:
                 motivos.append(f"{nivel.etiqueta}: {motivo}")
                 continue
-            enviados, recortados = ajustar_al_contexto(mensajes, nivel.contexto, self._tokens_herramientas)
+            herramientas = self.herramientas_de(nivel)
+            extra = tokens_aprox(json.dumps(herramientas, ensure_ascii=False, default=str)) if herramientas else 0
+            enviados, recortados = ajustar_al_contexto(self._con_nota(mensajes, nivel), nivel.contexto, extra)
             try:
                 respuesta = await self._modelo(nivel).ainvoke(enviados, *args, **kwargs)
             except Exception as error:
@@ -423,6 +462,7 @@ class ModeloContinuo:
             if isinstance(metadatos, dict):
                 metadatos["nivel"] = nivel.nombre
                 metadatos["nivel_modelo"] = nivel.modelo
+                metadatos["nivel_perfil"] = nivel.perfil
                 metadatos["nivel_contexto"] = nivel.contexto
                 metadatos["recortados"] = recortados.total
                 metadatos["recorte"] = recortados.describir() if recortados.total else None

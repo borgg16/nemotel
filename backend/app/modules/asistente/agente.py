@@ -30,6 +30,8 @@ Las conversaciones se guardan en memoria (InMemorySaver): se pierden al reinicia
 Lo que sí persiste es el registro de propuestas (auditoria.py).
 """
 
+import json
+import re
 import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
@@ -43,8 +45,27 @@ from typing_extensions import TypedDict
 
 from .ajustes import AjustesAsistente
 from .auditoria import Auditoria
-from .continuum import AUTOR_INTERNO, ETIQUETAS, Disponibilidad, ModeloContinuo, Nivel, SinNiveles, leer_niveles
-from .herramientas import POR_NOMBRE, ErrorHerramienta, cliente_interno, consultar, esquemas, proponer, revisar, validar
+from .continuum import (
+    AUTOR_INTERNO,
+    ETIQUETAS,
+    PERFILES,
+    Disponibilidad,
+    ModeloContinuo,
+    Nivel,
+    SinNiveles,
+    leer_niveles,
+)
+from .herramientas import (
+    POR_NOMBRE,
+    ErrorHerramienta,
+    admite,
+    cliente_interno,
+    consultar,
+    esquemas,
+    proponer,
+    revisar,
+    validar,
+)
 from .pensamiento import FiltroPensamiento, sin_pensamiento
 from .prompt import (
     CLASIFICADOR,
@@ -53,7 +74,9 @@ from .prompt import (
     FUERA_DE_ALCANCE,
     da_datos,
     interpretar_clasificacion,
+    FUNCIONES_AVANZADAS,
     mensaje_para_clasificar,
+    nota_basico,
     prompt_sistema,
     promete_accion,
 )
@@ -108,14 +131,15 @@ def texto_decision(decision: dict) -> str:
     return f"El operador ha aprobado la acción, pero ha fallado: {decision.get('resultado', '')}"
 
 
-def modelo_openai(ajustes: AjustesAsistente, nivel: Nivel, **opciones):
+def modelo_openai(ajustes: AjustesAsistente, nivel: Nivel, razonar: bool | None = None, **opciones):
     """El LLM de un nivel con la API compatible con OpenAI (llama-swap, llama.cpp, vLLM…)."""
     from langchain_openai import ChatOpenAI
 
     max_tokens = opciones.pop("num_predict", None)  # el nombre de Ollama, en OpenAI es max_tokens
     # Sin razonamiento (NEMOTEL_ASISTENTE_RAZONAR=0), como en Ollama: plantillas tipo Qwen de llama.cpp.
     # Con él, el filtro de alcance se quedaría sin tokens para responder (el razonamiento se los come).
-    extra = None if ajustes.razonar else {"chat_template_kwargs": {"enable_thinking": False}}
+    razonar = nivel.razonar if razonar is None else razonar
+    extra = None if razonar else {"chat_template_kwargs": {"enable_thinking": False}}
     return ChatOpenAI(
         **opciones,
         model=nivel.modelo,
@@ -129,11 +153,13 @@ def modelo_openai(ajustes: AjustesAsistente, nivel: Nivel, **opciones):
     )
 
 
-def modelo_ollama(ajustes: AjustesAsistente, nivel: Nivel | None = None, **opciones):
+def modelo_ollama(ajustes: AjustesAsistente, nivel: Nivel | None = None, razonar: bool | None = None, **opciones):
     """El LLM de verdad, de un nivel del continuo (o, sin nivel, el Ollama de NEMOTEL_OLLAMA_*).
     Se importa aquí para que las pruebas no necesiten langchain-ollama."""
     if nivel is not None and nivel.api == "openai":
-        return modelo_openai(ajustes, nivel, **opciones)
+        return modelo_openai(ajustes, nivel, razonar, **opciones)
+    if razonar is None:
+        razonar = nivel.razonar if nivel else ajustes.razonar
     from langchain_ollama import ChatOllama
 
     url, modelo, cabeceras, timeout = (
@@ -148,7 +174,7 @@ def modelo_ollama(ajustes: AjustesAsistente, nivel: Nivel | None = None, **opcio
         temperature=ajustes.temperatura,
         num_ctx=nivel.contexto if nivel else ajustes.contexto,
         # reasoning=True: Ollama devuelve el razonamiento aparte (no llega al texto del operador)
-        reasoning=ajustes.razonar,
+        reasoning=razonar,
         # Token (Ollama en otra máquina, detrás de un proxy) y tiempo máximo de cada respuesta
         client_kwargs={"headers": cabeceras, "timeout": timeout},
         # Edge se mantiene en memoria (precarga): si no, cada llamada lo devolvería a los 5 min de Ollama
@@ -167,7 +193,8 @@ def modelo_continuo(ajustes: AjustesAsistente, disponibilidad: Disponibilidad | 
 def clasificador_ollama(ajustes: AjustesAsistente, llm: ModeloContinuo | None = None):
     """Filtro de alcance: ¿trata el mensaje de la red del laboratorio? Usa el mismo continuo que el
     agente (mismo nivel, modelo y contexto: si no, Ollama lo recargaría) y respuestas muy cortas."""
-    llm = (llm or modelo_continuo(ajustes)).con_opciones(num_predict=None if ajustes.razonar else 8)
+    # Siempre sin razonar y con respuestas cortas: es una clasificación SI/NO y debe ser rápida
+    llm = (llm or modelo_continuo(ajustes)).con_opciones(num_predict=8, razonar=False)
 
     async def clasificar(texto: str, anterior: str | None) -> bool:
         respuesta = await llm.ainvoke(
@@ -184,7 +211,15 @@ class Asistente:
     ):
         """`clasificador`: async (texto, última respuesta) → bool. None: sin filtro de alcance."""
         self._app = app
-        self._llm = llm.bind_tools(esquemas())
+        if isinstance(llm, ModeloContinuo):
+            # Cada nivel recibe las herramientas de su perfil; los básicos, además, una nota en el prompt
+            self._llm = llm.bind_tools(
+                {perfil: esquemas(perfil) for perfil in PERFILES},
+                notas={"basico": nota_basico(FUNCIONES_AVANZADAS)},
+            )
+        else:
+            self._llm = llm.bind_tools(esquemas())
+        self._ultimo_nivel: dict[str, tuple[str, str]] = {}  # hilo → (nivel, perfil) de la última respuesta
         self._clasificador = clasificador
         self._ajustes = ajustes
         self.auditoria = auditoria
@@ -235,7 +270,9 @@ class Asistente:
         correccion = None
         if promete_accion(texto) and not self._hubo_accion(estado["messages"]):
             correccion = CORRECCION  # dice que ha propuesto algo sin llamar a la herramienta
-        elif da_datos(texto, self._texto_conversacion(estado["messages"])) and not self._consulto(estado["messages"]):
+        elif da_datos(texto, self._texto_conversacion(estado["messages"]) + TEXTO_HERRAMIENTAS) and not self._consulto(
+            estado["messages"]
+        ):
             correccion = CORRECCION_SIN_DATOS  # da cifras sin haber consultado nada
         if correccion:
             aviso = HumanMessage(content=correccion, name=AUTOR_CORRECCION, id=uuid.uuid4().hex)
@@ -281,6 +318,8 @@ class Asistente:
         la deja en estado["propuesta"] para el nodo «aprobacion»; si no, el modelo recibe el motivo."""
         hilo_id = config["configurable"]["thread_id"]
         llamadas = estado["messages"][-1].tool_calls
+        # Perfil del nivel que ha pedido las herramientas (sin continuo, p. ej. en pruebas: avanzado)
+        perfil = (getattr(estado["messages"][-1], "response_metadata", None) or {}).get("nivel_perfil", "avanzado")
         anteriores = [texto_de(m.content) for m in estado["messages"] if isinstance(m, ToolMessage)]
         salida: dict[str, str] = {}
         artefactos: dict[str, dict] = {}
@@ -311,6 +350,12 @@ class Asistente:
                     herramienta, args = validar(llamada["name"], llamada["args"])
                 except ErrorHerramienta as error:
                     salida[llamada["id"]] = str(error)
+                    continue
+                if not admite(perfil, herramienta.perfil):
+                    salida[llamada["id"]] = (
+                        f"«{herramienta.nombre}» necesita un nivel avanzado del continuo (Cloud o Fog), y ahora "
+                        "responde un nivel básico. Díselo al operador y ofrece lo que sí puedes hacer."
+                    )
                     continue
                 salida[llamada["id"]], artefacto = await consultar(cliente, herramienta, args)
                 if artefacto:
@@ -380,7 +425,7 @@ class Asistente:
                 )
             elif isinstance(m, ToolMessage):
                 # Las tarjetas también vuelven al recuperar la conversación (p. ej. al cambiar de pestaña)
-                estado = m.artifact if m.name == "salud" and isinstance(m.artifact, dict) else None
+                estado = m.artifact if es_resumen_de_estado(m.artifact) else None
                 es_accion = (h := POR_NOMBRE.get(m.name or "")) is not None and h.tipo == "accion"
                 propuesta = self.auditoria.obtener(m.tool_call_id) if es_accion else None
                 resultado.append(
@@ -430,7 +475,7 @@ class Asistente:
                     elif nodo == "herramientas" and valor:
                         # Tarjeta de estado: sale de los datos consultados, no del texto del modelo
                         for m in valor.get("messages", []):
-                            if isinstance(m, ToolMessage) and m.name == "salud" and m.artifact:
+                            if isinstance(m, ToolMessage) and es_resumen_de_estado(m.artifact):
                                 yield {"tipo": "estado", "estado": m.artifact}
                     elif nodo == "filtro" and valor:  # fuera de alcance: el rechazo fijo
                         yield {"tipo": "texto", "texto": texto_de(valor["messages"][-1].content)}
@@ -448,12 +493,18 @@ class Asistente:
                         nivel = (getattr(mensaje, "response_metadata", None) or {}).get("nivel")
                         if nivel and nivel != nivel_avisado:  # qué nivel del continuo ha respondido
                             nivel_avisado = nivel
+                            perfil = mensaje.response_metadata.get("nivel_perfil")
                             yield {
                                 "tipo": "nivel",
                                 "nivel": nivel,
                                 "etiqueta": ETIQUETAS.get(nivel, nivel),
                                 "modelo": mensaje.response_metadata.get("nivel_modelo"),
+                                "perfil": perfil,
                             }
+                            anterior = self._ultimo_nivel.get(hilo_id)
+                            self._ultimo_nivel[hilo_id] = (nivel, perfil)
+                            if anterior and anterior[0] != nivel:  # cambio de nivel en mitad de la conversación
+                                yield {"tipo": "aviso", "detalle": aviso_cambio_de_nivel(anterior, nivel, perfil)}
                         recortados = (getattr(mensaje, "response_metadata", None) or {}).get("recortados") or 0
                         if recortados and not recorte_avisado:  # la conversación no cabía en el contexto
                             recorte_avisado = True
@@ -483,6 +534,33 @@ class Asistente:
         if retenido:
             yield {"tipo": "texto", "texto": retenido}
         yield {"tipo": "fin", "hilo_id": hilo_id}
+
+
+# Las descripciones de las herramientas: sus cifras («15m, 1h, 24h», «1 a 100 Mb/s»…) no son datos
+# inventados si el modelo las repite al explicar lo que puede hacer
+# (salvo las de un solo dígito: un «5» suelto también podría ser un dato inventado, «hay 5 UEs»).
+TEXTO_HERRAMIENTAS = "\n" + " ".join(
+    p for p in re.findall(r"[\w.,:-]*\d[\w.,:-]*", json.dumps(esquemas(), ensure_ascii=False)) if not re.fullmatch(r"\d", p.strip(".,:-"))
+)
+
+
+def es_resumen_de_estado(artefacto) -> bool:
+    """¿Es el artefacto un resumen de estado de Salud (herramientas.resumen_salud)? Lo traen «salud» y
+    «informe_turno»; la interfaz lo pinta como tarjeta de estado."""
+    return isinstance(artefacto, dict) and "estado" in artefacto and "elementos" in artefacto
+
+
+def aviso_cambio_de_nivel(anterior: tuple[str, str], nivel: str, perfil: str | None) -> str:
+    """«Ahora responde Edge (perfil básico): …» al cambiar de nivel en mitad de una conversación."""
+    texto = (
+        f"Cambio de nivel: {ETIQUETAS.get(anterior[0], anterior[0])} → {ETIQUETAS.get(nivel, nivel)} "
+        f"(perfil {'avanzado' if perfil == 'avanzado' else 'básico'}). La conversación sigue con el mismo contexto."
+    )
+    if perfil == "basico" and anterior[1] == "avanzado":
+        texto += f" Mientras tanto no están disponibles las funciones avanzadas ({FUNCIONES_AVANZADAS})."
+    elif perfil == "avanzado" and anterior[1] == "basico":
+        texto += " Las funciones avanzadas vuelven a estar disponibles."
+    return texto
 
 
 def explicar_error(error: Exception, ajustes: AjustesAsistente) -> str:

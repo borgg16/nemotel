@@ -621,7 +621,7 @@ def test_el_filtro_usa_el_mismo_continuo_que_el_agente_con_respuestas_cortas():
     llm = ModeloContinuo([Nivel("edge", "http://x", "qwen3.5:9b")], fabrica, Siempre())
     clasificar = clasificador_ollama(AjustesAsistente(razonar=False), llm)
     assert asyncio.run(clasificar("¿capital de España?", None)) is False
-    assert creados == [("edge", {"num_predict": 8})]  # mismo nivel y modelo, respuesta corta
+    assert creados == [("edge", {"num_predict": 8, "razonar": False})]  # mismo nivel, corta y sin razonar
 
 
 def test_al_consultar_salud_llega_la_tarjeta_de_estado_antes_de_la_respuesta(montar):
@@ -682,3 +682,9 @@ def test_la_respuesta_descartada_por_cifras_sin_consultar_no_aparece_en_el_histo
     hilo = eventos(cliente.post("/api/asistente/chat", json={"texto": "¿Cuántos UEs hay?"}))[-1]["hilo_id"]
     textos = [m["texto"] for m in cliente.get(f"/api/asistente/hilos/{hilo}").json()["mensajes"] if m["rol"] == "asistente"]
     assert textos == ["Hay 3 UEs en celda."]
+
+
+def test_explicar_lo_que_puede_hacer_con_cifras_de_sus_herramientas_no_provoca_correccion(montar):
+    cliente, modelo = montar(AIMessage(content="Puedo ver la salud en ventanas de 15m, 1h o 24h y simular hasta 100 Mb/s durante 300 s."))
+    ev = eventos(cliente.post("/api/asistente/chat", json={"texto": "¿Qué puedes hacer?"}))
+    assert not de_tipo(ev, "aviso") and len(modelo.llamadas) == 1

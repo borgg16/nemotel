@@ -198,6 +198,8 @@ async def estado() -> EstadoAsistente:
                 token=n.token is not None,
                 disponible=bool(sonda and sonda.disponible),
                 motivo=sonda.motivo if sonda else None,
+                perfil=n.perfil,
+                razonar=n.razonar,
                 precarga=_precarga.estado if n.nombre == "edge" and _precarga else None,
                 precarga_motivo=_precarga.motivo if n.nombre == "edge" and _precarga else None,
             )
@@ -225,6 +227,7 @@ async def estado() -> EstadoAsistente:
         dependencias_ok=not faltan,
         motivo=motivo,
         nivel=activo.nombre if activo else None,
+        perfil=activo.perfil if activo else None,
         niveles=estados,
         superior=superior.nombre if superior else None,
         inferior=inferior.nombre if inferior else None,
@@ -233,7 +236,7 @@ async def estado() -> EstadoAsistente:
 
 @router.get("/herramientas", response_model=list[Herramienta])
 def herramientas() -> list[Herramienta]:
-    return [Herramienta(nombre=h.nombre, tipo=h.tipo, descripcion=h.descripcion) for h in HERRAMIENTAS]
+    return [Herramienta(nombre=h.nombre, tipo=h.tipo, descripcion=h.descripcion, perfil=h.perfil) for h in HERRAMIENTAS]
 
 
 @router.post("/chat")
