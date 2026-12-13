@@ -55,6 +55,7 @@ uvicorn app.main:app --reload
 scripts/arrancar.sh          # datos reales: levanta la pila de monitorización y la API
 scripts/arrancar.sh --mock   # datos de ejemplo: sin laboratorio ni Docker
 scripts/parar.sh             # para la pila de monitorización (no toca el laboratorio)
+scripts/evaluar_asistente.sh # evalúa el asistente contra cada nivel de Ollama del .env (modelos reales)
 ```
 
 Fuente de datos: variable `NEMOTEL_SOURCE` (`mock` por defecto, `real` para el laboratorio). El backend corre

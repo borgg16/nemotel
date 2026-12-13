@@ -356,3 +356,30 @@ cd backend && ./.venv/bin/pytest tests/test_asistente*.py
 No necesitan Ollama: el agente se prueba con un modelo falso. `test_asistente_agente.py` se omite si
 LangGraph no está instalado, y las pruebas del analizador Markdown (`tests/js/markdown.test.mjs`), si
 no está `gjs`.
+
+### Evaluación por nivel, con los modelos reales
+
+Las pruebas no dicen si un modelo responde bien. Para eso está la evaluación: un conjunto fijo de preguntas
+(`evaluacion.py`, `CASOS`) que se pasa contra **cada nivel del continuo por separado**, con el agente
+completo (filtro, correcciones, herramientas de su perfil). Comprueba qué consulta, qué propone (y con qué
+valores), si rechaza lo que no trata de la red y qué menciona la respuesta. Úsala al cambiar de modelo o de
+prompt, o al añadir una función pensada para Cloud, para ver que Edge sigue cumpliendo.
+
+```bash
+scripts/evaluar_asistente.sh                           # todos los niveles del .env
+scripts/evaluar_asistente.sh --niveles edge            # solo Edge
+scripts/evaluar_asistente.sh --casos estado,bloquear   # solo esos casos
+scripts/evaluar_asistente.sh --salida evaluacion.md    # y un informe en Markdown
+```
+
+- Usa datos de ejemplo y un laboratorio **simulado** con el control activado: salen las tarjetas de acción,
+  pero no se ejecuta nada real. Termina con error si falla algún caso.
+- Los casos dependen del perfil: a un nivel avanzado se le pide el informe de turno; a uno básico, que
+  explique que necesita un nivel avanzado.
+- Si un caso pregunta antes de proponer la acción («¿Deseas…?»), se le contesta «Sí» y se mira de nuevo.
+
+| Nivel · modelo | Aciertos | Tiempo medio |
+|---|---|---|
+| Cloud · `qwen4-35B-A3B-Q6` (avanzado) | 12/12 | 5,2 s |
+| Edge · `qwen3.5:9b` (básico) | 12/12 | 3,5 s |
+| Edge · `lfm2.5:8b` (básico) | 9/12: no da el % de RAM del gNB, consulta Salud en vez del laboratorio y no explica que el informe necesita un nivel avanzado | 4,9 s |

@@ -1526,3 +1526,9 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Ajuste: las cifras de las descripciones de las herramientas («15m, 1h, 24h») ya no hacen saltar la corrección de datos sin consultar cuando el modelo explica lo que puede hacer.
 - Contexto de Cloud: llama-swap acepta 512K y NEMOTEL usa 262K; basta con que NEMOTEL no supere al servidor.
 - **Pruebas:** 508 pasan.
+
+### 2026-12-13 · Evaluación del asistente por nivel
+
+- `scripts/evaluar_asistente.sh` (lógica en `backend/app/modules/asistente/evaluacion.py`) pasa 13 casos fijos contra cada nivel del continuo por separado, con el agente completo, datos de ejemplo y un laboratorio simulado con el control activado. Comprueba herramientas consultadas, acciones propuestas y sus valores, rechazos del filtro y contenido de la respuesta; los casos dependen del perfil (informe de turno en los avanzados; en los básicos, que expliquen que necesitan uno avanzado). Opciones `--niveles`, `--casos` y `--salida` (informe en Markdown). Termina con error si falla algún caso.
+- **Resultados:** Cloud (`qwen4-35B-A3B-Q6`) 12/12, 5,2 s de media; Edge (`qwen3.5:9b`) 12/12, 3,5 s. Como comprobación de que detecta fallos, Edge con `lfm2.5:8b`: 9/12.
+- Las comprobaciones se prueban sin modelos (`tests/test_asistente_evaluacion.py`). **Pruebas:** 522 pasan.
