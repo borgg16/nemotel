@@ -44,6 +44,7 @@ const SUGERENCIAS = [
   { texto: "¿Cómo está el sistema?" },
   { texto: "¿Hay algún UE sospechoso?" },
   { texto: "¿Qué está en marcha en el laboratorio?" },
+  { texto: "¿Hay errores en los logs?" },
   { texto: "Simula un ataque UDP de subida a 30 Mb/s durante 30 s" },
   { texto: "Genera el informe del turno (últimas 8 horas)", avanzada: true },
 ];
@@ -51,6 +52,7 @@ const SUGERENCIAS = [
 const ETIQUETAS = {
   salud: "Salud de la red",
   informe_turno: "Informe de turno",
+  diagnosticar_logs: "Logs del laboratorio",
   panorama_seguridad: "Panorama de seguridad",
   detalle_ue: "Ficha de seguridad del UE",
   reglas_seguridad: "Reglas de seguridad",

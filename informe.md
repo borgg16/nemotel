@@ -2412,3 +2412,10 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - La tarjeta muestra «Comprobando…» y después Verificada / No verificada / Error / Sin verificar con el detalle; si el laboratorio terminó con error, la propuesta queda Fallida. El modelo recibe el resultado para explicarlo y queda en la auditoría (columnas nuevas, con migración).
 - Si se corta la conexión durante la verificación, aprobar de nuevo no repite la acción: se usa el resultado de la auditoría.
 - Sin laboratorio, probado con un Seguridad UE simulado (acción en curso que termina después) y el aspecto de la tarjeta con capturas. **Pruebas:** 537 pasan.
+
+### 2026-12-13 · Fusión de origin/logs y diagnóstico con los logs
+
+- **Fusión:** `origin/logs` (módulos Logs y Laboratorio) en `feat/asistente`. Conflictos en `agente.py` resueltos sobre la estructura del refactor de la complejidad, añadiendo lo hecho después aquí (perfiles, artefactos, tarjeta de estado, nivel y recorte). Las pruebas de `test_laboratorio.py` necesitan una terminal gráfica conocida (`gnome-terminal`, `konsole`, `xfce4-terminal` o `xterm`): en Fedora con solo `ptyxis` fallan 12, igual que en `origin/logs`.
+- **Diagnóstico:** herramienta `diagnosticar_logs` (perfil básico) sobre `/api/logs/fuentes` y `/eventos`: avisos y errores agrupados o la secuencia de un procedimiento, el resumen de los UEs y las posibles causas de los problemas conocidos, que reconoce el código (`diagnostico.py`, `PISTAS`).
+- **Evaluación:** casos `logs` y `autenticacion`; Cloud y Edge, 2/2 cada uno, en unos 4-8 s.
+- **Pruebas:** 736 pasan (con una terminal disponible).

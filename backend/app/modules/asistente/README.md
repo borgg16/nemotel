@@ -162,6 +162,7 @@ ofrecen cuando responde un nivel avanzado:
 | Función | Básico | Avanzado |
 |---|---|---|
 | Consultar Salud y Seguridad UE, acciones con aprobación | ✓ | ✓ |
+| Diagnóstico con los logs (`diagnosticar_logs`) | ✓ | ✓ |
 | **Informe de turno** (`informe_turno`): estado, incidencias, seguridad, acciones y decisiones y recomendaciones de las últimas 1-24 h | — | ✓ |
 
 - El modelo de cada nivel solo recibe las herramientas de su perfil: Edge ni siquiera ve las avanzadas. Si
@@ -238,11 +239,32 @@ y muestra el estado nuevo, con la sugerencia de volver a preguntar.
     `24h` o `live`) y las tendencias resumidas.
   - `panorama_seguridad`, `detalle_ue`, `reglas_seguridad` e `historial_seguridad`: Seguridad UE.
   - `estado_laboratorio`: si el control está activado, qué está en marcha y el enlace N2 gNB↔core.
+  - `diagnosticar_logs`: diagnóstico con el módulo Logs (ver abajo).
 - **Acción** (solo se proponen): `controlar_laboratorio`, `simular_trafico`, `parar_simulacion` y
   `actuar_sobre_ue`.
 
 Para añadir una, se añade una entrada a `HERRAMIENTAS` en `herramientas.py` con su modelo de
 argumentos. El resto (esquema para el modelo, validación, interfaz) sale solo.
+
+## Diagnóstico con los logs
+
+`diagnosticar_logs` (`diagnostico.py`) responde a «¿hay errores en los logs?», «¿por qué ha fallado la
+autenticación del UE?» o «¿por qué se cae el enlace N2?». Lee del módulo Logs (`GET /api/logs/fuentes` y
+`/api/logs/eventos`), del elemento que se pida (todo, gNB, core o UE):
+
+- Sin procedimiento: los avisos y errores recientes (hasta 20, agrupados y con cuántas veces se repiten).
+- Con procedimiento (`registro`, `seguridad`, `pdu`, `rrc`, `ngap` o `acceso`): la secuencia completa en
+  orden, también la información, para ver dónde se queda.
+- Siempre: el recuento por nivel, el resumen de cada UE con los hitos que han fallado y los registros que
+  no se pueden leer.
+
+Las **posibles causas** las pone el código, no el modelo: `PISTAS` reconoce los problemas conocidos del
+laboratorio (enlace N2 que no sube, NGReset, SQN desincronizado, autenticación rechazada, RLC sin entregar,
+IPv6 descartado en el UPF, avisos de rendimiento del gNB…) y añade su explicación. Cada mensaje cuenta solo
+para su pista más específica. Para añadir un problema conocido, se añade una entrada a `PISTAS`.
+
+Es de perfil básico: con `qwen3.5:9b` en Edge elige bien el elemento y el procedimiento y explica la causa
+(casos `logs` y `autenticacion` de la evaluación).
 
 ## Qué preguntas atiende
 

@@ -24,6 +24,7 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
 from ..seguridad_ue.schemas import AccionLab, Direccion, Protocolo
+from . import diagnostico
 from .continuum import PERFILES
 from .schemas import Propuesta, Riesgo
 
@@ -52,6 +53,18 @@ class ArgsSalud(_Args):
 
 class ArgsInforme(_Args):
     horas: int = Field(default=8, ge=1, le=24, description="Duración del turno en horas (1 a 24; por defecto 8).")
+
+
+class ArgsLogs(_Args):
+    elemento: Literal["todo", "gnb", "core", "ue"] = Field(
+        default="todo", description="De qué elemento son los logs: todo (por defecto), gnb, core o ue."
+    )
+    procedimiento: Literal["registro", "seguridad", "pdu", "rrc", "ngap", "acceso"] | None = Field(
+        default=None,
+        description="Solo si preguntan por un procedimiento concreto, para ver su secuencia completa: registro "
+        "(registro del UE), seguridad (autenticación), pdu (sesión PDU), rrc, ngap (enlace N2) o acceso "
+        "(acceso aleatorio). Si no, déjalo vacío y salen los avisos y errores.",
+    )
 
 
 class ArgsUE(_Args):
@@ -200,6 +213,17 @@ HERRAMIENTAS: list[Herramienta] = [
         SinArgs,
         lambda a: "/api/seguridad_ue/control",
         nulos="no se pudo comprobar",
+    ),
+    Herramienta(
+        "diagnosticar_logs",
+        "lectura",
+        "Logs del laboratorio (gNB, core, UEs y acciones del control): avisos y errores recientes agrupados, "
+        "el resumen de cada UE y las posibles causas de los problemas conocidos. Úsala cuando pregunten por "
+        "errores o fallos, por qué algo no funciona (p. ej. por qué no se registra el UE o se cae el enlace "
+        "N2) o qué dicen los logs. Explica el problema y su posible causa citando los eventos.",
+        ArgsLogs,
+        lambda a: "/api/logs/eventos",
+        recopilar="recopilar_diagnostico_logs",
     ),
     # Avanzadas: solo para niveles de perfil avanzado (Cloud, Fog…), que tienen contexto y capacidad
     Herramienta(
@@ -600,6 +624,11 @@ def _dentro(ts: str | None, desde: datetime) -> bool:
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=timezone.utc)
     return momento >= desde
+
+
+async def recopilar_diagnostico_logs(cliente: httpx.AsyncClient, args: ArgsLogs) -> dict:
+    """Eventos, resumen de los UEs y posibles causas (diagnostico.py)."""
+    return await diagnostico.recopilar(cliente, args.elemento, args.procedimiento)
 
 
 async def recopilar_informe_turno(cliente: httpx.AsyncClient, args: ArgsInforme) -> dict:
