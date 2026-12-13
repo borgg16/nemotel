@@ -139,6 +139,7 @@ def test_el_log_del_portal_usa_el_formato_de_srsran_y_se_interpreta(tmp_path):
     manejador = logging.FileHandler(destino, encoding="utf-8")
     manejador.setFormatter(portal.Formato())
     registrador = logging.getLogger("nemotel.pruebas")
+    registrador.propagate = False  # solo a su fichero, no al log del portal
     registrador.addHandler(manejador)
     registrador.setLevel(logging.INFO)
     try:
@@ -176,3 +177,25 @@ def test_fecha_de_una_sesion():
 
     assert fin_de_sesion("2026-12-10_183012").astimezone(timezone.utc).tzinfo is timezone.utc
     assert isinstance(fin_de_sesion("2026-12-10_183012"), datetime)
+
+
+def test_el_log_del_portal_escribe_la_hora_en_utc():
+    # Sin zona en la línea, el lector la toma como UTC (igual que las del gNB y el UE)
+    registro = logging.LogRecord("nemotel.x", logging.INFO, "", 0, "hola", None, None)
+    registro.created = 0.0  # 1970-01-01 00:00:00 UTC
+    registro.msecs = 0
+    assert portal.Formato().format(registro).startswith("1970-01-01T00:00:00.000 ")
+
+
+def test_desde_deja_fuera_lo_anterior_al_arranque():
+    from datetime import datetime, timezone
+
+    from app.modules.logs import filtros as fl
+    from app.modules.logs.schemas import Evento
+
+    def ev(minuto):
+        ts = datetime(2026, 12, 13, 17, minuto, tzinfo=timezone.utc)
+        return Evento(id=f"e{minuto}", ts=ts, fuente="gnb", bloque="gnb", nivel="warning", capa="CU-CP", mensaje="x", crudo="x")
+
+    criterio = fl.Criterio(desde=datetime(2026, 12, 13, 17, 44, 21, tzinfo=timezone.utc))
+    assert not criterio.admite(ev(44)) and criterio.admite(ev(45))

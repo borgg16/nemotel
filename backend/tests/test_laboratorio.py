@@ -224,9 +224,9 @@ def real(monkeypatch, tmp_path, script):
 def test_con_datos_de_ejemplo_el_control_esta_desactivado_con_su_motivo(local, monkeypatch):
     monkeypatch.setenv("NEMOTEL_SOURCE", "mock")
     d = local.get("/api/laboratorio/estado").json()
-    assert d["habilitado"] is False and "NEMOTEL_SOURCE=real" in d["motivo"]
+    assert d["habilitado"] is False and "scripts/arrancar.sh (sin --mock)" in d["motivo"]
     r = local.post("/api/laboratorio/acciones/parar_gnb")
-    assert r.status_code == 403 and "NEMOTEL_SOURCE=real" in r.json()["detail"]
+    assert r.status_code == 403 and "scripts/arrancar.sh (sin --mock)" in r.json()["detail"]
 
 
 def test_el_estado_muestra_cada_pieza_sin_privilegios(local, real):

@@ -10,6 +10,7 @@
 import { getJSON } from "../core/api.js";
 import { clear, h } from "../core/dom.js";
 import { icon } from "../core/icons.js";
+import { store } from "../core/store.js";
 
 const ICONO = { log: "terminal", metrica: "chart", orden: "tool" };
 const TIPO = { log: "Línea de log", metrica: "Muestra de métricas del gNB", orden: "Orden ejecutada" };
@@ -43,6 +44,10 @@ function enlaceLogs(ev) {
 }
 
 function contexto(ev) {
+  // Con datos de ejemplo la evidencia es inventada: no hay fichero detrás que leer
+  if (store.get().mock) {
+    return h("div", { class: "ev__contexto muted" }, "Datos de ejemplo: esta línea no viene de un fichero real, así que no hay líneas de alrededor que enseñar.");
+  }
   const caja = h("div", { class: "ev__contexto muted" }, "Leyendo las líneas de alrededor…");
   const params = new URLSearchParams({ ruta: ev.ruta, linea: String(ev.linea), contexto: "5" });
   getJSON(`/api/logs/fragmento?${params}`)
@@ -56,7 +61,12 @@ function contexto(ev) {
         h("span", { class: l.n === ev.linea ? "ev__linea ev__linea--marcada" : "ev__linea" },
           h("span", { class: "ev__n", "aria-hidden": "true" }, String(l.n)), l.texto, "\n"))));
     })
-    .catch((e) => { caja.textContent = `No se pudo leer el contexto: ${e.detail || e.message}`; });
+    .catch((e) => {
+      // 404: el fichero se archivó al parar el laboratorio o se borró; la línea guardada arriba sigue valiendo
+      caja.textContent = e.status === 404
+        ? "El fichero ya no está (se archiva al parar el laboratorio): la línea de arriba es lo que se guardó como prueba."
+        : `No se pudieron leer las líneas de alrededor: ${e.detail || e.message}`;
+    });
   return caja;
 }
 

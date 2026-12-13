@@ -67,7 +67,7 @@ def _comprobar_ue(accion: Accion, ue: str | None) -> None:
 
 def _motivo_desactivado() -> str | None:
     if get_settings().source != "real":
-        return "Con datos de ejemplo no se controla el laboratorio: arranca el backend con NEMOTEL_SOURCE=real."
+        return "Estás viendo datos de ejemplo, así que no hay laboratorio que controlar. Para usar el real, arranca el portal con scripts/arrancar.sh (sin --mock)."
     return terminal.motivo_no_disponible()
 
 

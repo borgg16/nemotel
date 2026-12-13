@@ -64,6 +64,8 @@ export function subpestanas({ modulo, etiqueta, vistas, alMostrar }) {
   /** Enseña la vista `id` (o la primera si no existe) y devuelve la que queda visible. */
   function mostrar(id) {
     const elegida = ids.includes(id) ? id : ids[0];
+    // Una subpestaña que no existe (#salud/noexiste) abre la primera y corrige la dirección
+    if (id && id !== elegida) history.replaceState(null, "", `#${modulo}/${elegida}${location.hash.includes("?") ? location.hash.slice(location.hash.indexOf("?")) : ""}`);
     if (elegida === actual) return actual;
     const anterior = actual;
     actual = elegida;

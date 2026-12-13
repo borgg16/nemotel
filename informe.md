@@ -2,7 +2,7 @@
 titulo: NEMOTEL · Informe del proyecto (unificado)
 fecha: 2026-12-02
 tags: [nemotel, backend, fastapi, 5g, salud]
-estado: todo integrado en la rama proyecto-unificado (siete módulos, 779 pruebas); solo el PR #1 en main
+estado: todo integrado en la rama proyecto-unificado (siete módulos, 781 pruebas); solo el PR #1 en main
 actualizado: 2026-12-13
 ---
 
@@ -13,10 +13,10 @@ actualizado: 2026-12-13
 > Desde el 2026-12-13 este informe vive en la rama **`proyecto-unificado`**, que reúne el código de todas las ramas (sección 4.51), junto a `resumen-por-bloques.md`.
 
 > [!abstract] Resumen
-> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + core Open5GS + UEs srsue con radio ZeroMQ). Tiene seis módulos sobre un núcleo común: **Resumen**, **Salud** (estado en tiempo real con Prometheus, el WebSocket del gNB, el core y `/proc`), **Laboratorio** (arrancar y parar con la contraseña de `sudo` en una terminal), **Logs** (registros y capturas con filtros rápidos y evidencias), **Seguridad UE** (detección por reglas explicables, limitar y bloquear) y **Asistente** (agente LangGraph + Ollama que propone acciones con aprobación humana), además de la pestaña **Mapa**. Todo está unido en la rama `proyecto-unificado` (sección 4.51). Este informe explica la estructura (sección 3), cada pieza (sección 4), la API (8.7), el estado de las ramas (4.41 y 6), lo pendiente (11), Seguridad UE (13) y el registro de avance con las pruebas (14): 779 pruebas pasan en `proyecto-unificado`.
+> NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + core Open5GS + UEs srsue con radio ZeroMQ). Tiene seis módulos sobre un núcleo común: **Resumen**, **Salud** (estado en tiempo real con Prometheus, el WebSocket del gNB, el core y `/proc`), **Laboratorio** (arrancar y parar con la contraseña de `sudo` en una terminal), **Logs** (registros y capturas con filtros rápidos y evidencias), **Seguridad UE** (detección por reglas explicables, limitar y bloquear) y **Asistente** (agente LangGraph + Ollama que propone acciones con aprobación humana), además de la pestaña **Mapa**. Todo está unido en la rama `proyecto-unificado` (sección 4.51). Este informe explica la estructura (sección 3), cada pieza (sección 4), la API (8.7), el estado de las ramas (4.41 y 6), lo pendiente (11), Seguridad UE (13) y el registro de avance con las pruebas (14): 781 pruebas pasan en `proyecto-unificado`.
 
 > [!info] Estado a 2026-12-13
-> Hechos, con pruebas y **unidos en la rama `proyecto-unificado`**: **Resumen, Salud (con IPs y puertos, T21), Laboratorio, Logs, Seguridad UE, Asistente (con el continuo Edge-Cloud y la tarjeta de estado) y Mapa (T23, T35)**, interfaz en español e inglés y token de acciones. **779 pruebas** pasan (94 % de cobertura) tras la verificación con ECC y sus correcciones (sección 4.51); la arquitectura completa está analizada con Archify (sección 4.52), y el código refactorizado, la interfaz revisada (WCAG 2.2) y el README reescrito como guía (sección 4.53); cada pestaña se divide en subpestañas para no enseñarlo todo de golpe (sección 4.54). Pendiente: llevar `proyecto-unificado` a `main`, probar el Asistente con Ollama real y las acciones reales con `sudo` en el laboratorio, validar en la VM (T32) y montar la radio para varios UEs. Detalle en las secciones 4.51 y 11.
+> Hechos, con pruebas y **unidos en la rama `proyecto-unificado`**: **Resumen, Salud (con IPs y puertos, T21), Laboratorio, Logs, Seguridad UE, Asistente (con el continuo Edge-Cloud y la tarjeta de estado) y Mapa (T23, T35)**, interfaz en español e inglés y token de acciones. **779 pruebas** pasan (94 % de cobertura) tras la verificación con ECC y sus correcciones (sección 4.51); la arquitectura completa está analizada con Archify (sección 4.52), y el código refactorizado, la interfaz revisada (WCAG 2.2) y el README reescrito como guía (sección 4.53); cada pestaña se divide en subpestañas para no enseñarlo todo de golpe (sección 4.54), y cinco usuarios simulados la han probado con datos de ejemplo y con el laboratorio real, con sus hallazgos corregidos (sección 4.55; **781 pruebas**). Pendiente: llevar `proyecto-unificado` a `main`, probar el Asistente con Ollama real y las acciones de Seguridad UE con `sudo` en el laboratorio, validar en la VM (T32) y montar la radio para varios UEs. Detalle en las secciones 4.51 y 11.
 
 > [!info] Estado a 2026-12-02 (histórico)
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
@@ -1689,7 +1689,7 @@ Todas las rutas son `GET`, están en solo lectura y se sirven solo con una cabec
 |---|---|---|
 | `/api/logs/fuentes` | — | Registros y capturas con su estado, tamaño y fecha, el resumen de cada UE y la versión de `tshark` |
 | `/api/logs/filtros` | — | Los filtros rápidos con sus dos caras |
-| `/api/logs/eventos` | `fuentes`, `filtro`, `nivel`, `capas`, `q` (≤ 200), `ocultar_ruido`, `agrupar`, `limite` (1-2000), `profundidad_mb` (8, 16, 32, 48 o 64) | Eventos, recuento por nivel, capas presentes, coincidencias, si se truncó y qué se leyó de cada fuente |
+| `/api/logs/eventos` | `fuentes`, `filtro`, `nivel`, `capas`, `q` (≤ 200), `ocultar_ruido`, `agrupar`, `desde` (ISO 8601; solo lo escrito desde ese instante, sección 4.55), `limite` (1-2000), `profundidad_mb` (8, 16, 32, 48 o 64) | Eventos, recuento por nivel, capas presentes, coincidencias, si se truncó y qué se leyó de cada fuente |
 | `/api/logs/paquetes` | `captura`, `filtro` o `wireshark` (≤ 400), `limite` (1-5000) | Paquetes, el filtro aplicado, aviso y la orden de Wireshark |
 | `/api/logs/paquetes/{captura}/{numero}` | `numero` ≥ 1 | Árbol de protocolos (`tshark -V`) |
 
@@ -2102,6 +2102,48 @@ La vista general de la sección 4.34 se hizo el 2026-12-09, antes del módulo La
 | ~~Complejidad 15-21 (13 funciones)~~ resuelto | `Asistente.mensajes`, `componer` (Laboratorio), `paquetes` (tshark), `Criterio.admite`, `calcular` (Direcciones), `_recomendacion`… | Señales de mantenimiento, no defectos. Se refactorizaron todas en la sección 4.53: el análisis ya no encuentra ninguna |
 
 Sin hallazgos de acoplamiento entre módulos (centros, concentración o fugas internas): los módulos solo se comunican por HTTP o por `core/`.
+
+### 4.55 Prueba con usuarios simulados y correcciones (rama `proyecto-unificado`, 2026-12-13)
+
+**Método.** El plugin «Agentic Beta Testers» del directorio de Anthropic (agentes con personalidades distintas que usan la app y la valoran) no estaba instalado, así que se hizo lo mismo a mano en el navegador integrado: cinco perfiles de usuario recorren la consola, cada uno con un objetivo y un comportamiento, y dan una nota y una opinión. Dos rondas: con datos de ejemplo y con el **laboratorio real en marcha** (core, gNB y un UE registrado, arrancado con `scripts/lab.sh iniciar_todo`). Ningún hallazgo se corrigió sin el visto bueno del usuario.
+
+| Perfil | Objetivo y comportamiento | Ejemplo | Real (antes de corregir) |
+|---|---|---|---|
+| Laura, primeriza | Saber si todo funciona y arrancar el laboratorio | 7/10 | 6/10 |
+| Marcos, operador con prisa | Bloquear el UE más peligroso solo con el teclado | 6/10 | 8/10 |
+| Gremlin del caos | Romper la navegación: direcciones inventadas, ráfagas, búsquedas raras | 9/10 | 8/10 |
+| Tribunal escéptico | Comprobar que las cifras cuadran y que las evidencias son reales | 6/10 | 8/10 |
+| Móvil y accesibilidad | 375 px, lector de pantalla, objetivos de 24 px | 7/10 | 7/10 |
+
+**Ronda 1 (datos de ejemplo): qué se corrigió.**
+
+| Hallazgo | Corrección |
+|---|---|
+| Resumen decía «9 errores o avisos» y Logs sumaba 33 | Resumen contaba grupos de líneas repetidas; ahora cuenta líneas con el mismo `recuento` que Logs y lo dice («5 graves · 29 avisos, como en Logs») |
+| En móvil la cabecera ocupaba 416 de 812 px | Ya no es fija en móvil; el título y las etiquetas de los filtros quedan solo para el lector de pantalla: 224 px. Un degradado avisa de que hay más pestañas a la derecha |
+| Unas 30 pulsaciones de Tab hasta «Bloquear» | En la tabla de UEs, ↑/↓ pasan al UE vecino y `a` salta al botón de la acción recomendada; están en la ayuda `?` |
+| La evidencia mostraba «No se pudo leer el contexto: Ese fichero no es un log del laboratorio…» | Con datos de ejemplo se explica que la línea es inventada; con datos reales, un 404 se explica como fichero archivado |
+| `NEMOTEL_SOURCE=real` en los botones desactivados | Texto llano: «Estás viendo datos de ejemplo… arranca el portal con `scripts/arrancar.sh` (sin `--mock`)» |
+| «Laboratorio: Parado» junto a «6 en la celda» | Con datos de ejemplo la cifra dice «Simulado» |
+| Una dirección desconocida no avisaba | Aviso «No existe la sección…» y dirección corregida; `#SALUD` y `#/logs` valen; una subpestaña inexistente abre la primera y corrige la dirección |
+
+**Ronda 2 (laboratorio real): qué se encontró y se corrigió.**
+
+| Hallazgo | Causa | Corrección |
+|---|---|---|
+| La portada empezaba por «PRUEBAS · El gNB no responde» | Las pruebas importan la aplicación, que engancha el log del portal a `~/Logs/nemotel_portal.log`: lo que registraban las pruebas acababa en el log real (25 líneas) | `tests/conftest.py` fija `NEMOTEL_PORTAL_LOG` a un fichero temporal; la prueba del formato no propaga. Las 25 líneas se quitaron del log real (con copia) |
+| Ese aviso salía con una hora de más | El log del portal se escribía en hora local y el lector toma las fechas sin zona como UTC (como las del gNB y el UE) | `portal.Formato` escribe en UTC (`converter = time.gmtime`), con prueba |
+| «242 errores» con el laboratorio funcionando bien | Los logs guardan días de historia y el arranque deja errores normales (N2 reintenta hasta que el core está listo) | `GET /api/logs/eventos` acepta `desde` (filtro `Criterio._por_fecha`, con prueba); Resumen cuenta solo lo escrito desde que terminó el último arranque: «Ninguno desde el arranque de las 18:44:21». Logs sigue enseñándolo todo |
+| «null» en Logs › Capturas y «undefined» con el filtro «Acciones del operador» | `Element.append` escribe `null`/`undefined` (a diferencia de `h()`) | Se descartan los hijos vacíos con `filter(Boolean)` |
+| Desbordamiento a 375 px en Salud (titular crítico largo) y Capturas (buscador) | Insignia sin salto de línea; columna de la rejilla al ancho mínimo del buscador | La insignia grande salta de línea en móvil; `.lg-barra` con `minmax(0, 1fr)` y el buscador reparte sus botones |
+| Números de paquete de 16 px | Sin tamaño mínimo | 24 × 24 px (WCAG 2.5.8) |
+| «90 graves» frente a Crítico 18 y Grave 72 en Logs | Se sumaban sin decirlo | «graves o críticos» |
+| «Último dato: 2026-12-13T17:45:06Z» | Formato técnico en UTC | Hora local; la UTC en el `title` |
+| «1 UEs», «0 sospechosos», «0 bloqueados»… | Unidad sin singular; chips a cero | «1 UE», «1 normal»; solo se enseñan las cifras distintas de cero |
+
+**Resultado con datos reales tras corregir.** La portada ya no da falsas alarmas: con el laboratorio sano solo destaca lo que de verdad pasa (la **temperatura del SoC**, entre 82 y 86 °C, a ratos crítica; ver sección 11). Las cifras cuadran entre pestañas, la evidencia abre la línea real de `ue.log` con su contexto y no hay errores de consola en ninguna vista. Lo que quedó bien sin tocar: el gremlin no consiguió romper nada (0 errores de JavaScript en ráfagas de 25 cambios de pestaña y búsquedas sobre 4.457 líneas reales).
+
+**Verificación.** **781 pruebas** (dos nuevas: hora del log en UTC y filtro `desde`) y las de JavaScript correctas; Archify sin hallazgos en Python ni en JavaScript (las dos funciones que el atajo de teclado y la portada hicieron crecer se dividieron); textos nuevos traducidos al inglés.
 
 ### 4.54 Subpestañas: una cosa cada vez (rama `proyecto-unificado`, 2026-12-13)
 
@@ -2565,6 +2607,7 @@ Levanta la pila de monitorización y la API; abre `http://localhost:8000/`. Si e
 - [x] Casi todo «sin datos» tras arrancar el equipo: el reloj saltó hacia atrás y Prometheus descartaba las muestras nuevas. Resuelto con `out_of_order_time_window: 30m` y una fila que lo detecta (sección 4.29).
 - [ ] Averiguar por qué el reloj del equipo arranca unos 11 minutos adelantado antes de sincronizar con NTP (posible desfase del reloj de la placa, RTC). Si el salto supera 30 min, Prometheus volverá a quedarse ciego hasta que el reloj lo alcance.
 - [ ] Temperatura del SoC entre 92 y 95 °C con el laboratorio en marcha (umbral crítico 85 °C): revisar refrigeración, carga o el umbral.
+  El 2026-12-13, con el laboratorio en marcha, osciló entre 77 y 86 °C y pasó a crítico a ratos (sección 4.55): con la portada ya sin falsas alarmas, es lo único que destaca.
 - [ ] Decidir de dónde sale el IMSI de cada UE (el gNB no lo informa): otra fuente del core o mostrar solo el RNTI.
 - [ ] Revisar las «E/S de escritura» del gNB (hoy «No fiable»): usar otra fuente, por ejemplo el tamaño del fichero de log.
 - [ ] Decidir qué funciones de red del core se muestran en su tarjeta (CPU y RAM de AMF, SMF, UPF…).
@@ -3067,3 +3110,11 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Cada pestaña se divide en subpestañas con su propia dirección (`#salud/laboratorio`…): Salud, Seguridad UE y Logs en 3-4 vistas, Asistente en dos; Resumen pasa a ser una portada con una frase de estado, 4 cifras, «Qué mirar ahora» y accesos rápidos. Los filtros rápidos de Logs, en un menú plegable.
 - Los atajos de teclado dejan de mostrarse en pantalla: están en la lista que abre `?`.
 - **Pruebas:** 779 correctas y pruebas de JavaScript correctas; 15 vistas sin errores, en escritorio, a 375 px y en inglés (sección 4.54).
+
+### 2026-12-13 · Usuarios simulados y laboratorio real
+
+- Cinco usuarios simulados (primeriza, operador con teclado, gremlin del caos, tribunal escéptico y móvil) recorren la consola con datos de ejemplo y con el laboratorio real en marcha (core, gNB y un UE registrado), y la valoran: media de 7/10 con datos de ejemplo y 7,4/10 con datos reales antes de corregir.
+- Corregido: cifras de Resumen y Logs que no cuadraban, cabecera de móvil (de 416 a 224 px), atajos ↑/↓ y `a` en Seguridad UE, textos de ejemplo sin jerga, direcciones desconocidas, «null»/«undefined» en Logs, desbordamientos a 375 px, objetivos de 16 px y detalles de plurales y horas.
+- Encontrado solo con el laboratorio real: **las pruebas escribían en el log real del portal** (y con una hora de más) y la portada contaba días de errores antiguos y los normales del arranque. Ahora las pruebas usan un log temporal, el log del portal va en UTC y Resumen cuenta desde el último arranque (`GET /api/logs/eventos?desde=`).
+- **Pruebas:** 781 correctas (dos nuevas) y pruebas de JavaScript correctas; Archify sin hallazgos; todas las vistas sin errores de consola con datos reales (sección 4.55).
+

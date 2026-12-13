@@ -113,12 +113,12 @@ export default {
         descripcion.append(h("span", { class: "muted" }, "Sin filtro rápido: se ve todo lo que dejan los filtros de abajo."));
         return;
       }
-      descripcion.append(
+      descripcion.append(...[
         h("span", { class: "chip chip--info" }, f.nombre),
         h("span", {}, f.descripcion),
         f.wireshark && h("span", { class: "lg-rapidos__ws" }, h("span", { class: "label-caps" }, "Wireshark"), h("code", {}, f.wireshark)),
         h("button", { type: "button", class: "btn btn--link", onClick: () => elegirFiltro(null) }, "Quitar filtro"),
-      );
+      ].filter(Boolean)); // un filtro sin equivalente en Wireshark no debe escribir «undefined»
     }
 
     function elegirFiltro(f, { silencioso = false } = {}) {

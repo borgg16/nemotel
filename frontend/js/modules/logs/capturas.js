@@ -134,12 +134,13 @@ export function vistaCapturas({ estado, toast }) {
   function pintarInfo(datos) {
     const c = datos.captura;
     clear(info);
-    info.append(
+    // filter(Boolean): Element.append escribiría «null» si falta la hora o el filtro
+    info.append(...[
       h("span", { class: "chip" }, c.protocolos ?? "—"),
       h("span", { class: "chip" }, bytes(c.tamano_bytes)),
       c.modificado && h("span", { class: "chip", title: fechaLarga(c.modificado) }, `Escrita ${hora(c.modificado)}`),
       datos.filtro_wireshark && h("code", { class: "lg-filtrows", title: "Filtro de visualización aplicado" }, datos.filtro_wireshark),
-    );
+    ].filter(Boolean));
     if (estado.filtro?.wireshark && !local.manual && !filtroAplicable()) {
       info.append(h("p", { class: "lg-nota" }, icon("info", { size: 14 }),
         `El filtro «${estado.filtro.nombre}» no se aplica a una captura ${tipoCaptura(local.captura).toUpperCase()}: se muestran todos los paquetes.`));

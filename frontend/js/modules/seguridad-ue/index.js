@@ -130,6 +130,11 @@ function celdaRecomendacion(rec) {
   return h("td", {}, h("div", { class: "mono" }, ACCION[rec.accion] ?? rec.accion), h("div", { class: "cell-sub" }, TRAMITE[rec.tramite] ?? rec.tramite));
 }
 
+const escribiendo = (t) =>
+  t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName));
+
+const cuantosUes = (n) => (n === 1 ? "1 UE" : `${n} UEs`);
+
 export default {
   id: "seguridad-ue",
   title: "Seguridad UE",
@@ -233,12 +238,16 @@ export default {
     function summary(p) {
       const r = p.resumen;
       const chips = [
-        [r.sospechosos, "sospechosos"],
-        [r.observacion, "en observación"],
-        [r.normales, "normales"],
-        [r.bloqueados, "bloqueados"],
-        [r.sin_datos, "sin datos"],
-      ].map(([n, texto]) => h("span", { class: "chip" }, `${n} ${texto}`));
+        [r.sospechosos, "sospechoso", "sospechosos"],
+        [r.observacion, "en observación", "en observación"],
+        [r.normales, "normal", "normales"],
+        [r.bloqueados, "bloqueado", "bloqueados"],
+        [r.sin_datos, "sin datos", "sin datos"],
+      ]
+        // Los ceros no dicen nada («0 bloqueados»): se enseña lo que hay; con todo a cero, un aviso
+        .filter(([n]) => n > 0)
+        .map(([n, uno, varios]) => h("span", { class: "chip" }, `${n} ${n === 1 ? uno : varios}`));
+      if (!chips.length) chips.push(h("span", { class: "chip" }, "Sin UEs en la celda"));
       if (p.source === "mock") chips.unshift(h("span", { class: "chip chip--info" }, "Datos de ejemplo"));
       return h("div", { class: "su-chips" }, chips);
     }
@@ -259,7 +268,7 @@ export default {
         panelHead({
           id: "su-ues-titulo",
           title: "UEs en la celda",
-          subtitle: `Detección por reglas · ${p.resumen.total} UEs · selecciona uno para ver el detalle`,
+          subtitle: `Detección por reglas · ${cuantosUes(p.resumen.total)} · selecciona uno para ver el detalle (↑ ↓ para moverte, A para su acción)`,
           iconName: "network",
           right: summary(p),
         }),
@@ -606,6 +615,35 @@ export default {
     );
     stream.setPaused(store.get().paused);
     stream.start();
+
+    // Teclado en la tabla de UEs: ↑/↓ pasan de un UE al vecino y «a» salta al botón de la acción
+    // recomendada (bloquear, limitar…), sin recorrer con Tab todo lo que hay entre medias
+    const moverse = (e, paso) => {
+      const t = e.target;
+      if (!t.classList?.contains("su-ue")) return;
+      const ues = local.data?.panorama?.ues ?? [];
+      const vecino = ues[ues.findIndex((u) => u.id === t.dataset.ue) + paso];
+      if (!vecino) return;
+      e.preventDefault();
+      select(vecino.id, true);
+    };
+    const irAccion = (e) => {
+      const boton = whyPanel.querySelector(".su-rec>button");
+      if (!boton) {
+        toast(local.selected ? "Este UE no tiene ninguna acción recomendada" : "Elige primero un UE de la tabla");
+        return;
+      }
+      e.preventDefault();
+      boton.scrollIntoView({ block: "center" });
+      boton.focus();
+    };
+    const TECLAS = { ArrowDown: (e) => moverse(e, 1), ArrowUp: (e) => moverse(e, -1), a: irAccion };
+    const alTeclear = (e) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || sub.actual() !== "ues" || escribiendo(e.target)) return;
+      TECLAS[e.key]?.(e);
+    };
+    window.addEventListener("keydown", alTeclear);
+    cleanups.push(() => window.removeEventListener("keydown", alTeclear));
 
     return {
       irA: (vista) => sub.mostrar(vista),

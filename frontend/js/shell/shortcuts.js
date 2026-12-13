@@ -2,6 +2,7 @@
 //   Espacio  pausar/reanudar el flujo de datos
 //   g + r/s/m/u/l/a  ir a Resumen, Salud, Mapa, Seguridad UE, Logs o Asistente
 //   /  ir al buscador (Logs)
+//   ↑ ↓ y a  moverse por los UEs y saltar a su acción (Seguridad UE)
 //   ?  abrir esta ayuda
 // Es el único sitio donde se enseñan: la interfaz no los pinta junto a cada control para no distraer.
 
@@ -20,6 +21,8 @@ function buildDialog(modules) {
     ["g y luego una letra", modules.map((m) => `${m.shortcut} = ${m.title}`).join(", ")],
     ["/", "Ir al buscador (en Logs)"],
     ["← →", "Cambiar de subpestaña (con el foco en ellas)"],
+    ["↑ ↓", "Pasar al UE anterior o siguiente (en la tabla de Seguridad UE)"],
+    ["a", "Ir a la acción recomendada del UE elegido (bloquear, limitar…)"],
     ["?", "Abrir esta ayuda"],
     ["Esc", "Cerrar esta ayuda"],
   ];

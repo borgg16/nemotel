@@ -3,6 +3,10 @@
 
 import { h, clear } from "../../core/dom.js";
 import { utc } from "../../core/format.js";
+import { locale } from "../../core/i18n.js";
+
+// Hora local, como el resto de la consola; la fecha exacta en UTC queda en el title
+const horaLocal = (ts) => new Date(ts).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 import { STATES, badge, known } from "../../core/status.js";
 
 const COUNT_LABELS = {
@@ -37,7 +41,7 @@ export function renderBanner(el, overview) {
       "p",
       { class: "banner__counts mono num" },
       countsText(global),
-      h("time", { class: "muted", datetime: overview.ts }, ` · Último dato: ${utc(overview.ts)}`),
+      h("time", { class: "muted", datetime: overview.ts, title: utc(overview.ts) }, ` · Último dato: ${horaLocal(overview.ts)}`),
     ),
   );
 }

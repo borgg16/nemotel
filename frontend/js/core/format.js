@@ -37,8 +37,12 @@ export function fmtValue(indicator) {
   if (value === null || value === undefined) return "—";
   if (typeof value === "string") return value;
   if (indicator.unit === "Mb/s") return fmtRate(value);
-  return withUnit(fmt(value), indicator.unit);
+  // «1 UE», no «1 UEs»: las unidades que son un recuento van en singular con un 1
+  const unidad = value === 1 && SINGULAR[indicator.unit] ? SINGULAR[indicator.unit] : indicator.unit;
+  return withUnit(fmt(value), unidad);
 }
+
+const SINGULAR = { UEs: "UE", sesiones: "sesión", procesos: "proceso" };
 
 /** Tiempo transcurrido: "hace 2 s", "hace 3 min", "hace 1 h". */
 export function ago(sinceMs, nowMs = Date.now()) {

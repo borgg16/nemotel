@@ -454,7 +454,7 @@ def test_sin_control_no_hay_tarjeta_y_el_modelo_recibe_el_motivo(montar):
     ev = eventos(cliente.post("/api/asistente/chat", json={"texto": "bloquea el ue-4603"}))
     assert not de_tipo(ev, "propuesta")
     motivo = [m for m in modelo.llamadas[1] if isinstance(m, ToolMessage)][0].content
-    assert "control del laboratorio está desactivado" in motivo and "NEMOTEL_SOURCE=real" in motivo
+    assert "control del laboratorio está desactivado" in motivo and "scripts/arrancar.sh (sin --mock)" in motivo
 
 
 def test_un_ue_inexistente_no_crea_tarjeta(montar, seguridad):

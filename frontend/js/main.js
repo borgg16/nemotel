@@ -28,14 +28,22 @@ function go(id) {
 // parámetros llegan al módulo (p. ej. #salud/laboratorio o #logs/registros?fuente=gnb&q=…)
 function leerHash() {
   const [ruta, consulta = ""] = location.hash.slice(1).split("?");
-  const [id, sub = null] = ruta.split("/");
-  return { id: id || MODULES[0].id, sub, params: new URLSearchParams(consulta) };
+  // «#/salud» o «#SALUD» también valen: se quitan las barras del principio y se pasa a minúsculas
+  const [id, sub = null] = ruta.replace(/^\/+/, "").toLowerCase().split("/");
+  return { id: id || MODULES[0].id, sub: sub || null, params: new URLSearchParams(consulta) };
 }
 
 async function navigate() {
   const token = ++navigationToken;
   const { id, sub, params } = leerHash();
-  const entry = MODULES.find((m) => m.id === id) ?? MODULES[0];
+  let entry = MODULES.find((m) => m.id === id);
+  if (!entry) {
+    // Dirección que no es de ninguna pestaña: se avisa y se corrige la barra de direcciones (sin dejar
+    // la dirección mala en el historial, para que «atrás» no vuelva a ella)
+    entry = MODULES[0];
+    toast(`No existe la sección «${id}»: te llevo a ${entry.title}`);
+    history.replaceState(null, "", `#${entry.id}`);
+  }
 
   // Otra subpestaña de la pestaña que ya está abierta: no se vuelve a montar (se conserva su estado)
   if (montado === entry.id && current?.irA) {

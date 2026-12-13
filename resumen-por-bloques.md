@@ -12,7 +12,7 @@ fuente: informe.md de la rama proyecto-unificado (informes de todas las ramas de
 | Dato | Valor |
 |---|---|
 | Pestañas | Resumen, Salud, Mapa, Seguridad UE, Logs y Asistente (todas en `proyecto-unificado`) |
-| Pruebas automáticas | De 2 (01-12) a **779** en `proyecto-unificado` (13-12), todas correctas, **94 % de cobertura** |
+| Pruebas automáticas | De 2 (01-12) a **781** en `proyecto-unificado` (13-12), todas correctas, **94 % de cobertura** |
 | Ramas / pull requests | 19 ramas; 15 pull requests (solo el #1 fusionado en `main`) |
 | Fases de Salud | 0 a 6, completas y probadas con el laboratorio real |
 | `gnb.log` real | 41,9 MB leído en **0,16 s** (antes, 1,8 s para solo 8 MB) |
@@ -89,7 +89,7 @@ nemotel/
 │  ├─ core/             ← config, estado, seguridad (token), evidencia, gnb_ws, rutas
 │  └─ modules/          ← salud · laboratorio · logs · seguridad_ue · asistente · resumen
 │                          · mapa (_plantilla para copiar)
-├─ backend/tests/       ← 779 pruebas (94 % de cobertura)
+├─ backend/tests/       ← 781 pruebas (94 % de cobertura)
 ├─ frontend/js/         ← core · shared · shell · i18n · modules/<pestaña>
 ├─ scripts/             ← arrancar.sh, parar.sh, lab.sh (sudo), nemotel-env.sh
 ├─ deploy/              ← Prometheus + exporters (Docker Compose)
@@ -142,6 +142,7 @@ timeline
     13-12 : Rama proyecto-unificado · verificación con ECC (779 pruebas)
           : Refactor de complejidad · interfaz WCAG 2.2 · README guiado
           : Subpestañas y portada nueva
+          : Usuarios simulados con el laboratorio real
 ```
 
 ## 4. Backend de Salud: contrato, ejemplo y rutas (Fases 0 y 1)
@@ -241,7 +242,7 @@ flowchart TB
     ASI["feat/asistente · 474 pruebas<br/>+ tarjeta de estado + Edge-Cloud"]
     MAPA["feat/mapa · T23, T35"]
     IPS["feat/salud-ips · T21"]
-    UNI["proyecto-unificado · 779 pruebas<br/>todo junto + correcciones ECC"]
+    UNI["proyecto-unificado · 781 pruebas<br/>todo junto + correcciones ECC"]
     MAIN --> RES
     RES --> UNI
     ASI -- "2 commits (agente.py portado a mano)" --> UNI
@@ -268,6 +269,7 @@ flowchart TB
 - **Segundo refactor (13-12, informe 4.53):** las 18 funciones con más ramas (13 de Python y 5 de JavaScript) pasan a tablas de despacho y funciones de una sola responsabilidad; Archify ya no encuentra ningún hallazgo de complejidad y las 779 pruebas pasan sin cambios.
 - **Interfaz y usabilidad (13-12, informe 4.53):** escala tipográfica de 7 tamaños (antes 15), controles de al menos 24 px (WCAG 2.2), cabecera compacta en móvil con la pestaña activa visible y `README.md` reescrito como guía de cada pestaña. Se mantuvo el aspecto actual, elegido entre cuatro propuestas.
 - **Subpestañas (13-12, informe 4.54):** cada pestaña muestra una cosa cada vez (Salud, Seguridad UE y Logs en 3-4 subpestañas, Asistente en dos), con su propia dirección (`#salud/laboratorio`); Resumen pasa a ser una portada con una frase de estado, 4 cifras y «Qué mirar ahora»; los atajos de teclado solo se ven con `?`. Ninguna función se quitó.
+- **Usuarios simulados (13-12, informe 4.55):** cinco perfiles (primeriza, operador con teclado, gremlin del caos, tribunal escéptico y móvil) usan la consola con datos de ejemplo y con el laboratorio real y la puntúan (media de 7 a 7,4 sobre 10 antes de corregir). Lo más valioso salió con el laboratorio real: las pruebas escribían en el log real del portal (con una hora de más) y la portada contaba días de errores antiguos. Corregidos todos los hallazgos, con el visto bueno del usuario; 781 pruebas.
 - **Deuda de estructura resuelta:** los dos clientes del WebSocket del gNB son ahora uno (`core/gnb_ws.py`). Queda: el Asistente importa esquemas de Seguridad UE.
 - **Verificación con ECC (13-12, informe 4.51):** compilación, `mypy`, `ruff`, pruebas con cobertura (94 %), búsqueda de secretos, navegador a 375 px y cuatro revisiones. Corregido: `POST /modo` sin `proteger()`, enlaces simbólicos en evidencias, carpeta de estado de `lab.sh`, `nemotel.env` limitado a `NEMOTEL_*`, doble aprobación en el Asistente, Direcciones (500 y bloqueo), `?t=` del Mapa, foco y regiones vivas, contraste y desbordamiento en móvil.
 
@@ -441,7 +443,7 @@ flowchart TB
 3. **Varios UEs:** broker de GNU Radio, alta de IMSI y puertos propios.
 4. Que Salud distinga una **parada voluntaria** de una caída.
 5. Seguridad UE para **cualquier UE**, no solo el del laboratorio.
-6. Reloj al arrancar, **temperatura del SoC** (92-95 °C) y umbrales con carga real.
+6. Reloj al arrancar, **temperatura del SoC** (92-95 °C; 77-86 °C en la prueba del 13-12) y umbrales con carga real.
 7. GitHub: protección de `main` y `CODEOWNERS`.
 8. **Filtro por capas de Logs** que no recorta espacios (conservado en el refactor; corregirlo es una línea).
 9. **Hallazgos de ECC sin tocar** (demo o decisión del equipo): `Host` local en todas las rutas, `/tmp/ue.log` por defecto, `shell=True` en las acciones, Edge-Cloud que repite a mitad de respuesta, Asistente con varios UEs y auditoría SQLite (informe, sección 11).
@@ -497,7 +499,7 @@ El desarrollo se hizo con ayuda de asistentes de IA (commits con `Co-Authored-By
 | 9 | Seguridad UE | Detectar, explicar y actuar | Diagrama del bloque 12 | 1,5 |
 | 10 | Asistente | La IA propone, la persona aprueba | Diagrama del bloque 13 | 1,5 |
 | 11 | Demo en vivo | Ver «Plan de demo» | Pantalla | 3 |
-| 12 | Resultados | 779 pruebas (94 % de cobertura), refactor, verificación con ECC | Tabla de cifras + diagrama del bloque 9 | 0,5 |
+| 12 | Resultados | 781 pruebas (94 % de cobertura), refactor, verificación con ECC | Tabla de cifras + diagrama del bloque 9 | 0,5 |
 | 13 | Conclusiones y futuro | Llevar a `main`, varios UEs, VM | Bloque 8 (integración) | 1 |
 
 ### Plan de demo (con plan B)
@@ -523,6 +525,6 @@ El desarrollo se hizo con ayuda de asistentes de IA (commits con `Co-Authored-By
 | ¿Es seguro arrancar la red desde una web? | La API no tiene privilegios; hay seis capas (bloque 14), y la última es la contraseña de `sudo` escrita en el propio equipo. |
 | ¿Funciona con radio real? | Está probado con ZMQ. Los umbrales del diseño (SNR 15/8 dB) están guardados para radio real; los de ZMQ son una calibración. |
 | ¿Y con varios UEs? | El control los distingue, pero ZMQ es punto a punto: falta el broker de GNU Radio. Es trabajo futuro. |
-| ¿Cómo se ha validado? | 779 pruebas automáticas (94 % de cobertura), CI en GitHub, verificación contra el sistema (`df`, `ps`, `/proc`) y revisión con herramientas externas (ECC: seguridad, Python/FastAPI, accesibilidad y navegador). |
+| ¿Cómo se ha validado? | 781 pruebas automáticas (94 % de cobertura), CI en GitHub, verificación contra el sistema (`df`, `ps`, `/proc`) y revisión con herramientas externas (ECC: seguridad, Python/FastAPI, accesibilidad y navegador). |
 | ¿Por qué ese modelo de IA? | Comparativa con 9 preguntas fijas: `qwen3.5:9b` sin razonamiento acierta 9/9 en 21 s y cabe en 8 GB de GPU. |
 | ¿Por qué la detección por reglas y no aprendizaje automático? | Las reglas son explicables y dan evidencias; el aprendizaje automático necesitaría datos etiquetados que el laboratorio aún no tiene. |

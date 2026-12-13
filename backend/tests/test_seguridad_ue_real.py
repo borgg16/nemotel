@@ -345,7 +345,7 @@ def acciones(ajustes, equipo, historial=None, reales=True, root=True):
 @pytest.mark.parametrize(
     "reales, control, root, texto",
     [
-        (False, True, True, "NEMOTEL_SOURCE=real"),
+        (False, True, True, "scripts/arrancar.sh (sin --mock)"),
         (True, False, True, "NEMOTEL_SEGURIDAD_CONTROL=1"),
         (True, True, False, "sudo"),
     ],

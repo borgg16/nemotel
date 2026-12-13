@@ -109,7 +109,7 @@ class Acciones:
 
     def motivo_desactivado(self) -> str | None:
         if not self._reales:
-            return "Con datos de ejemplo no se actúa sobre el laboratorio: arranca el backend con NEMOTEL_SOURCE=real."
+            return "Estás viendo datos de ejemplo, así que no se actúa sobre ningún UE. Para usar el laboratorio real, arranca el portal con scripts/arrancar.sh (sin --mock)."
         if not self._a.control:
             return "Las acciones sobre el UE están desactivadas: arranca el backend con NEMOTEL_SEGURIDAD_CONTROL=1."
         if not self._es_root():

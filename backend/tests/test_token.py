@@ -89,7 +89,7 @@ def test_las_rutas_de_seguridad_ue_piden_el_token():
     r = sin_token.post("/api/seguridad_ue/simulador/parar")
     assert r.status_code == 403 and "token" in r.json()["detail"]
     r = con_token.post("/api/seguridad_ue/simulador/parar")
-    assert r.status_code == 403 and "NEMOTEL_SOURCE=real" in r.json()["detail"]  # pasa al siguiente filtro
+    assert r.status_code == 403 and "scripts/arrancar.sh (sin --mock)" in r.json()["detail"]  # pasa al siguiente filtro
 
 
 def test_la_interfaz_recoge_el_token_antes_de_enrutar_y_lo_envia_en_las_acciones():

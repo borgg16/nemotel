@@ -12,7 +12,7 @@
 
 import { getJSON } from "../../core/api.js";
 import { clear, h } from "../../core/dom.js";
-import { locale } from "../../core/i18n.js";
+import { locale, t } from "../../core/i18n.js";
 import { icon } from "../../core/icons.js";
 import { STATES, badge, known } from "../../core/status.js";
 import { botonEvidencias } from "../../shared/evidencia.js";
@@ -51,7 +51,21 @@ function estadoRed(lab) {
 function avisosDe(panorama, eventos) {
   const ues = (panorama?.ues ?? []).filter((u) => u.seguridad in SEGURIDAD).map((u) => ({ tipo: "ue", estado: SEGURIDAD[u.seguridad][0], u }));
   const lineas = (eventos?.eventos ?? []).filter((e) => e.nivel in NIVEL).map((e) => ({ tipo: "log", estado: NIVEL[e.nivel], e }));
-  return { ues, lineas, todos: [...ues, ...lineas] };
+  // La lista agrupa las líneas repetidas; para contar se usan las líneas, como los contadores de Logs
+  const r = eventos?.recuento;
+  const nLineas = r ? (r.warning ?? 0) + (r.serious ?? 0) + (r.critical ?? 0) : lineas.length;
+  return { ues, lineas, nLineas, graves: r ? (r.serious ?? 0) + (r.critical ?? 0) : null, todos: [...ues, ...lineas] };
+}
+
+/** La banda cuando hay UEs marcados o errores en los logs: cuántos de cada y por dónde empezar. */
+function titularAvisos(avisos) {
+  const hayUes = avisos.ues.length > 0;
+  const partes = [hayUes && plural(avisos.ues.length, "UE que vigilar", "UEs que vigilar"),
+    avisos.nLineas && plural(avisos.nLineas, "línea de error o aviso en los logs", "líneas de error o aviso en los logs")].filter(Boolean);
+  const titulo = { 2: "Hay UEs y logs que mirar", 1: hayUes ? "Hay UEs que mirar" : "Hay errores en los logs" }[partes.length] ?? "Hay cosas que mirar";
+  return { estado: peor(avisos.todos.map((a) => a.estado)), icono: "alert-triangle", titulo,
+    texto: `${partes.join(" y ")}. Empieza por la primera de la lista.`,
+    accion: hayUes ? { href: "#seguridad-ue/ues", texto: "Revisar los UEs" } : { href: "#logs/registros", texto: "Ver los logs" } };
 }
 
 /** La frase de la banda y su siguiente paso. */
@@ -62,14 +76,7 @@ function titular({ red, lab, avisos, global, ejemplo }) {
       texto: lab?.motivo || "Arranca el core, el gNB y los UEs para empezar a ver datos reales.",
       accion: { href: "#salud/laboratorio", texto: "Ir al control del laboratorio" } };
   }
-  if (avisos.todos.length) {
-    const partes = [avisos.ues.length && plural(avisos.ues.length, "UE que vigilar", "UEs que vigilar"),
-      avisos.lineas.length && plural(avisos.lineas.length, "error o aviso en los logs", "errores o avisos en los logs")].filter(Boolean);
-    return { estado: peor(avisos.todos.map((a) => a.estado)), icono: "alert-triangle",
-      titulo: `Hay ${plural(avisos.todos.length, "cosa", "cosas")} que mirar`,
-      texto: `${partes.join(" y ")}. Empieza por la primera de la lista.`,
-      accion: avisos.ues.length ? { href: "#seguridad-ue/ues", texto: "Revisar los UEs" } : { href: "#logs/registros", texto: "Ver los logs" } };
-  }
+  if (avisos.todos.length) return titularAvisos(avisos);
   const st = known(global?.state ?? "ok");
   return { estado: st, icono: st === "ok" ? "check-circle" : STATES[st].icon, titulo: st === "ok" ? "Todo en orden" : global.headline,
     texto: st === "ok" ? "La red funciona y no hay UEs sospechosos ni errores recientes." : global.detail || "Mira la salud de la red.",
@@ -102,7 +109,7 @@ function itemAviso(a) {
 
 const notaLaboratorio = ({ lab, fallos, ejemplo }) => {
   if (fallos.lab) return "No se pudo leer el laboratorio";
-  if (ejemplo) return "Datos de ejemplo: sin laboratorio";
+  if (ejemplo) return "Datos de ejemplo: no hay nada que arrancar";
   const ues = lab?.ues ?? [];
   return ues.length ? `${ues.filter((u) => u.en_marcha).length} de ${plural(ues.length, "UE", "UEs")} en marcha` : "Core, gNB y N2";
 };
@@ -116,17 +123,36 @@ function cifraUes({ panorama, av }) {
     nota: vigilar ? plural(vigilar, "que vigilar", "que vigilar") : "Ninguno sospechoso" };
 }
 
-function cifraLogs({ eventos, av }) {
+/** Cuándo terminó de arrancar el laboratorio, si está en marcha gracias a ese arranque; si no, null. */
+function desdeArranque(lab) {
+  const s = lab?.secuencia;
+  const arrancado = s?.estado === "ok" && /iniciar|reiniciar/.test(s.accion ?? "") && estadoRed(lab).estado === "ok";
+  return arrancado ? s.fin : null;
+}
+
+/** De dónde salen las cifras de logs: desde el arranque o, sin él, lo leído (lo mismo que cuenta Logs). */
+function notaLogs(av, desde) {
+  if (av.graves === null) return "Recientes, de todas las fuentes";
+  const origen = desde ? t("desde el arranque de las {t}", { t: hora(desde) }) : t("como en Logs");
+  if (!av.nLineas) return desde ? t("Ninguno desde el arranque de las {t}", { t: hora(desde) }) : t("Ninguno en lo leído");
+  const graves = plural(av.graves, "grave o crítico", "graves o críticos");
+  const avisos = plural(av.nLineas - av.graves, "aviso", "avisos");
+  return `${graves} · ${avisos}, ${origen}`;
+}
+
+function cifraLogs({ eventos, av, desde }) {
   const base = { href: "#logs/registros", etiqueta: "Logs", iconName: "file-text" };
   if (!eventos) return { ...base, estado: "nodata", valorTexto: "Sin datos", nota: "No se pudieron leer los logs" };
   return { ...base, estado: av.lineas.length ? peor(av.lineas.map((a) => a.estado)) : "ok",
-    valorTexto: plural(av.lineas.length, "error o aviso", "errores o avisos"), nota: "Recientes, de todas las fuentes" };
+    valorTexto: plural(av.nLineas, "error o aviso", "errores o avisos"), nota: notaLogs(av, desde) };
 }
 
 const CIFRAS = [
   ({ global }) => ({ href: "#salud/estado", etiqueta: "Salud de la red", iconName: "activity", estado: global?.state ?? "nodata",
     valorTexto: global ? STATES[known(global.state)].label : "Sin datos", nota: global?.headline }),
-  (ctx) => ({ href: "#salud/laboratorio", etiqueta: "Laboratorio", iconName: "power", estado: ctx.red.estado, valorTexto: ctx.red.texto, nota: notaLaboratorio(ctx) }),
+  // Con datos de ejemplo no se dice «Parado» junto a UEs simulados en la celda: no hay laboratorio, hay una simulación
+  (ctx) => ({ href: "#salud/laboratorio", etiqueta: "Laboratorio", iconName: "power", estado: ctx.ejemplo ? "na" : ctx.red.estado,
+    valorTexto: ctx.ejemplo ? "Simulado" : ctx.red.texto, nota: notaLaboratorio(ctx) }),
   cifraUes,
   cifraLogs,
 ];
@@ -168,7 +194,7 @@ export default {
             h("span", {}, h("strong", {}, a.titulo), h("span", { class: "muted" }, a.texto))))))),
     ));
 
-    function pintar({ lab, panorama, eventos, fallos }) {
+    function pintar({ lab, panorama, eventos, desde, fallos }) {
       const red = estadoRed(lab);
       const av = avisosDe(panorama, eventos);
       const global = store.get().global;
@@ -181,23 +207,26 @@ export default {
           h("p", { class: "rs-banda__desc" }, t.texto)),
         t.accion ? h("a", { class: "btn btn--primary", href: t.accion.href }, t.accion.texto, icon("arrow-right", { size: 14 })) : null);
 
-      const ctx = { lab, red, panorama, eventos, fallos, av, global, ejemplo: store.get().mock };
+      const ctx = { lab, red, panorama, eventos, desde, fallos, av, global, ejemplo: store.get().mock };
       poner(cifras, ...CIFRAS.map((hacer) => cifra(hacer(ctx))));
 
       poner(avisos, av.todos.length
         ? h("ul", { class: "rs-avisos" }, av.todos.slice(0, MAX_AVISOS).map(itemAviso))
         : stateMessage({ icon: "check-circle", compact: true, title: "Nada que mirar",
-          detail: "Ningún UE sospechoso y ningún error ni aviso reciente en los logs." }));
+          detail: desde ? `Ningún UE sospechoso y ningún error ni aviso en los logs desde que arrancó el laboratorio (${hora(desde)}).`
+            : "Ningún UE sospechoso y ningún error ni aviso reciente en los logs." }));
     }
 
     async function leer() {
-      const [lab, pan, ev] = await Promise.allSettled([
-        getJSON("/api/laboratorio/estado"),
-        getJSON("/api/seguridad_ue/panorama"),
-        getJSON("/api/logs/eventos?nivel=warning&limite=20", { timeoutMs: 15000 }),
-      ]);
+      const panorama = getJSON("/api/seguridad_ue/panorama");
+      const [lab] = await Promise.allSettled([getJSON("/api/laboratorio/estado")]);
+      // Los logs guardan días de historia y el arranque deja errores normales (N2 reintentando hasta que el
+      // core está listo): con el laboratorio en marcha solo se cuenta lo escrito desde que terminó de arrancar
+      const desde = desdeArranque(valor(lab));
+      const [pan, ev] = await Promise.allSettled([panorama,
+        getJSON(`/api/logs/eventos?nivel=warning&limite=20${desde ? `&desde=${encodeURIComponent(desde)}` : ""}`, { timeoutMs: 15000 })]);
       if (parado) return;
-      const datos = { lab: valor(lab), panorama: valor(pan), eventos: valor(ev), fallos: { lab: lab.status === "rejected" } };
+      const datos = { lab: valor(lab), panorama: valor(pan), eventos: valor(ev), desde, fallos: { lab: lab.status === "rejected" } };
       // Solo se repinta si algo cambia: repintar cada 5 s rehace enlaces y botones, y quien navega con
       // teclado o lector de pantalla perdería el foco (WCAG 2.4.3).
       const nueva = JSON.stringify([datos, store.get().global, store.get().mock]);

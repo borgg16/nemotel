@@ -127,6 +127,8 @@
 /* --- Barra de herramientas ------------------------------------------------------------------------- */
 .lg-barra {
   display: grid;
+  /* minmax(0, 1fr): sin esto la columna toma el ancho mínimo del buscador y, en móvil, se sale de la pantalla */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--border);
@@ -640,6 +642,8 @@
 }
 
 .lg-pnum {
+  min-width: 24px; /* objetivo de al menos 24 px (WCAG 2.5.8): el número «1» solo medía 16 */
+  min-height: 24px;
   padding: 2px 4px;
   border: 0;
   border-radius: 4px;
@@ -747,3 +751,9 @@
   background: var(--canvas); font-size: var(--fs-sm); line-height: 1.45; white-space: pre;
 }
 @media (max-width: 720px) { .lg-ses__cuerpo { grid-template-columns: minmax(0, 1fr); } }
+
+/* Móvil: el buscador de Capturas reparte sus botones en otra línea en vez de ensanchar la página */
+@media (max-width: 480px) {
+  .lg-buscador { flex-wrap: wrap; padding-top: 4px; padding-bottom: 4px; }
+  .lg-input { flex: 1 1 160px; }
+}

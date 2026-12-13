@@ -293,4 +293,25 @@
   /* En móvil los chips de la cabecera bajan de línea en vez de ensanchar la página */
   .topbar__left,
   .topbar__right { flex-wrap: wrap; }
+  /* La cabecera ocupaba media pantalla: deja de ser fija (se va al bajar), el título repite lo que ya
+     dice la página y las etiquetas de los filtros solo quedan para el lector de pantalla */
+  .topbar { position: static; }
+  .topbar__row--brand { min-height: 0; padding-top: 8px; padding-bottom: 8px; }
+  .topbar__title,
+  .filters .label-caps {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .topbar__row--filters { min-height: 0; }
+  .filters { gap: 8px; flex-wrap: nowrap; padding: 4px 0; }
+  /* Pestañas que no caben: un degradado en el borde avisa de que hay más a la derecha */
+  .tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
+  .tabs::after { content: ""; flex: none; width: 24px; }
 }

@@ -13,6 +13,7 @@ o la carpeta temporal del sistema (por ejemplo, con datos de ejemplo en un equip
 """
 
 import logging
+import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -31,6 +32,10 @@ def ruta(env: dict[str, str] | None = None) -> Path:
 
 
 class Formato(logging.Formatter):
+    # En UTC, como el gNB y el UE: el lector de registros lee las fechas sin zona como UTC, y con la hora
+    # local el log del portal salía adelantado (una hora en invierno, dos en verano)
+    converter = time.gmtime
+
     def format(self, record: logging.LogRecord) -> str:
         ts = self.formatTime(record, "%Y-%m-%dT%H:%M:%S") + f".{int(record.msecs):03d}"
         capa = record.name.removeprefix("uvicorn.").removeprefix("nemotel.")[:12]

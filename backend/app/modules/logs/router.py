@@ -13,6 +13,7 @@ Solo lectura: ninguna ruta cambia nada en el laboratorio. Los datos salen de la 
 real según NEMOTEL_SOURCE, como en Salud.
 """
 
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -96,6 +97,11 @@ def _rapido_de_registros(filtro: str | None) -> fl.FiltroLogs | None:
     return rapido.logs
 
 
+def _con_zona(ts: datetime | None) -> datetime | None:
+    """Una fecha sin zona se toma como UTC, como las de los logs."""
+    return ts.replace(tzinfo=timezone.utc) if ts is not None and ts.tzinfo is None else ts
+
+
 @router.get("/eventos", response_model=Eventos)
 def eventos(
     fuentes: Annotated[str | None, Query(description="Ids separados por comas (por defecto, todos menos las consolas)")] = None,
@@ -105,6 +111,7 @@ def eventos(
     q: Annotated[str | None, Query(max_length=200, description="Texto a buscar")] = None,
     ocultar_ruido: bool = True,
     agrupar: bool = True,
+    desde: Annotated[datetime | None, Query(description="Solo lo escrito desde este instante (ISO 8601)")] = None,
     limite: Annotated[int, Query(ge=1, le=2000)] = 300,
     profundidad_mb: Annotated[
         int | None, Query(description="MB que se leen del final de cada registro: 8, 16, 32, 48 o 64 (por defecto 48 sin ruido, 8 con él)")
@@ -113,7 +120,8 @@ def eventos(
     if profundidad_mb is not None and profundidad_mb not in PROFUNDIDADES:
         raise HTTPException(status_code=422, detail="profundidad_mb debe ser 8, 16, 32, 48 o 64")
     criterio = fl.Criterio(
-        rapido=_rapido_de_registros(filtro), nivel_min=nivel, capas=_lista(capas, recortar=False), texto=q, ocultar_ruido=ocultar_ruido
+        rapido=_rapido_de_registros(filtro), nivel_min=nivel, capas=_lista(capas, recortar=False), texto=q, ocultar_ruido=ocultar_ruido,
+        desde=_con_zona(desde),
     )
     max_bytes = (profundidad_mb or _profundidad(criterio)) * MB
     try:

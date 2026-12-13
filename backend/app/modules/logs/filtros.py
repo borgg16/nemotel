@@ -11,6 +11,7 @@ Los tipos de mensaje NAS (TS 24.501, tabla 9.7.1): 0x41-0x44 registro, 0x56-0x5a
 """
 
 import re
+from datetime import datetime
 
 from .schemas import ORDEN_NIVEL, Evento, FiltroLogs, FiltroRapido
 
@@ -181,8 +182,10 @@ class Criterio:
         capas: list[str] | None = None,
         texto: str | None = None,
         ocultar_ruido: bool = False,
+        desde: datetime | None = None,
     ):
         self.rapido = rapido or FiltroLogs()
+        self.desde = desde  # solo lo escrito desde ese momento (Resumen: desde que arrancó el laboratorio)
         self.nivel_min = nivel_min
         self.capas = capas or None
         self.texto = (texto or "").strip().lower() or None
@@ -200,10 +203,14 @@ class Criterio:
     def admite(self, e: Evento, *, con_nivel: bool = True) -> bool:
         """Si el evento pasa todos los filtros. Con `con_nivel=False` se ignora el nivel: es lo que cuentan
         los botones de nivel (cuántos avisos, graves… hay con el resto de filtros)."""
-        pruebas = [self._por_bloque, self._no_descartada, self._por_rapido, self._por_capas, self._por_texto]
+        pruebas = [self._por_fecha, self._por_bloque, self._no_descartada, self._por_rapido, self._por_capas, self._por_texto]
         if con_nivel:
             pruebas.insert(2, self._por_nivel)
         return all(prueba(e) for prueba in pruebas)
+
+    def _por_fecha(self, e: Evento) -> bool:
+        """Con `desde`, una línea sin fecha no se puede situar: se descarta antes que contarla como nueva."""
+        return self.desde is None or (e.ts is not None and e.ts >= self.desde)
 
     def _por_bloque(self, e: Evento) -> bool:
         return not self.rapido.bloques or e.bloque in self.rapido.bloques

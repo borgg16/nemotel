@@ -96,10 +96,14 @@ En el móvil la cabecera se compacta y la pestaña y la subpestaña activas se d
 
 Es la portada. En diez segundos dice si hay algo que hacer y lleva a donde se hace.
 
-1. **Banda de estado**: una frase («Todo en orden», «Hay 3 cosas que mirar» o «El laboratorio está
-   parado») y un botón con el siguiente paso (revisar los UEs, ver los logs, ir al control…).
+1. **Banda de estado**: una frase («Todo en orden», «Hay UEs que mirar», «Hay errores en los logs» o
+   «El laboratorio está parado») y un botón con el siguiente paso (revisar los UEs, ver los logs,
+   ir al control…).
 2. **Cuatro cifras**: salud de la red, laboratorio, UEs y logs. Cada una es un enlace a la
-   subpestaña donde se ve el detalle; el borde de color marca su estado.
+   subpestaña donde se ve el detalle; el borde de color marca su estado. Con el laboratorio en
+   marcha, la de logs cuenta **solo lo escrito desde que terminó el último arranque** (los logs
+   guardan días de historia y el arranque deja errores normales); sin él, cuenta lo mismo que los
+   contadores de la pestaña Logs. Con datos de ejemplo, la de laboratorio dice «Simulado».
 3. **Qué mirar ahora**: como mucho cinco avisos, primero los UEs sospechosos y luego los errores de
    los logs. Cada UE lleva su botón **Evidencia (n)**, que abre exactamente las líneas que lo
    justifican. **Ver todo en Logs** lleva a la lista completa.
@@ -136,7 +140,8 @@ Arriba, junto al título, se ve siempre la **política activa** con un enlace pa
 la subpestaña **UEs** aparece cuántos hay que vigilar.
 
 - **UEs**: la tabla de la celda (IP, riesgo, seguridad, caudal y registros). Pulsa un UE (p. ej.
-  «UE 4603») para ver debajo su detalle:
+  «UE 4603») para ver debajo su detalle. Con el teclado, `↑`/`↓` pasan de un UE a otro y `a` salta
+  al botón de su acción recomendada:
   - **Subida frente a lo habitual**: la gráfica compara el caudal actual con su percentil 95
     habitual; la proporción dice cuántas veces lo supera.
   - **¿Por qué se marcó?**: los factores que dispararon la alerta, cada uno con su **Evidencia**.
@@ -247,6 +252,8 @@ que Prometheus (<http://127.0.0.1:9091>) recibe datos; revisa que los nombres de
 | `Espacio` | Pausar o reanudar la vista |
 | `/` | Ir al buscador (en Logs) |
 | `←` / `→` | Cambiar de subpestaña (con el foco en ellas; `Inicio` y `Fin`, a la primera y la última) |
+| `↑` / `↓` | Pasar al UE anterior o siguiente (en la tabla de Seguridad UE) |
+| `a` | Ir a la acción recomendada del UE elegido (bloquear, limitar…) |
 | `?` | Abrir la lista de atajos (no se muestran en pantalla para no distraer) |
 | `Esc` | Cerrar diálogos |
 

@@ -422,7 +422,7 @@ def test_con_datos_de_ejemplo_el_control_esta_desactivado_y_no_consulta_el_equip
     r = client.get("/api/seguridad_ue/control")
     assert r.status_code == 200
     estado = r.json()
-    assert estado["habilitado"] is False and "NEMOTEL_SOURCE=real" in estado["motivo"]
+    assert estado["habilitado"] is False and "scripts/arrancar.sh (sin --mock)" in estado["motivo"]
     assert estado["core"] is None and estado["gnb"] is None and estado["ue"] is None
 
 
@@ -462,7 +462,7 @@ def test_las_rutas_con_efecto_exigen_este_equipo_y_la_cabecera(client, local, ru
     assert sin_cabecera.status_code == 403 and "X-Nemotel" in sin_cabecera.json()["detail"]
     # Desde este equipo y con la cabecera, con datos de ejemplo responden 403 con el motivo
     r = local.post(ruta)
-    assert r.status_code == 403 and "NEMOTEL_SOURCE=real" in r.json()["detail"]
+    assert r.status_code == 403 and "scripts/arrancar.sh (sin --mock)" in r.json()["detail"]
 
 
 def test_arrancar_y_parar_el_laboratorio_ya_no_es_de_este_modulo(local):
