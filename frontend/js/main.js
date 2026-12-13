@@ -17,25 +17,35 @@ import { toast } from "./shell/toast.js";
 
 const outlet = document.getElementById("contenido");
 let current = null;
+let montado = null; // id de la pestaña montada ahora (para cambiar de subpestaña sin volver a montarla)
 let navigationToken = 0;
 
 function go(id) {
   location.hash = id;
 }
 
-// El hash es «#<pestaña>» o «#<pestaña>?a=1&b=2»: los parámetros llegan al módulo (p. ej. #logs?fuente=gnb&q=…)
+// El hash es «#<pestaña>», «#<pestaña>/<subpestaña>» y, detrás, «?a=1&b=2»: la subpestaña y los
+// parámetros llegan al módulo (p. ej. #salud/laboratorio o #logs/registros?fuente=gnb&q=…)
 function leerHash() {
-  const [id, consulta = ""] = location.hash.slice(1).split("?");
-  return { id: id || MODULES[0].id, params: new URLSearchParams(consulta) };
+  const [ruta, consulta = ""] = location.hash.slice(1).split("?");
+  const [id, sub = null] = ruta.split("/");
+  return { id: id || MODULES[0].id, sub, params: new URLSearchParams(consulta) };
 }
 
 async function navigate() {
   const token = ++navigationToken;
-  const { id, params } = leerHash();
+  const { id, sub, params } = leerHash();
   const entry = MODULES.find((m) => m.id === id) ?? MODULES[0];
+
+  // Otra subpestaña de la pestaña que ya está abierta: no se vuelve a montar (se conserva su estado)
+  if (montado === entry.id && current?.irA) {
+    current.irA(sub, params);
+    return;
+  }
 
   current?.unmount?.();
   current = null;
+  montado = null;
   clear(outlet);
   store.set({ activeModule: entry.id });
   document.title = `${entry.title} · NEMOTEL`;
@@ -44,7 +54,8 @@ async function navigate() {
     const module = (await entry.loader()).default;
     await Promise.all((module.styles ?? []).map(loadStyles)); // hojas de estilo propias del módulo
     if (token !== navigationToken) return; // el usuario ya se fue a otra pestaña
-    current = module.mount(outlet, { store, toast, params }) ?? null;
+    current = module.mount(outlet, { store, toast, params, sub }) ?? null;
+    montado = entry.id;
   } catch (error) {
     console.error(error);
     outlet.append(

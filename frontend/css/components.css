@@ -38,6 +38,20 @@
   background: transparent;
 }
 
+/* Acción principal de una pantalla: una como mucho por vista */
+.btn--primary {
+  height: 36px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+
+.btn--primary:hover {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
 .btn--active {
   border-color: var(--st-warning);
 }
@@ -495,3 +509,96 @@ dialog td {
 .ev__n { display: inline-block; min-width: 5ch; margin-right: 1ch; color: var(--text-3); text-align: right; user-select: none; }
 .ev__enlace { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-md); color: var(--accent); }
 .ev__contexto { font-size: var(--fs-md); }
+
+/* Cabecera de página: título de la pestaña, una frase de qué se hace aquí y sus subpestañas */
+.pagina {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.pagina__titulos { min-width: 0; }
+
+.pagina__titulo {
+  margin: 0;
+  font: 600 var(--fs-2xl)/32px var(--font-sans);
+}
+
+.pagina__desc {
+  margin: 4px 0 0;
+  max-width: 60ch;
+  color: var(--text-2);
+}
+
+.pagina__der {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Subpestañas (shared/subpestanas.js): una vista de la pestaña cada vez */
+.subtabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.subtabs__lista {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: var(--tile);
+}
+
+.subtabs__tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font: 500 var(--fs-base)/16px var(--font-sans);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.subtabs__tab:hover:not([aria-selected="true"]) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.subtabs__tab[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.subtabs__marca {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: 600 var(--fs-xs)/16px var(--font-mono);
+  text-align: center;
+}
+
+/* El color de estado va en el texto y el borde (los --t-* ya cumplen el contraste sobre --surface) */
+.subtabs__marca--warning { color: var(--t-warning); box-shadow: inset 0 0 0 1px currentColor; }
+.subtabs__marca--serious { color: var(--t-serious); box-shadow: inset 0 0 0 1px currentColor; }
+.subtabs__marca--critical { color: var(--t-critical); box-shadow: inset 0 0 0 1px currentColor; }
+
+.subtabs__vista {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.subtabs__vista[hidden] { display: none; }

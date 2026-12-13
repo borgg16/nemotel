@@ -104,7 +104,6 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
       iconoLocal("search"),
       h("label", { class: "sr-only", for: "lg-buscar" }, "Buscar en los registros"),
       buscador,
-      h("kbd", { class: "kbd", title: "Pulsa / para buscar" }, "/"),
     ),
   );
 

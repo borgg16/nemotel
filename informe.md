@@ -16,7 +16,7 @@ actualizado: 2026-12-13
 > NEMOTEL es una consola web de control para una red 5G privada de laboratorio (gNB OCUDU + core Open5GS + UEs srsue con radio ZeroMQ). Tiene seis módulos sobre un núcleo común: **Resumen**, **Salud** (estado en tiempo real con Prometheus, el WebSocket del gNB, el core y `/proc`), **Laboratorio** (arrancar y parar con la contraseña de `sudo` en una terminal), **Logs** (registros y capturas con filtros rápidos y evidencias), **Seguridad UE** (detección por reglas explicables, limitar y bloquear) y **Asistente** (agente LangGraph + Ollama que propone acciones con aprobación humana), además de la pestaña **Mapa**. Todo está unido en la rama `proyecto-unificado` (sección 4.51). Este informe explica la estructura (sección 3), cada pieza (sección 4), la API (8.7), el estado de las ramas (4.41 y 6), lo pendiente (11), Seguridad UE (13) y el registro de avance con las pruebas (14): 779 pruebas pasan en `proyecto-unificado`.
 
 > [!info] Estado a 2026-12-13
-> Hechos, con pruebas y **unidos en la rama `proyecto-unificado`**: **Resumen, Salud (con IPs y puertos, T21), Laboratorio, Logs, Seguridad UE, Asistente (con el continuo Edge-Cloud y la tarjeta de estado) y Mapa (T23, T35)**, interfaz en español e inglés y token de acciones. **779 pruebas** pasan (94 % de cobertura) tras la verificación con ECC y sus correcciones (sección 4.51); la arquitectura completa está analizada con Archify (sección 4.52), y el código refactorizado, la interfaz revisada (WCAG 2.2) y el README reescrito como guía (sección 4.53). Pendiente: llevar `proyecto-unificado` a `main`, probar el Asistente con Ollama real y las acciones reales con `sudo` en el laboratorio, validar en la VM (T32) y montar la radio para varios UEs. Detalle en las secciones 4.51 y 11.
+> Hechos, con pruebas y **unidos en la rama `proyecto-unificado`**: **Resumen, Salud (con IPs y puertos, T21), Laboratorio, Logs, Seguridad UE, Asistente (con el continuo Edge-Cloud y la tarjeta de estado) y Mapa (T23, T35)**, interfaz en español e inglés y token de acciones. **779 pruebas** pasan (94 % de cobertura) tras la verificación con ECC y sus correcciones (sección 4.51); la arquitectura completa está analizada con Archify (sección 4.52), y el código refactorizado, la interfaz revisada (WCAG 2.2) y el README reescrito como guía (sección 4.53); cada pestaña se divide en subpestañas para no enseñarlo todo de golpe (sección 4.54). Pendiente: llevar `proyecto-unificado` a `main`, probar el Asistente con Ollama real y las acciones reales con `sudo` en el laboratorio, validar en la VM (T32) y montar la radio para varios UEs. Detalle en las secciones 4.51 y 11.
 
 > [!info] Estado a 2026-12-02 (histórico)
 > Hecho y verificado: fases 0 a 6 de Salud; probado con el laboratorio real (core, gNB y un UE). Pendiente: probar la tabla de UEs con tráfico real, subir el historial reescrito a GitHub (`git push --force-with-lease origin main`), proteger `main`, rellenar CODEOWNERS y repartir las pestañas Logs, Seguridad UE y Asistente (sección 11).
@@ -2103,6 +2103,31 @@ La vista general de la sección 4.34 se hizo el 2026-12-09, antes del módulo La
 
 Sin hallazgos de acoplamiento entre módulos (centros, concentración o fugas internas): los módulos solo se comunican por HTTP o por `core/`.
 
+### 4.54 Subpestañas: una cosa cada vez (rama `proyecto-unificado`, 2026-12-13)
+
+**Problema.** Tras la sección 4.53 la interfaz cumplía WCAG 2.2, pero cada pestaña seguía enseñándolo todo en una sola pantalla larga (Salud tenía unos 9 bloques; Seguridad UE mezclaba vigilar, practicar y configurar; Logs tenía 15 filtros y 5 contadores a la vista). Para quien empieza, abrumaba.
+
+**Decisión (con el visto bueno del usuario sobre una propuesta dibujada).** Mantener las 6 pestañas principales (más pestañas también abruman) y dividir cada una en **subpestañas**, con una sola vista visible cada vez. No se quita ninguna función: cada bloque se mueve a la subpestaña donde encaja.
+
+| Pestaña | Antes | Ahora |
+|---|---|---|
+| Resumen | 4 paneles con tablas | Portada: banda de estado con una frase y el siguiente paso, 4 cifras que enlazan a su subpestaña, «Qué mirar ahora» (máx. 5) y accesos rápidos |
+| Salud | ~9 bloques seguidos | Estado · Laboratorio · Conexión y red (traída de Resumen) · Detalle técnico |
+| Seguridad UE | 8 paneles seguidos | UEs (con el detalle del elegido) · Simulador · Historial · Ajustes; la política activa siempre visible en la cabecera y el número de UEs que vigilar junto a «UEs» |
+| Logs | 3 vistas + 15 filtros a la vista | Las mismas 3 vistas como subpestañas; los filtros rápidos en un menú plegable y fuera solo el activo |
+| Asistente | Chat y auditoría lado a lado | Conversación (a todo el ancho) · Auditoría |
+| Mapa | — | Sin cambios |
+
+**Cómo está hecho.**
+
+- `frontend/js/shared/subpestanas.js`: componente común (patrón «tabs» de WAI-ARIA: ←/→, Inicio y Fin; solo la activa en el orden de tabulación), con marcas opcionales junto al título («UEs 4») y desplazamiento de la activa a la vista en pantallas estrechas. `pageHead()` (`shared/panel.js`) da a cada pestaña un título y una frase de qué se hace en ella.
+- `frontend/js/main.js`: el hash admite `#<pestaña>/<subpestaña>?parámetros`. Cambiar de subpestaña **no vuelve a montar** el módulo (llama a su `irA()`): se conserva el estado, el foco y las conexiones. Funcionan los enlaces, el botón «atrás» y las evidencias que abren `#logs?fuente=…&q=…` con Logs ya abierto. `#logs?vista=sesiones` sigue valiendo.
+- Los enlaces internos llevan a la subpestaña exacta («Ir al control» → `#salud/laboratorio`, «Configuración del laboratorio» → `#seguridad-ue/ajustes`…).
+- **Atajos de teclado ocultos** (petición del usuario): ya no se pintan junto a cada control (`g+r` en las pestañas, «Espacio» en la pausa, «Presiona ? para atajos», «/ buscar»). Todos están en la lista que abre `?` (o el botón de ayuda), que ahora incluye también `/` y las flechas de las subpestañas; las pestañas llevan `aria-keyshortcuts`.
+- 66 textos nuevos traducidos en `frontend/js/i18n/en.js`.
+
+**Verificación.** Las 15 vistas (6 pestañas y sus subpestañas) cargan sin errores de consola, con una sola vista visible; ningún control por debajo de 24 px (salvo las casillas, cuyo objetivo es la etiqueta completa); «atrás» vuelve a la subpestaña anterior; `?` abre la ayuda; la evidencia de Logs aplica fuente y búsqueda con la pestaña ya montada; a 375 px no hay desbordamiento horizontal; en inglés se traducen las vistas nuevas. **779 pruebas** y las de JavaScript correctas; Archify: ningún hallazgo de complejidad en Python ni en JavaScript (la nueva portada se escribió con una función por cifra para no reintroducirlos).
+
 ### 4.53 Refactor de complejidad, mejora de la interfaz y README guiado (rama `proyecto-unificado`, 2026-12-13)
 
 **Objetivo.** Aprovechar que todo está unido para (1) reducir la complejidad por cadenas de `if/else`, acercar el código a SOLID y a un estilo limpio, sin cambiar el comportamiento; (2) mejorar el aspecto y la usabilidad de la interfaz; y (3) escribir un README que guíe el uso de cada pestaña.
@@ -3036,3 +3061,9 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Interfaz: escala tipográfica de 7 tamaños, controles de al menos 24 px (WCAG 2.2) y cabecera compacta en móvil con la pestaña activa siempre visible. Se mantiene el aspecto visual actual, elegido entre cuatro propuestas.
 - `README.md` reescrito como guía de uso de cada pestaña.
 - **Pruebas:** 779 correctas y pruebas de JavaScript correctas; seis pestañas sin errores de consola, en escritorio y a 375 px (sección 4.53).
+
+### 2026-12-13 · Subpestañas y portada nueva
+
+- Cada pestaña se divide en subpestañas con su propia dirección (`#salud/laboratorio`…): Salud, Seguridad UE y Logs en 3-4 vistas, Asistente en dos; Resumen pasa a ser una portada con una frase de estado, 4 cifras, «Qué mirar ahora» y accesos rápidos. Los filtros rápidos de Logs, en un menú plegable.
+- Los atajos de teclado dejan de mostrarse en pantalla: están en la lista que abre `?`.
+- **Pruebas:** 779 correctas y pruebas de JavaScript correctas; 15 vistas sin errores, en escritorio, a 375 px y en inglés (sección 4.54).

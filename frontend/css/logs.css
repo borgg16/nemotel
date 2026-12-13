@@ -8,61 +8,6 @@
 }
 
 /* --- Cabecera ------------------------------------------------------------------------------------ */
-.lg-cabecera {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px 24px;
-}
-
-.lg-titulos {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
-.lg-h1 {
-  margin: 0;
-  font: 600 var(--fs-xl)/28px var(--font-sans);
-  text-wrap: balance;
-}
-
-.lg-tabs {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-ctl);
-  background: var(--tile);
-}
-
-.lg-tabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-2);
-  font: 500 var(--fs-md)/16px var(--font-sans);
-  cursor: pointer;
-}
-
-.lg-tabs button:hover:not([aria-selected="true"]) {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.lg-tabs button[aria-selected="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.lg-cabecera__der {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 /* --- Filtros rápidos --------------------------------------------------------------------------------- */
 .lg-rapidos {
@@ -73,9 +18,28 @@
 .lg-rapidos__cab {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
+  align-items: flex-start;
+  gap: 8px 12px;
 }
+
+/* Menú plegable de filtros rápidos: cerrado solo ocupa un botón */
+.lg-rapidos__menu { flex: 0 1 auto; max-width: 100%; }
+.lg-rapidos__menu > summary { list-style: none; }
+.lg-rapidos__menu > summary::-webkit-details-marker { display: none; }
+.lg-rapidos__menu > summary::after { content: "▾"; margin-left: 2px; }
+.lg-rapidos__menu[open] > summary::after { content: "▴"; }
+.lg-rapidos__menu[open] { flex-basis: 100%; }
+.lg-rapidos__panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.lg-rapidos__panel .lg-rapidos__ayuda { margin: 0; }
+.lg-rapidos__cab > .lg-rapidos__desc { flex: 1 1 20rem; min-height: 32px; }
 
 .lg-rapidos__cab h2 {
   display: inline-flex;

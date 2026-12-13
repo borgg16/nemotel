@@ -21,3 +21,16 @@ export function panelHead({ id, title, subtitle, iconName, right }) {
     right,
   );
 }
+
+/**
+ * Cabecera de una página (pestaña): título, una frase de qué se hace en ella y, a la derecha,
+ * sus subpestañas u otros controles.
+ */
+export function pageHead({ id, title, description, right }) {
+  return h(
+    "header",
+    { class: "pagina" },
+    h("div", { class: "pagina__titulos" }, h("h1", { id, class: "pagina__titulo" }, title), description && h("p", { class: "pagina__desc" }, description)),
+    right && h("div", { class: "pagina__der" }, right),
+  );
+}

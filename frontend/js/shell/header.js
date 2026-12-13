@@ -56,7 +56,7 @@ export function mountHeader(root) {
   const led = h("span", { class: "led", "aria-hidden": "true" });
   const liveText = h("span", { class: "mono" });
   const updated = h("span", { class: "mono muted topbar__extra" });
-  const pause = pauseButton(store, { pauseLabel: "Pausar vista", resumeLabel: "Reanudar vista", showKbd: true });
+  const pause = pauseButton(store, { pauseLabel: "Pausar vista", resumeLabel: "Reanudar vista" });
 
   const themeButton = h("button", { class: "btn btn--icon", type: "button", onClick: toggleTheme });
   // Idioma: el botón dice a cuál se cambia (ES ↔ EN); la elección se guarda en el navegador
@@ -70,7 +70,8 @@ export function mountHeader(root) {
   );
   const helpButton = h(
     "button",
-    { class: "btn btn--icon", type: "button", "aria-label": "Atajos de teclado", onClick: openShortcuts },
+    // Las pistas de atajos no se enseñan por toda la pantalla: «?» (o este botón) abre la lista completa
+    { class: "btn btn--icon", type: "button", "aria-label": "Atajos de teclado", title: "Atajos de teclado (?)", "aria-keyshortcuts": "?", onClick: openShortcuts },
     icon("help", { size: 18 }),
   );
   const settingsButton = h(
@@ -87,7 +88,7 @@ export function mountHeader(root) {
   const avatar = h("span", { class: "avatar", role: "img", "aria-label": "Usuario" }, icon("user", { size: 18 }));
 
   const tabLinks = MODULES.map((m) =>
-    h("a", { class: "tab", href: `#${m.id}`, dataset: { id: m.id } }, m.title, h("kbd", { class: "kbd" }, `g+${m.shortcut}`)),
+    h("a", { class: "tab", href: `#${m.id}`, dataset: { id: m.id }, "aria-keyshortcuts": `g ${m.shortcut}` }, m.title),
   );
 
   const select = gnbSelect(store);
@@ -138,7 +139,6 @@ export function mountHeader(root) {
           h("div", { class: "seg", role: "group", "aria-labelledby": "filtro-ventana" }, windowButtons),
         ),
       ),
-      h("span", { class: "hint" }, icon("keyboard", { size: 14 }), "Presiona", h("kbd", { class: "kbd" }, "?"), "para atajos"),
     ),
   );
   select.el.id = "filtro-gnb";

@@ -11,6 +11,13 @@
 //   5. Trazabilidad: cada factor, cada intento de registro y cada evento del historial lleva su botón
 //      «Evidencia» (la línea de ue.log, la muestra del gNB o la orden ejecutada y su salida).
 //
+// Cuatro subpestañas, para no enseñarlo todo de golpe (#seguridad-ue/<vista>):
+//   ues        la tabla de UEs y, del elegido, su tráfico, por qué se marcó y la recomendación
+//   simulador  el estado del laboratorio y el ataque de prueba
+//   historial  intentos de registro, eventos y acciones, y las reglas de detección
+//   ajustes    la política de mitigación y la configuración del laboratorio
+// La política activa se ve siempre en la cabecera, con un enlace para cambiarla.
+//
 // La API es /api/seguridad_ue/... (con guion bajo: es el nombre de la carpeta del backend).
 
 import { getJSON } from "../../core/api.js";
@@ -21,8 +28,9 @@ import { badge } from "../../core/status.js";
 import { Stream } from "../../core/stream.js";
 import { bar } from "../../shared/bar.js";
 import { botonEvidencias } from "../../shared/evidencia.js";
-import { panelHead } from "../../shared/panel.js";
+import { pageHead, panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
+import { subpestanas } from "../../shared/subpestanas.js";
 import { trafficChart } from "./chart.js";
 import {
   confirmar,
@@ -127,7 +135,7 @@ export default {
   title: "Seguridad UE",
   styles: ["css/seguridad-ue.css"],
 
-  mount(container, { store, toast }) {
+  mount(container, { store, toast, sub: vistaInicial }) {
     const local = { data: null, selected: null, changingMode: false, confirmacion: { clave: null, hasta: 0 } };
     const cleanups = [];
 
@@ -161,18 +169,29 @@ export default {
     const hist = panelHistorial();
     const conf = panelConfiguracion({ api: API, toast });
 
-    const root = h(
-      "div",
-      { class: "su" },
-      modePanel,
-      tablePanel,
-      h("div", { class: "su__detail" }, chartPanel, whyPanel),
-      conf.panel,
-      h("div", { class: "su__lab" }, lab.panel, sim.panel),
-      hist.panel,
-      rulesPanel,
-    );
+    const sub = subpestanas({
+      modulo: "seguridad-ue",
+      etiqueta: "Secciones de Seguridad UE",
+      vistas: [
+        { id: "ues", titulo: "UEs", icono: "shield", contenido: [tablePanel, h("div", { class: "su__detail" }, chartPanel, whyPanel)] },
+        { id: "simulador", titulo: "Simulador", icono: "zap", contenido: [h("div", { class: "su__lab" }, lab.panel, sim.panel)] },
+        { id: "historial", titulo: "Historial", icono: "clock", contenido: [hist.panel, rulesPanel] },
+        { id: "ajustes", titulo: "Ajustes", icono: "sliders", contenido: [modePanel, conf.panel] },
+      ],
+    });
+
+    // La política activa, siempre a la vista: cambia lo que hacen los botones de la pestaña UEs
+    const politica = h("span", { class: "chip" }, "Política: —");
+    const cabecera = pageHead({
+      id: "su-titulo",
+      title: "Seguridad UE",
+      description: "Qué UEs se comportan de forma extraña, por qué y qué hacer con ellos.",
+      right: [politica, h("a", { class: "btn btn--sm", href: "#seguridad-ue/ajustes" }, "Cambiar")],
+    });
+
+    const root = h("div", { class: "su" }, cabecera, sub.nav, ...sub.paneles);
     container.append(root);
+    sub.mostrar(vistaInicial);
     conf.cargar();
     tablePanel.append(h("div", { class: "skeleton", "aria-hidden": "true" }));
 
@@ -183,6 +202,7 @@ export default {
         modeButtons[i].disabled = local.changingMode;
       }
       modeDesc.textContent = modo.descripcion;
+      politica.textContent = `Política: ${MODOS.find((m) => m.id === modo.modo)?.label ?? modo.modo}`;
       if (panorama.acciones_disponibles.length > 0) {
         modeNote.textContent =
           "La acción recomendada se ejecuta al pulsar su botón (esa es tu aprobación) y queda en el historial. " +
@@ -535,6 +555,9 @@ export default {
       const p = data.panorama;
       if (!p.ues.some((u) => u.id === local.selected)) local.selected = p.ues[0]?.id ?? null;
       renderMode(data.modo, p, data.control);
+      // Cuántos UEs hay que vigilar, junto al título de la subpestaña (se ve desde cualquier vista)
+      const vigilar = (p.resumen.sospechosos ?? 0) + (p.resumen.bloqueados ?? 0) + (p.resumen.observacion ?? 0);
+      sub.marcar("ues", vigilar || null, p.resumen.sospechosos || p.resumen.bloqueados ? "serious" : "warning");
       lab.update(data.control);
       sim.update(data.control);
       hist.update(data.historial, p.source);
@@ -585,6 +608,7 @@ export default {
     stream.start();
 
     return {
+      irA: (vista) => sub.mostrar(vista),
       unmount() {
         stream.stop();
         cleanups.forEach((fn) => fn());

@@ -72,7 +72,7 @@ export function panelEstadoLab() {
       title: "Laboratorio",
       subtitle: "Solo lectura · arrancar y parar: Salud → Control del laboratorio",
       iconName: "terminal",
-      right: h("a", { class: "btn", href: "#salud" }, icon("arrow-right", { size: 14 }), "Ir al control"),
+      right: h("a", { class: "btn", href: "#salud/laboratorio" }, icon("arrow-right", { size: 14 }), "Ir al control"),
     }),
     aviso,
     estado,

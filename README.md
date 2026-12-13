@@ -53,55 +53,76 @@ forma más rápida de aprender a usar la consola sin riesgo.
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Consola NOC  ARM-LAB  PLMN 00101  [estado global]   ● En vivo  ⏸ ☼ EN ? ⚙ 👤 │ ← cabecera
 │ Resumen  Salud  Mapa  Seguridad UE  Logs  Asistente                          │ ← pestañas
-│ Nodo gNB: [gnb0 ▾]   Ventana: [En vivo|15 min|1 h|24 h]      Presiona ? …    │ ← filtros
+│ Nodo gNB: [gnb0 ▾]   Ventana: [En vivo|15 min|1 h|24 h]                      │ ← filtros
 ├──────────────────────────────────────────────────────────────────────────────┤
-│                              contenido de la pestaña                         │
+│ Salud                                                                        │ ← título y qué
+│ Cómo está cada pieza de la red, y desde dónde arrancarla o pararla.          │   se hace aquí
+│ [Estado] [Laboratorio] [Conexión y red] [Detalle técnico]                    │ ← subpestañas
+│                       contenido de la subpestaña elegida                     │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+**Una cosa cada vez.** Cada pestaña se divide en **subpestañas** y solo se ve una a la vez, para no
+abrumar con todos los datos de golpe. Cada subpestaña tiene su propia dirección (por ejemplo
+`#salud/laboratorio`): se puede enlazar, guardar en marcadores y volver atrás con el navegador.
 
 - **Estado global** (la píldora de color): resume lo peor que está pasando ahora, p. ej.
   «Aviso · RAM del gNB al 87 %». Verde = todo bien, ámbar = aviso, rojo = crítico.
 - **En vivo / Actualizado hace…**: si los datos llegan. Si se corta la conexión lo dice aquí.
-- **⏸ Pausar vista** (o la tecla `Espacio`): congela la pantalla para leer con calma; los datos
-  se siguen recogiendo y al reanudar se pone al día.
-- **☼** cambia entre tema oscuro y claro; **EN/ES** cambia el idioma; **?** abre los atajos.
+- **⏸ Pausar vista**: congela la pantalla para leer con calma; los datos se siguen recogiendo y al
+  reanudar se pone al día.
+- **☼** cambia entre tema oscuro y claro; **EN/ES** cambia el idioma.
+- **?** abre la lista de **atajos de teclado**. Los atajos no se muestran junto a cada botón para
+  no distraer: están todos en esa lista (también con la tecla `?`).
 - **Ajustes** (⚙) y el **avatar** son marcadores de funciones futuras (aún no hay usuarios ni
   ajustes); no hacen nada todavía, a propósito.
 - **Nodo gNB** y **Ventana** filtran lo que muestran las pestañas: «En vivo» sigue el tiempo real;
   15 min, 1 h y 24 h muestran el histórico.
 
-En el móvil la cabecera se compacta (se ocultan los datos secundarios y los atajos) y la pestaña
-activa se desplaza sola a la vista.
+En el móvil la cabecera se compacta y la pestaña y la subpestaña activas se desplazan solas a la vista.
 
 ## 3. Guía de cada pestaña
 
-### Resumen — «¿qué está pasando?»
+| Pestaña | Subpestañas |
+|---|---|
+| Resumen | — (una sola vista: la portada) |
+| Salud | Estado · Laboratorio · Conexión y red · Detalle técnico |
+| Mapa | — |
+| Seguridad UE | UEs · Simulador · Historial · Ajustes |
+| Logs | Registros · Capturas · Wireshark · Sesiones guardadas |
+| Asistente | Conversación · Auditoría |
 
-Es la portada. Úsala para saber en diez segundos si hay algo que mirar.
+### Resumen — «¿todo bien o hay algo que mirar?»
 
-1. **Qué está en marcha**: core, gNB y UEs, encendidos o no. El botón **Control del laboratorio**
-   lleva directo al panel de arranque (en Salud).
-2. **Direcciones e interfaces**: IPs y puertos de cada pieza (útil para depurar ZeroMQ o N2).
-3. **Última conexión del UE**: los hitos del último registro (RRC, autenticación, sesión PDU) y
-   en qué paso falló, si falló.
-4. **Avisos recientes**: los UEs marcados por Seguridad UE y las líneas de log graves. Cada aviso
-   tiene un botón **Evidencia (n)** que abre exactamente las líneas que lo justifican, y el enlace
-   del UE lleva a su ficha en Seguridad UE.
+Es la portada. En diez segundos dice si hay algo que hacer y lleva a donde se hace.
+
+1. **Banda de estado**: una frase («Todo en orden», «Hay 3 cosas que mirar» o «El laboratorio está
+   parado») y un botón con el siguiente paso (revisar los UEs, ver los logs, ir al control…).
+2. **Cuatro cifras**: salud de la red, laboratorio, UEs y logs. Cada una es un enlace a la
+   subpestaña donde se ve el detalle; el borde de color marca su estado.
+3. **Qué mirar ahora**: como mucho cinco avisos, primero los UEs sospechosos y luego los errores de
+   los logs. Cada UE lleva su botón **Evidencia (n)**, que abre exactamente las líneas que lo
+   justifican. **Ver todo en Logs** lleva a la lista completa.
+4. **¿Qué quieres hacer?**: accesos directos a las tareas más comunes (arrancar el laboratorio,
+   probar la detección, buscar en los logs, preguntar al asistente).
 
 ### Salud — métricas y control del laboratorio
 
-1. **Tarjetas por elemento** (gNB, Core Open5GS, dispositivos UE, servidor host): cada una con su
-   color de estado, las métricas clave (RAM, CPU, disco, UEs registrados, sesiones PDU, bitrate,
-   BLER, temperatura…) y sus direcciones. Los umbrales de aviso y crítico están en el backend.
-2. **Tendencias**: las mini‑gráficas siguen la ventana elegida arriba (15 min, 1 h, 24 h).
-3. **Control del laboratorio**: botones **Iniciar / Parar / Reiniciar** para toda la arquitectura
-   o para el core, el gNB o un UE concreto. Cada acción abre una terminal en el equipo y pide la
-   contraseña de `sudo` (la API no tiene privilegios), así que solo puede hacerlo quien la conozca.
-   Solo con datos reales y sesión gráfica; el equivalente a mano es `scripts/lab.sh reiniciar_todo`.
-   Mientras arranca, una línea de progreso muestra cada paso (gNB arrancado, N2, IP del UE…).
-4. **Inspección de proceso** (gNB): memoria residente, E/S, tiempo encendido.
-5. **Comprobaciones de salud** y **UEs conectados en celda**: alterna entre **Tabla** y
-   **Gráficas** con el selector.
+- **Estado**: el aviso global y una tarjeta por elemento (gNB, Core Open5GS, dispositivos UE,
+  servidor host) con su color de estado, las métricas clave (RAM, CPU, disco, UEs registrados,
+  sesiones PDU, bitrate, BLER, temperatura…), sus direcciones y las mini‑gráficas de tendencia,
+  que siguen la ventana elegida arriba. Los umbrales de aviso y crítico están en el backend.
+- **Laboratorio**: botones **Iniciar / Parar / Reiniciar** para toda la arquitectura o para el
+  core, el gNB o un UE concreto. Cada acción abre una terminal en el equipo y pide la contraseña de
+  `sudo` (la API no tiene privilegios), así que solo puede hacerlo quien la conozca. Solo con datos
+  reales y sesión gráfica; el equivalente a mano es `scripts/lab.sh reiniciar_todo`. Mientras
+  arranca, una línea de progreso muestra cada paso (gNB arrancado, N2, IP del UE…).
+- **Conexión y red**: la **última conexión del UE** (los hitos del último registro: RRC,
+  autenticación, sesión PDU, y en qué paso falló, con su evidencia) y las **direcciones e
+  interfaces** (N2, N3, N6, radio ZMQ y métricas; las direcciones de cada pieza, plegadas).
+- **Detalle técnico**: inspección del proceso del gNB (memoria, E/S, tiempo encendido), las
+  **comprobaciones de salud** y los **UEs conectados en la celda** (alterna entre **Tabla** y
+  **Gráficas**), y **Forzar sincronización**.
 
 ### Mapa — dónde está el UE
 
@@ -111,56 +132,57 @@ detiene. El plano y la ruta se cambian en `backend/app/modules/mapa/escenario.ya
 
 ### Seguridad UE — detectar y frenar un UE que se comporta mal
 
-Flujo de trabajo típico:
+Arriba, junto al título, se ve siempre la **política activa** con un enlace para cambiarla. Junto a
+la subpestaña **UEs** aparece cuántos hay que vigilar.
 
-1. **Elige la política de mitigación** arriba:
-   - **Solo avisar**: marca los UEs sospechosos pero no propone acciones.
-   - **Semiautomático** (por defecto): propone la acción y espera a que un operador la apruebe.
-   - **Automático**: la acción se aplicaría sola, visible en el historial y reversible.
-2. **UEs en la celda**: la tabla muestra IP, nivel de seguridad, caudal y registros de cada UE.
-   Pulsa un UE (p. ej. «UE 4603») para ver su detalle.
-3. **Subida frente a lo habitual**: la gráfica compara el caudal actual con su percentil 95
-   habitual; la proporción dice cuántas veces lo supera.
-4. **¿Por qué se marcó?**: los factores que dispararon la alerta, cada uno con su **Evidencia**.
-5. **Recomendación**: **Bloquear**, **Volver a comprobar** o **Ir al control**. Las acciones con
-   efecto real necesitan datos reales, el portal con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`; si
-   falta algo, el botón explica qué.
-6. **Simulador de ataques**: para practicar. Elige dirección (subida/bajada), protocolo (UDP/TCP),
-   caudal y duración, y pulsa **Iniciar simulación** (usa iperf3). En unos segundos el UE debería
-   aparecer marcado: así se comprueba que la detección funciona.
-7. **Historial**: intentos de registro, eventos y acciones tomadas, y las **Reglas de detección**
-   activas. **Configuración del laboratorio** enseña qué rutas, ejecutables y logs se han
-   encontrado (útil cuando algo no aparece).
+- **UEs**: la tabla de la celda (IP, riesgo, seguridad, caudal y registros). Pulsa un UE (p. ej.
+  «UE 4603») para ver debajo su detalle:
+  - **Subida frente a lo habitual**: la gráfica compara el caudal actual con su percentil 95
+    habitual; la proporción dice cuántas veces lo supera.
+  - **¿Por qué se marcó?**: los factores que dispararon la alerta, cada uno con su **Evidencia**.
+  - **Recomendación**: **Bloquear**, **Volver a comprobar** o **Ir al control**. Las acciones con
+    efecto real necesitan datos reales, el portal con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`; si
+    falta algo, el botón explica qué.
+- **Simulador**: para practicar. Elige dirección (subida/bajada), protocolo (UDP/TCP), caudal y
+  duración, y pulsa **Iniciar simulación** (usa iperf3). En unos segundos el UE debería aparecer
+  marcado en **UEs**: así se comprueba que la detección funciona.
+- **Historial**: intentos de registro, eventos y acciones tomadas, y las **reglas de detección**.
+- **Ajustes**:
+  - **Política de mitigación**: **Solo avisar** (marca los UEs pero no propone acciones),
+    **Semiautomático** (por defecto: propone la acción y espera a que un operador la apruebe) o
+    **Automático** (la acción se aplicaría sola, visible en el historial y reversible).
+  - **Configuración del laboratorio**: qué rutas, ejecutables y logs se han encontrado (útil
+    cuando algo no aparece).
 
 ### Logs — registros, capturas y sesiones
 
-Tres vistas, con el selector de arriba:
-
-1. **Registros**: todas las líneas del gNB, el core, los UEs y el propio portal, en una lista.
-   - **Filtros rápidos** con un clic: «Errores y avisos», «Solo señalización», «Acciones del
-     operador», y por procedimiento (registro del UE, autenticación, sesión PDU, RRC, NGAP/N2,
-     acceso aleatorio…), o solo subida/bajada. Filtran a la vez los registros y la captura.
-   - Contadores por nivel (**Crítico / Grave / Aviso / Info**): pulsa uno para ver ese nivel o más grave.
-   - Filtros por **fuente** y **capa**, y el buscador (tecla `/` para ir a él).
-   - Al pulsar una línea se ve la **línea original** y los UEs según su consola.
-2. **Capturas · Wireshark**: los paquetes de la captura del laboratorio decodificados (protocolo,
-   origen, destino, resumen), con los mismos filtros rápidos. Las capturas son los `.pcap` que
-   escriben el gNB (`mac_enable`, `ngap_enable` en su sección `pcap`) y el UE; esos mismos ficheros
-   se abren tal cual en Wireshark.
-3. **Sesiones guardadas**: cada vez que se para el laboratorio se archivan sus logs; aquí se
-   consultan las sesiones anteriores (la casilla filtra las que tuvieron problemas).
+- **Registros**: todas las líneas del gNB, el core, los UEs y el propio portal, en una lista.
+  - **Filtros rápidos**: un botón que despliega los filtros de un clic, agrupados (diagnóstico,
+    procedimientos y radio): «Errores y avisos», «Solo señalización», «Registro del UE», «Sesión
+    PDU», «NGAP · N2», solo subida o bajada… Al elegir uno el menú se pliega y queda a la vista solo
+    el filtro activo, con **Quitar filtro**. Filtran a la vez los registros y la captura.
+  - Contadores por nivel (**Crítico / Grave / Aviso / Info**): pulsa uno para ver ese nivel o más grave.
+  - Filtros por **fuente** y **capa**, y el buscador (tecla `/` para ir a él).
+  - Al pulsar una línea se ve la **línea original** y los UEs según su consola.
+- **Capturas · Wireshark**: los paquetes de la captura del laboratorio decodificados (protocolo,
+  origen, destino, resumen), con los mismos filtros rápidos. Las capturas son los `.pcap` que
+  escriben el gNB (`mac_enable`, `ngap_enable` en su sección `pcap`) y el UE; esos mismos ficheros
+  se abren tal cual en Wireshark.
+- **Sesiones guardadas**: cada vez que se para el laboratorio se archivan sus logs; aquí se
+  consultan las sesiones anteriores (la casilla filtra las que tuvieron problemas).
 
 ### Asistente — preguntar en lenguaje natural
 
 Un modelo local (Ollama) que **consulta** Salud, Seguridad UE y el laboratorio y puede **proponer**
 acciones, pero nunca ejecuta nada por su cuenta.
 
-1. Escribe una pregunta o usa una sugerencia: «¿Cómo está el sistema?», «¿Hay algún UE
-   sospechoso?», «¿Qué está en marcha en el laboratorio?», «Simula un ataque UDP de subida a 30 Mb/s».
-2. Si el modelo propone una acción, aparece una tarjeta con lo que haría y por qué. Pulsa
-   **Aprobar y ejecutar** (se ejecuta con las mismas comprobaciones que Seguridad UE) o **Rechazar**.
-3. **Registro de auditoría**: todas las propuestas y qué se decidió.
-4. **Nueva conversación** empieza de cero. Las preguntas que no tratan de la red se rechazan.
+- **Conversación**:
+  1. Escribe una pregunta o usa una sugerencia: «¿Cómo está el sistema?», «¿Hay algún UE
+     sospechoso?», «¿Qué está en marcha en el laboratorio?», «Simula un ataque UDP de subida a 30 Mb/s».
+  2. Si el modelo propone una acción, aparece una tarjeta con lo que haría y por qué. Pulsa
+     **Aprobar y ejecutar** (se ejecuta con las mismas comprobaciones que Seguridad UE) o **Rechazar**.
+  3. **Nueva conversación** empieza de cero. Las preguntas que no tratan de la red se rechazan.
+- **Auditoría**: todas las propuestas del asistente y qué se decidió con cada una.
 
 Si dice «El asistente no está disponible», indica qué falta (dependencias, Ollama o el modelo) y
 el botón **Reintentar** vuelve a comprobarlo. Para ponerlo en marcha:
@@ -204,7 +226,7 @@ cae, el siguiente. Todas las variables están en `backend/app/modules/asistente/
    pueden disparar acciones. El token se guarda en `~/.config/nemotel/token` y se reutiliza.
    No lo compartas.
 
-4. **Arranca el laboratorio** desde Salud → Control del laboratorio, o a mano:
+4. **Arranca el laboratorio** desde Salud → Laboratorio, o a mano:
 
    ```bash
    scripts/lab.sh iniciar_todo      # también: parar_todo, reiniciar_todo, parar_ue ue2…
@@ -224,7 +246,8 @@ que Prometheus (<http://127.0.0.1:9091>) recibe datos; revisa que los nombres de
 | `g` y luego `r` / `s` / `m` / `u` / `l` / `a` | Ir a Resumen, Salud, Mapa, Seguridad UE, Logs o Asistente |
 | `Espacio` | Pausar o reanudar la vista |
 | `/` | Ir al buscador (en Logs) |
-| `?` | Abrir la ayuda de atajos |
+| `←` / `→` | Cambiar de subpestaña (con el foco en ellas; `Inicio` y `Fin`, a la primera y la última) |
+| `?` | Abrir la lista de atajos (no se muestran en pantalla para no distraer) |
 | `Esc` | Cerrar diálogos |
 
 La interfaz sigue WCAG 2.2 AA: contraste de texto ≥ 4,5:1 en los dos temas, controles de al menos
@@ -262,8 +285,8 @@ nemotel/
 │     └─ modules/     Un paquete por módulo, montado solo bajo /api/<módulo>:
 │                     salud, mapa, seguridad_ue, logs, laboratorio, asistente (+ _plantilla)
 ├─ frontend/          Interfaz: index.html, css/ (tokens.css = colores y tipografía) y
-│  └─ js/             core/ (estado, router), shell/ (cabecera, atajos), shared/ (controles)
-│                     y modules/<pestaña>/
+│  └─ js/             main.js (enrutado #pestaña/subpestaña), core/ (estado, API), shell/
+│                     (cabecera, atajos), shared/ (controles, subpestañas) y modules/<pestaña>/
 ├─ scripts/           arrancar.sh, parar.sh, lab.sh y el cargador de nemotel.env
 ├─ deploy/            Prometheus y exporters (Docker Compose)
 ├─ architecture/      Diagramas y análisis de Archify

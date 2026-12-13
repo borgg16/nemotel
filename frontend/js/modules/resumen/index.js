@@ -1,185 +1,213 @@
-// Pestaña Resumen: el laboratorio de un vistazo, para empezar la demo y para saber dónde mirar.
+// Pestaña Resumen: la portada. Responde a una sola pregunta, «¿todo bien o hay algo que mirar?», y
+// lleva a la subpestaña donde se arregla. El detalle vive en las demás pestañas.
 //
-//   1. Qué está en marcha: core, gNB, N2 y cada UE, y la última acción con su secuencia (/api/laboratorio).
-//   2. Direcciones e interfaces: N2, N3, N6, la radio ZMQ y las métricas (/api/resumen/direcciones).
-//   3. Última conexión del UE: el último intento de registro con sus fases y su evidencia (/api/seguridad_ue).
-//   4. Avisos recientes: UEs sospechosos o en observación y los últimos errores y avisos de los logs.
+//   1. Banda de estado: una frase (laboratorio parado, N cosas que mirar o todo en orden) y el botón
+//      con el siguiente paso.
+//   2. Cuatro cifras: salud de la red, laboratorio, UEs y logs; cada una enlaza a su subpestaña.
+//   3. Qué mirar ahora: como mucho cinco avisos (UEs sospechosos primero, luego errores de los logs).
+//   4. Accesos rápidos a las tareas más comunes.
 //
-// Solo lee lo que ya dan los otros módulos (no repite su lógica) y enlaza a cada pestaña para el detalle.
-// Si un módulo no responde, su panel lo dice y los demás siguen.
+// Solo lee lo que ya dan los otros módulos (no repite su lógica). Si un módulo no responde, su cifra
+// lo dice y las demás siguen.
 
 import { getJSON } from "../../core/api.js";
 import { clear, h } from "../../core/dom.js";
-import { ago, fmt } from "../../core/format.js";
 import { locale } from "../../core/i18n.js";
 import { icon } from "../../core/icons.js";
-import { badge } from "../../core/status.js";
+import { STATES, badge, known } from "../../core/status.js";
 import { botonEvidencias } from "../../shared/evidencia.js";
-import { panelHead } from "../../shared/panel.js";
+import { pageHead, panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
 
 const CADA_MS = 5000;
+const MAX_AVISOS = 5;
 const SEGURIDAD = {
   sospechoso: ["serious", "Sospechoso"],
   observacion: ["warning", "En observación"],
   bloqueado: ["critical", "Bloqueado"],
 };
 const NIVEL = { critical: "critical", serious: "serious", warning: "warning" };
-
-const pieza = (valor, si = "En marcha", no = "Parado") =>
-  valor === true ? badge("ok", { label: si, compact: true })
-    : valor === false ? badge("critical", { label: no, compact: true })
-      : badge("nodata", { label: "Sin datos", compact: true });
+const GRAVEDAD = ["ok", "na", "nodata", "warning", "serious", "critical"];
+const peor = (estados) => estados.reduce((a, b) => (GRAVEDAD.indexOf(b) > GRAVEDAD.indexOf(a) ? b : a), "ok");
 
 const hora = (ts) => new Date(ts).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const segundos = (s) => (typeof s === "number" ? `${fmt(s)} s` : "—");
-const enlace = (href, texto) => h("a", { class: "btn btn--sm", href }, icon("arrow-right", { size: 12 }), texto);
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+const valor = (r) => (r.status === "fulfilled" ? r.value : null);
 
-/** Vacía el panel y pone los hijos que no son null (Element.append escribiría «null»). */
+/** Vacía el elemento y pone los hijos que no son null (Element.append escribiría «null»). */
 const poner = (el, ...hijos) => clear(el).append(...hijos.filter(Boolean));
 
-function fallo(error) {
-  return stateMessage({ icon: "slash-circle", title: "No se pudo leer", detail: error?.detail || error?.message, compact: true });
+/** El laboratorio en una palabra: en marcha (core, gNB y N2), parado, a medias o sin datos. */
+function estadoRed(lab) {
+  if (!lab) return { estado: "nodata", texto: "Sin datos" };
+  const piezas = [lab.core, lab.gnb, lab.n2];
+  if (piezas.every((p) => p === true)) return { estado: "ok", texto: "En marcha" };
+  if (piezas.every((p) => p === false)) return { estado: "na", texto: "Parado" };
+  if (piezas.some((p) => p === null || p === undefined)) return { estado: "nodata", texto: "Sin datos" };
+  return { estado: "warning", texto: "A medias" };
 }
+
+/** Lo que hay que mirar: UEs marcados y errores o avisos recientes de los logs. */
+function avisosDe(panorama, eventos) {
+  const ues = (panorama?.ues ?? []).filter((u) => u.seguridad in SEGURIDAD).map((u) => ({ tipo: "ue", estado: SEGURIDAD[u.seguridad][0], u }));
+  const lineas = (eventos?.eventos ?? []).filter((e) => e.nivel in NIVEL).map((e) => ({ tipo: "log", estado: NIVEL[e.nivel], e }));
+  return { ues, lineas, todos: [...ues, ...lineas] };
+}
+
+/** La frase de la banda y su siguiente paso. */
+function titular({ red, lab, avisos, global, ejemplo }) {
+  // Con datos de ejemplo el laboratorio figura parado pero los demás datos se simulan: se habla de ellos
+  if (red.estado === "na" && !ejemplo) {
+    return { estado: "na", icono: "power", titulo: "El laboratorio está parado",
+      texto: lab?.motivo || "Arranca el core, el gNB y los UEs para empezar a ver datos reales.",
+      accion: { href: "#salud/laboratorio", texto: "Ir al control del laboratorio" } };
+  }
+  if (avisos.todos.length) {
+    const partes = [avisos.ues.length && plural(avisos.ues.length, "UE que vigilar", "UEs que vigilar"),
+      avisos.lineas.length && plural(avisos.lineas.length, "error o aviso en los logs", "errores o avisos en los logs")].filter(Boolean);
+    return { estado: peor(avisos.todos.map((a) => a.estado)), icono: "alert-triangle",
+      titulo: `Hay ${plural(avisos.todos.length, "cosa", "cosas")} que mirar`,
+      texto: `${partes.join(" y ")}. Empieza por la primera de la lista.`,
+      accion: avisos.ues.length ? { href: "#seguridad-ue/ues", texto: "Revisar los UEs" } : { href: "#logs/registros", texto: "Ver los logs" } };
+  }
+  const st = known(global?.state ?? "ok");
+  return { estado: st, icono: st === "ok" ? "check-circle" : STATES[st].icon, titulo: st === "ok" ? "Todo en orden" : global.headline,
+    texto: st === "ok" ? "La red funciona y no hay UEs sospechosos ni errores recientes." : global.detail || "Mira la salud de la red.",
+    accion: st === "ok" ? null : { href: "#salud/estado", texto: "Ver la salud de la red" } };
+}
+
+function cifra({ href, etiqueta, iconName, estado, valorTexto, nota }) {
+  return h("a", { class: `rs-cifra rs-cifra--${known(estado)}`, href },
+    h("span", { class: "rs-cifra__cab" }, icon(iconName, { size: 16 }), h("span", {}, etiqueta), icon("arrow-right", { size: 14 })),
+    h("span", { class: "rs-cifra__valor" }, valorTexto),
+    nota && h("span", { class: "rs-cifra__nota" }, nota));
+}
+
+function itemAviso(a) {
+  if (a.tipo === "ue") {
+    const { u } = a;
+    const [estado, texto] = SEGURIDAD[u.seguridad];
+    return h("li", { class: "rs-aviso" }, badge(estado, { label: texto, compact: true }),
+      h("a", { href: "#seguridad-ue/ues", class: "mono" }, u.rnti ? `UE ${u.rnti.replace(/^0x/i, "")}` : u.id),
+      h("span", { class: "rs-aviso__texto" }, u.factores.map((f) => f.titulo).join(" · ")),
+      botonEvidencias(u.factores.flatMap((f) => f.evidencias), { titulo: u.id }));
+  }
+  const { e } = a;
+  return h("li", { class: "rs-aviso" }, badge(a.estado, { label: e.capa ?? e.fuente, compact: true }),
+    h("span", { class: "mono muted" }, e.ts ? hora(e.ts) : ""),
+    h("span", { class: "rs-aviso__texto mono", "data-sin-traducir": "" }, e.mensaje));
+}
+
+// --- Las cuatro cifras: una función por cifra (qué estado, qué valor y qué nota) -----------------------
+
+const notaLaboratorio = ({ lab, fallos, ejemplo }) => {
+  if (fallos.lab) return "No se pudo leer el laboratorio";
+  if (ejemplo) return "Datos de ejemplo: sin laboratorio";
+  const ues = lab?.ues ?? [];
+  return ues.length ? `${ues.filter((u) => u.en_marcha).length} de ${plural(ues.length, "UE", "UEs")} en marcha` : "Core, gNB y N2";
+};
+
+function cifraUes({ panorama, av }) {
+  const enCelda = panorama?.ues?.length;
+  const base = { href: "#seguridad-ue/ues", etiqueta: "UEs", iconName: "shield" };
+  if (enCelda === undefined) return { ...base, estado: "nodata", valorTexto: "Sin datos", nota: "No se pudo leer Seguridad UE" };
+  const vigilar = av.ues.length;
+  return { ...base, estado: vigilar ? peor(av.ues.map((a) => a.estado)) : "ok", valorTexto: plural(enCelda, "en la celda", "en la celda"),
+    nota: vigilar ? plural(vigilar, "que vigilar", "que vigilar") : "Ninguno sospechoso" };
+}
+
+function cifraLogs({ eventos, av }) {
+  const base = { href: "#logs/registros", etiqueta: "Logs", iconName: "file-text" };
+  if (!eventos) return { ...base, estado: "nodata", valorTexto: "Sin datos", nota: "No se pudieron leer los logs" };
+  return { ...base, estado: av.lineas.length ? peor(av.lineas.map((a) => a.estado)) : "ok",
+    valorTexto: plural(av.lineas.length, "error o aviso", "errores o avisos"), nota: "Recientes, de todas las fuentes" };
+}
+
+const CIFRAS = [
+  ({ global }) => ({ href: "#salud/estado", etiqueta: "Salud de la red", iconName: "activity", estado: global?.state ?? "nodata",
+    valorTexto: global ? STATES[known(global.state)].label : "Sin datos", nota: global?.headline }),
+  (ctx) => ({ href: "#salud/laboratorio", etiqueta: "Laboratorio", iconName: "power", estado: ctx.red.estado, valorTexto: ctx.red.texto, nota: notaLaboratorio(ctx) }),
+  cifraUes,
+  cifraLogs,
+];
+
+const ATAJOS = [
+  { href: "#salud/laboratorio", iconName: "power", titulo: "Arrancar o parar el laboratorio", texto: "Core, gNB y UEs" },
+  { href: "#seguridad-ue/simulador", iconName: "zap", titulo: "Probar la detección", texto: "Simula un ataque desde un UE" },
+  { href: "#logs/registros", iconName: "search", titulo: "Buscar en los logs", texto: "Registros y capturas" },
+  { href: "#asistente", iconName: "terminal", titulo: "Preguntar al asistente", texto: "En lenguaje natural" },
+];
 
 export default {
   id: "resumen",
   title: "Resumen",
   styles: ["css/resumen.css"],
 
-  mount(container) {
+  mount(container, { store }) {
     let parado = false;
     let temporizador = 0;
+    let firma = null;
 
-    const marcha = h("div", { class: "rs__cuerpo" });
-    const red = h("div", { class: "rs__cuerpo" });
-    const ultima = h("div", { class: "rs__cuerpo" });
+    const banda = h("section", { class: "panel rs-banda", "aria-live": "polite", "aria-labelledby": "rs-banda-titulo" },
+      h("div", { class: "skeleton", "aria-hidden": "true" }));
+    const cifras = h("div", { class: "rs-cifras" });
     const avisos = h("div", { class: "rs__cuerpo" });
-
-    const panel = (id, title, subtitle, iconName, cuerpo, ir) =>
-      h("section", { class: "panel rs__panel", "aria-labelledby": id },
-        panelHead({ id, title, subtitle, iconName, right: ir }), cuerpo);
+    const masAvisos = h("a", { class: "btn btn--sm", href: "#logs/registros" }, "Ver todo en Logs");
 
     container.append(h("div", { class: "rs" },
-      panel("rs-marcha", "Qué está en marcha", "Core, gNB, N2 y UEs · la última acción y lo que tardó", "network", marcha,
-        enlace("#salud", "Control del laboratorio")),
-      panel("rs-red", "Direcciones e interfaces", "N2, N3, N6, radio ZMQ y métricas · lo configurado en nemotel.env", "signal", red,
-        enlace("#seguridad-ue", "Configuración del laboratorio")),
-      panel("rs-ultima", "Última conexión del UE", "El último intento de registro, fase a fase", "clock", ultima,
-        enlace("#seguridad-ue", "Historial")),
-      panel("rs-avisos", "Avisos recientes", "UEs que vigilar y los últimos errores y avisos de los logs", "alert-triangle", avisos,
-        enlace("#logs", "Logs")),
+      pageHead({ id: "rs-titulo", title: "Resumen", description: "El laboratorio de un vistazo: qué funciona, qué hay que mirar y por dónde seguir." }),
+      banda,
+      cifras,
+      h("section", { class: "panel", "aria-labelledby": "rs-avisos" },
+        panelHead({ id: "rs-avisos", title: "Qué mirar ahora", subtitle: "Lo más reciente: UEs que vigilar y errores o avisos de los logs", iconName: "alert-triangle", right: masAvisos }),
+        avisos),
+      h("section", { class: "rs-atajos", "aria-labelledby": "rs-atajos-titulo" },
+        h("h2", { id: "rs-atajos-titulo", class: "label-caps muted" }, "¿Qué quieres hacer?"),
+        h("ul", { class: "rs-atajos__lista" }, ATAJOS.map((a) => h("li", {},
+          h("a", { class: "rs-atajo", href: a.href }, icon(a.iconName, { size: 20 }),
+            h("span", {}, h("strong", {}, a.titulo), h("span", { class: "muted" }, a.texto))))))),
     ));
 
-    // --- 1. Qué está en marcha ---------------------------------------------------------------------
-    function pintarMarcha(lab) {
-      const filas = [
-        ["Core 5G", pieza(lab.core)],
-        ["gNB", pieza(lab.gnb)],
-        ["N2 (gNB–AMF)", pieza(lab.n2, "Conectado", "Sin conexión")],
-        ...(lab.ues ?? []).map((u) => [`UE ${u.id}`, pieza(u.en_marcha), u.imsi && `IMSI ${u.imsi}`]),
-      ];
-      const sec = lab.secuencia;
-      poner(marcha,
-        h("dl", { class: "rs__lista" }, filas.map(([nombre, estado, extra]) =>
-          h("div", { class: "rs__fila" }, h("dt", {}, nombre), h("dd", {}, estado, extra && h("span", { class: "muted mono" }, extra))))),
-        !lab.habilitado && lab.motivo ? h("p", { class: "su-note" }, icon("info", { size: 14 }), h("span", {}, lab.motivo)) : null,
-        sec ? h("div", { class: "rs__secuencia" },
-          h("span", { class: "label-caps muted" }, "Última acción"),
-          h("span", { class: "mono" }, sec.accion.replaceAll("_", " ")),
-          badge(sec.estado === "ok" ? "ok" : sec.estado === "error" ? "critical" : "na",
-            { label: sec.estado === "ok" ? "Hecho" : sec.estado === "error" ? "Falló" : "En curso", compact: true }),
-          h("span", { class: "mono" }, `${segundos(sec.total_s)} · ${sec.pasos.length} pasos · ${hora(sec.inicio)}`))
-          : null,
-      );
-    }
+    function pintar({ lab, panorama, eventos, fallos }) {
+      const red = estadoRed(lab);
+      const av = avisosDe(panorama, eventos);
+      const global = store.get().global;
+      const t = titular({ red, lab, avisos: av, global, ejemplo: store.get().mock });
 
-    // --- 2. Direcciones e interfaces --------------------------------------------------------------
-    function pintarRed(d) {
-      const nombre = Object.fromEntries(d.nodos.map((n) => [n.id, n.nombre]));
-      poner(red,
-        h("div", { class: "table-wrap" }, h("table", { class: "data rs__tabla" },
-          h("thead", {}, h("tr", {}, ["Interfaz", "Entre", "Protocolo", "IP:puerto"].map((c) => h("th", { scope: "col" }, c)))),
-          h("tbody", {}, d.interfaces.map((i) => h("tr", {},
-            h("th", { scope: "row" }, i.nombre),
-            h("td", {}, `${nombre[i.desde] ?? i.desde} → ${nombre[i.hasta] ?? i.hasta}`),
-            h("td", { class: "mono" }, i.protocolo),
-            h("td", { class: "mono" }, i.puerto ?? "—")))))),
-        h("dl", { class: "rs__lista rs__lista--nodos" }, d.nodos.map((n) =>
-          h("div", { class: "rs__fila" }, h("dt", {}, n.nombre), h("dd", { class: "mono" }, n.ip ?? "—", n.detalle && h("span", { class: "muted" }, n.detalle))))),
-      );
-    }
+      poner(banda,
+        h("span", { class: `rs-banda__icono rs-banda__icono--${known(t.estado)}` }, icon(t.icono, { size: 28 })),
+        h("div", { class: "rs-banda__texto" },
+          h("h2", { id: "rs-banda-titulo", class: "rs-banda__titulo" }, t.titulo),
+          h("p", { class: "rs-banda__desc" }, t.texto)),
+        t.accion ? h("a", { class: "btn btn--primary", href: t.accion.href }, t.accion.texto, icon("arrow-right", { size: 14 })) : null);
 
-    // --- 3. Última conexión del UE ---------------------------------------------------------------
-    function pintarUltima(historial) {
-      const r = historial.registros?.[0];
-      if (!r) {
-        poner(ultima, stateMessage({ icon: "info", compact: true, title: "Sin registros todavía",
-          detail: "Cada intento de registro del UE (leído de ue.log) aparecerá aquí con sus fases." }));
-        return;
-      }
-      poner(ultima,
-        h("div", { class: "rs__cabecera" },
-          r.ok ? badge("ok", { label: "Registrado", compact: true }) : badge("critical", { label: "Fallido", compact: true }),
-          h("span", { class: "mono" }, `${hora(r.inicio)} · ${ago(new Date(r.inicio).getTime())}`),
-          botonEvidencias(r.evidencias, { titulo: "Última conexión del UE" })),
-        !r.ok && r.causa ? h("p", { class: "rs__causa" }, r.causa) : null,
-        h("ol", { class: "rs__fases" }, r.fases.map((f) =>
-          h("li", {}, h("span", {}, f.nombre), h("span", { class: "mono" }, segundos(f.segundos))))),
-        h("p", { class: "mono muted" }, `Total ${segundos(r.duracion_s)}`, r.ip ? ` · IP ${r.ip}` : "", r.rnti ? ` · RNTI ${r.rnti}` : ""),
-      );
-    }
+      const ctx = { lab, red, panorama, eventos, fallos, av, global, ejemplo: store.get().mock };
+      poner(cifras, ...CIFRAS.map((hacer) => cifra(hacer(ctx))));
 
-    // --- 4. Avisos recientes ----------------------------------------------------------------------
-    function pintarAvisos(panorama, eventos) {
-      const ues = (panorama?.ues ?? []).filter((u) => u.seguridad in SEGURIDAD);
-      const lineas = (eventos?.eventos ?? []).filter((e) => e.nivel in NIVEL).slice(0, 6);
-      if (!ues.length && !lineas.length) {
-        poner(avisos, stateMessage({ icon: "check-circle", compact: true, title: "Sin avisos",
+      poner(avisos, av.todos.length
+        ? h("ul", { class: "rs-avisos" }, av.todos.slice(0, MAX_AVISOS).map(itemAviso))
+        : stateMessage({ icon: "check-circle", compact: true, title: "Nada que mirar",
           detail: "Ningún UE sospechoso y ningún error ni aviso reciente en los logs." }));
-        return;
-      }
-      poner(avisos,
-        ues.length ? h("ul", { class: "rs__avisos" }, ues.map((u) => {
-          const [estado, texto] = SEGURIDAD[u.seguridad];
-          return h("li", {}, badge(estado, { label: texto, compact: true }),
-            h("a", { href: "#seguridad-ue", class: "mono" }, u.rnti ? `UE ${u.rnti.replace(/^0x/i, "")}` : u.id),
-            h("span", {}, u.factores.map((f) => f.titulo).join(" · ")),
-            botonEvidencias(u.factores.flatMap((f) => f.evidencias), { titulo: u.id }));
-        })) : null,
-        lineas.length ? h("ul", { class: "rs__avisos rs__avisos--logs" }, lineas.map((e) =>
-          h("li", {}, badge(NIVEL[e.nivel], { label: e.capa ?? e.fuente, compact: true }),
-            h("span", { class: "mono muted" }, e.ts ? hora(e.ts) : ""),
-            h("span", { class: "mono rs__msg", "data-sin-traducir": "" }, e.mensaje)))) : null,
-      );
     }
 
-    const firmas = {};
-    function siCambia(clave, datos, pintar) {
-      const firma = JSON.stringify(datos, (_, v) => (v instanceof Error ? `${v.name}:${v.message}` : v));
-      if (firmas[clave] === firma) return;
-      firmas[clave] = firma;
-      pintar();
-    }
-
-    // --- Lectura periódica (cada panel por su cuenta: si uno falla, los demás siguen) --------------
     async function leer() {
-      const [lab, hist, pan, ev] = await Promise.allSettled([
+      const [lab, pan, ev] = await Promise.allSettled([
         getJSON("/api/laboratorio/estado"),
-        getJSON("/api/seguridad_ue/historial?limite=5"),
         getJSON("/api/seguridad_ue/panorama"),
         getJSON("/api/logs/eventos?nivel=warning&limite=20", { timeoutMs: 15000 }),
       ]);
       if (parado) return;
-      // Solo se repinta un panel si sus datos cambian: repintar cada 5 s rehace sus botones y
-      // enlaces, y quien navega con teclado o lector perdería el foco (WCAG 2.4.3).
-      siCambia("marcha", lab, () => (lab.status === "fulfilled" ? pintarMarcha(lab.value) : poner(marcha, fallo(lab.reason))));
-      siCambia("ultima", hist, () => (hist.status === "fulfilled" ? pintarUltima(hist.value) : poner(ultima, fallo(hist.reason))));
-      siCambia("avisos", [pan.value, ev.value], () => pintarAvisos(pan.value, ev.value));
+      const datos = { lab: valor(lab), panorama: valor(pan), eventos: valor(ev), fallos: { lab: lab.status === "rejected" } };
+      // Solo se repinta si algo cambia: repintar cada 5 s rehace enlaces y botones, y quien navega con
+      // teclado o lector de pantalla perdería el foco (WCAG 2.4.3).
+      const nueva = JSON.stringify([datos, store.get().global, store.get().mock]);
+      if (nueva !== firma) {
+        firma = nueva;
+        pintar(datos);
+      }
       temporizador = setTimeout(leer, CADA_MS);
     }
 
-    getJSON("/api/resumen/direcciones").then(pintarRed).catch((e) => poner(red, fallo(e)));
     leer();
 
     return {

@@ -240,7 +240,7 @@ const articulo = (pieza) => NOMBRE_ARTICULO[pieza.id] ?? (pieza.tipo === "ue" ? 
  * Crea el panel. `getUes()` devuelve cuántos UEs hay conectados al gNB (para explicar las consecuencias).
  * Devuelve { el, start(), stop() }.
  */
-export function createControl({ toast, getUes = () => 0 }) {
+export function createControl({ toast, getUes = () => 0, alCambiarDisponible = () => {} }) {
   let control = null;
   let temporizador = null;
   let parado = false;
@@ -465,6 +465,7 @@ export function createControl({ toast, getUes = () => 0 }) {
   }
 
   function pintar() {
+    if (el.hidden === disponible) alCambiarDisponible(disponible);
     el.hidden = !disponible;
     pintarAviso();
     if (control) sincronizarUes();

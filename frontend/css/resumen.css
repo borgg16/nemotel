@@ -1,28 +1,76 @@
-/* Pestaña Resumen: el laboratorio de un vistazo. */
+/* Pestaña Resumen (portada) y la subpestaña «Conexión y red» de Salud, que comparten piezas. */
 
-.rs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rs { display: flex; flex-direction: column; gap: 16px; }
+.rs--dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .rs__panel { min-width: 0; }
 .rs__cuerpo { display: grid; gap: 12px; }
+
+/* 1. Banda de estado: una frase y el siguiente paso */
+.rs-banda { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; padding: 20px; }
+.rs-banda__icono { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--tile); color: var(--t-nodata); flex: none; }
+.rs-banda__icono--ok { color: var(--t-ok); }
+.rs-banda__icono--warning { color: var(--t-warning); }
+.rs-banda__icono--serious { color: var(--t-serious); }
+.rs-banda__icono--critical { color: var(--t-critical); }
+.rs-banda__texto { flex: 1 1 20rem; min-width: 0; }
+.rs-banda__titulo { margin: 0; font: 600 var(--fs-xl)/28px var(--font-sans); }
+.rs-banda__desc { margin: 4px 0 0; color: var(--text-2); }
+
+/* 2. Cuatro cifras, cada una lleva a su subpestaña */
+.rs-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rs-cifra {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px;
+  border: 1px solid var(--border); border-left: 4px solid var(--t-nodata); border-radius: var(--r-card);
+  background: var(--surface); color: var(--text); text-decoration: none;
+}
+.rs-cifra:hover { background: var(--hover); }
+.rs-cifra--ok { border-left-color: var(--t-ok); }
+.rs-cifra--warning { border-left-color: var(--t-warning); }
+.rs-cifra--serious { border-left-color: var(--t-serious); }
+.rs-cifra--critical { border-left-color: var(--t-critical); }
+.rs-cifra__cab { display: flex; align-items: center; gap: 6px; color: var(--text-2); font: 500 var(--fs-sm)/16px var(--font-sans); }
+.rs-cifra__cab > span { flex: 1; }
+.rs-cifra__valor { font: 600 var(--fs-xl)/28px var(--font-sans); }
+.rs-cifra__nota { color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+
+/* 3. Qué mirar ahora */
+.rs-avisos { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+.rs-aviso { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: var(--r-chip); background: var(--tile); }
+.rs-aviso__texto { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+/* Los enlaces a cada UE son objetivos de al menos 24 px de alto (WCAG 2.2, 2.5.8) */
+.rs-aviso a { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* 4. Accesos rápidos */
+.rs-atajos { display: grid; gap: 8px; }
+.rs-atajos__lista { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; }
+.rs-atajo {
+  display: flex; align-items: center; gap: 12px; height: 100%; padding: 14px 16px;
+  border: 1px solid var(--border); border-radius: var(--r-card); color: var(--text); text-decoration: none;
+}
+.rs-atajo:hover { background: var(--hover); }
+.rs-atajo > .icon { flex: none; color: var(--accent); }
+.rs-atajo strong { display: block; font-weight: 500; }
+.rs-atajo .muted { font-size: var(--fs-sm); }
+
+/* Salud › Conexión y red */
 .rs__lista { display: grid; gap: 6px; margin: 0; }
 .rs__fila { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 4px 12px; align-items: baseline; }
 .rs__fila dt { color: var(--text-2); }
 .rs__fila dd { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .rs__lista--nodos .rs__fila { padding-top: 6px; border-top: 1px solid var(--border); }
-.rs__secuencia, .rs__cabecera { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--tile); }
+.rs__cabecera { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--tile); }
 .rs__tabla th[scope="row"] { font: 500 var(--fs-md)/1.3 var(--font-sans); text-transform: none; letter-spacing: 0; color: var(--text); }
 .rs__tabla td:nth-child(2) { min-width: 12rem; }
 .rs__causa { margin: 0; color: var(--t-critical); }
 .rs__fases { display: grid; gap: 4px; margin: 0; padding-left: 1.4em; }
 .rs__fases li { display: flex; justify-content: space-between; gap: 12px; }
-.rs__avisos { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
-.rs__avisos li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 6px 8px; border-radius: var(--r-chip); background: var(--tile); }
-.rs__msg { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
-@media (max-width: 1100px) { .rs { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 520px) { .rs__fila { grid-template-columns: minmax(0, 1fr); } }
+.rs__plegable summary { min-height: 24px; color: var(--accent); cursor: pointer; }
+.rs__plegable[open] summary { margin-bottom: 8px; }
 
-/* Los enlaces a cada UE son objetivos de al menos 24 px de alto (WCAG 2.2, 2.5.8) */
-.rs__avisos a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
+@media (max-width: 1100px) {
+  .rs-cifras, .rs-atajos__lista { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rs--dos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .rs-cifras, .rs-atajos__lista, .rs__fila { grid-template-columns: minmax(0, 1fr); }
 }

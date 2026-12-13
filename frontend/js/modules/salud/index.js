@@ -1,5 +1,11 @@
 // Módulo Salud: dibuja la pantalla y la mantiene al día.
 //
+// Cuatro subpestañas, para no enseñarlo todo de golpe (#salud/<vista>):
+//   estado       el aviso global y una tarjeta por pieza (gNB, core, UEs, host) con su tendencia
+//   laboratorio  arrancar, parar y reiniciar el core, el gNB y los UEs, y el progreso del arranque
+//   conexion     la última conexión del UE y las direcciones e interfaces (conexion.js)
+//   detalle      inspección del proceso, comprobaciones, UEs en la celda y la sincronización
+//
 // Cómo encaja todo:
 //   1. mount() crea el esqueleto de la pantalla y un Stream que pide datos a la API cada segundo.
 //   2. Cada respuesta llega como evento "data": se repinta lo que cambió y se publica en el store
@@ -11,12 +17,13 @@ import { h } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { saludApi } from "../../core/api.js";
 import { Stream } from "../../core/stream.js";
-import { CONFIG } from "../../config.js";
-import { gnbSelect, pauseButton } from "../../shared/controls.js";
+import { pageHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
+import { subpestanas } from "../../shared/subpestanas.js";
 import { renderBanner } from "./banner.js";
 import { renderCards } from "./cards.js";
 import { renderChecks } from "./checks.js";
+import { vistaConexion } from "./conexion.js";
 import { createFooter } from "./footer.js";
 import { renderProcess } from "./process.js";
 import { createControl } from "./control.js";
@@ -50,17 +57,14 @@ const fingerprint = (data) => JSON.stringify(data, (key, value) => (key === "ts"
 export default {
   id: "salud",
   title: "Salud",
-  styles: ["css/salud.css"],
+  styles: ["css/salud.css", "css/resumen.css"],
 
-  mount(container, { store, toast }) {
+  mount(container, { store, toast, sub: vistaInicial }) {
     const local = { uesView: "table", data: null, fingerprint: null };
     const cleanups = [];
 
     // --- Esqueleto de la pantalla ---------------------------------------------------------
-    const crumbSelect = gnbSelect(store);
-    const crumbPause = pauseButton(store, { pauseLabel: "Pausar flujo", resumeLabel: "Reanudar flujo" });
-    cleanups.push(crumbSelect.destroy, crumbPause.destroy);
-
+    // El nodo gNB, la ventana y la pausa están en la cabecera de la consola: aquí no se repiten
     const telemetry = h("span", { class: "hint" }, icon("clock", { size: 14 }));
     const telemetryText = h("span", {}, "Telemetría: —");
     telemetry.append(telemetryText);
@@ -89,33 +93,40 @@ export default {
     cleanups.push(footer.destroy);
 
     // Control del laboratorio: arrancar y parar el core, el gNB y el UE (se oculta si no hay API de control)
-    const control = createControl({ toast, getUes: () => local.data?.ues?.ues?.length ?? 0 });
+    // Sin API de control (p. ej. un despliegue sin laboratorio) la subpestaña lo explica en vez de quedar vacía
+    const sinControl = stateMessage({ icon: "info", title: "El control del laboratorio no está disponible aquí",
+      detail: "Este despliegue no tiene la API de control. Arranca el laboratorio a mano con scripts/lab.sh iniciar_todo." });
+    sinControl.hidden = true;
+    const control = createControl({
+      toast,
+      getUes: () => local.data?.ues?.ues?.length ?? 0,
+      alCambiarDisponible: (si) => { sinControl.hidden = si; },
+    });
+    const conexion = vistaConexion();
+
+    const sub = subpestanas({
+      modulo: "salud",
+      etiqueta: "Secciones de Salud",
+      vistas: [
+        { id: "estado", titulo: "Estado", icono: "activity",
+          contenido: [h("section", { class: "panel", "aria-label": "Estado de la arquitectura" }, bannerEl, cardsEl)] },
+        { id: "laboratorio", titulo: "Laboratorio", icono: "power", contenido: [control.el, sinControl] },
+        { id: "conexion", titulo: "Conexión y red", icono: "signal", contenido: [conexion.el] },
+        { id: "detalle", titulo: "Detalle técnico", icono: "cpu",
+          contenido: [processEl, h("div", { class: "bottom" }, checksEl, uesEl), footer.el] },
+      ],
+      alMostrar: (vista) => conexion.mostrar(vista === "conexion"),
+    });
 
     const root = h(
       "div",
       { class: "salud" },
-      h(
-        "div",
-        { class: "salud__crumbs" },
-        h(
-          "nav",
-          { class: "crumbs", "aria-label": "Ruta de navegación" },
-          icon("network", { size: 14 }),
-          h("span", {}, "Arquitectura"),
-          h("span", { class: "crumbs__sep", "aria-hidden": "true" }, "/"),
-          crumbSelect.el,
-          h("span", { class: "crumbs__sep", "aria-hidden": "true" }, "/"),
-          h("span", { class: "crumbs__current" }, `proceso ${CONFIG.processName}`),
-        ),
-        h("div", { class: "crumbs__tools" }, telemetry, crumbPause.el),
-      ),
-      h("section", { class: "panel", "aria-label": "Estado de la arquitectura" }, bannerEl, cardsEl),
-      control.el,
-      processEl,
-      h("div", { class: "bottom" }, checksEl, uesEl),
-      footer.el,
+      pageHead({ id: "salud-titulo", title: "Salud", description: "Cómo está cada pieza de la red, y desde dónde arrancarla o pararla.", right: telemetry }),
+      sub.nav,
+      ...sub.paneles,
     );
     container.append(root);
+    sub.mostrar(vistaInicial);
 
     // Primera carga: esqueletos hasta que lleguen datos (las recargas conservan lo que ya se ve)
     for (let i = 0; i < 4; i += 1) cardsEl.append(h("div", { class: "skeleton", "aria-hidden": "true" }));
@@ -196,9 +207,11 @@ export default {
     control.start();
 
     return {
+      irA: (vista) => sub.mostrar(vista),
       unmount() {
         stream.stop();
         control.stop();
+        conexion.destruir();
         cleanups.forEach((fn) => fn());
       },
     };

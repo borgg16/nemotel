@@ -1,7 +1,9 @@
 // Atajos de teclado y diálogo de ayuda.
 //   Espacio  pausar/reanudar el flujo de datos
 //   g + r/s/m/u/l/a  ir a Resumen, Salud, Mapa, Seguridad UE, Logs o Asistente
+//   /  ir al buscador (Logs)
 //   ?  abrir esta ayuda
+// Es el único sitio donde se enseñan: la interfaz no los pinta junto a cada control para no distraer.
 
 import { h } from "../core/dom.js";
 import { store } from "../core/store.js";
@@ -16,6 +18,8 @@ function buildDialog(modules) {
   const rows = [
     ["Espacio", "Pausar o reanudar el flujo de datos"],
     ["g y luego una letra", modules.map((m) => `${m.shortcut} = ${m.title}`).join(", ")],
+    ["/", "Ir al buscador (en Logs)"],
+    ["← →", "Cambiar de subpestaña (con el foco en ellas)"],
     ["?", "Abrir esta ayuda"],
     ["Esc", "Cerrar esta ayuda"],
   ];

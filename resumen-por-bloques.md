@@ -141,6 +141,7 @@ timeline
           : Idiomas ES/EN · pestaña Resumen
     13-12 : Rama proyecto-unificado · verificación con ECC (779 pruebas)
           : Refactor de complejidad · interfaz WCAG 2.2 · README guiado
+          : Subpestañas y portada nueva
 ```
 
 ## 4. Backend de Salud: contrato, ejemplo y rutas (Fases 0 y 1)
@@ -266,6 +267,7 @@ flowchart TB
 - **Análisis → refactor:** de 12 a 4 hallazgos de complejidad (máxima de 31 a 16), sin cambiar el comportamiento (las pruebas pasaron de 429 a 462).
 - **Segundo refactor (13-12, informe 4.53):** las 18 funciones con más ramas (13 de Python y 5 de JavaScript) pasan a tablas de despacho y funciones de una sola responsabilidad; Archify ya no encuentra ningún hallazgo de complejidad y las 779 pruebas pasan sin cambios.
 - **Interfaz y usabilidad (13-12, informe 4.53):** escala tipográfica de 7 tamaños (antes 15), controles de al menos 24 px (WCAG 2.2), cabecera compacta en móvil con la pestaña activa visible y `README.md` reescrito como guía de cada pestaña. Se mantuvo el aspecto actual, elegido entre cuatro propuestas.
+- **Subpestañas (13-12, informe 4.54):** cada pestaña muestra una cosa cada vez (Salud, Seguridad UE y Logs en 3-4 subpestañas, Asistente en dos), con su propia dirección (`#salud/laboratorio`); Resumen pasa a ser una portada con una frase de estado, 4 cifras y «Qué mirar ahora»; los atajos de teclado solo se ven con `?`. Ninguna función se quitó.
 - **Deuda de estructura resuelta:** los dos clientes del WebSocket del gNB son ahora uno (`core/gnb_ws.py`). Queda: el Asistente importa esquemas de Seguridad UE.
 - **Verificación con ECC (13-12, informe 4.51):** compilación, `mypy`, `ruff`, pruebas con cobertura (94 %), búsqueda de secretos, navegador a 375 px y cuatro revisiones. Corregido: `POST /modo` sin `proteger()`, enlaces simbólicos en evidencias, carpeta de estado de `lab.sh`, `nemotel.env` limitado a `NEMOTEL_*`, doble aprobación en el Asistente, Direcciones (500 y bloqueo), `?t=` del Mapa, foco y regiones vivas, contraste y desbordamiento en móvil.
 

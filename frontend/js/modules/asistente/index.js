@@ -16,8 +16,9 @@
 import { clear, h } from "../../core/dom.js";
 import { utc } from "../../core/format.js";
 import { icon } from "../../core/icons.js";
-import { panelHead } from "../../shared/panel.js";
+import { pageHead, panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
+import { subpestanas } from "../../shared/subpestanas.js";
 import { asistenteApi } from "./api.js";
 import { marcarDesactualizada, mismoEstado, tarjetaEstado } from "./estado.js";
 import { saludApi } from "../../core/api.js";
@@ -71,7 +72,7 @@ function guardarHilo(id) {
 export default {
   styles: ["css/asistente.css"],
 
-  mount(container, { toast }) {
+  mount(container, { toast, sub: vistaInicial }) {
     let hiloId = leerHilo();
     let disponible = false;
     let ocupado = false;
@@ -130,14 +131,34 @@ export default {
     );
     const listaAuditoria = h("div", { class: "as-aud" });
 
+    // Dos subpestañas (#asistente/<vista>): la conversación a todo el ancho y, aparte, la auditoría
+    const sub = subpestanas({
+      modulo: "asistente",
+      etiqueta: "Secciones del Asistente",
+      vistas: [
+        { id: "conversacion", titulo: "Conversación", icono: "terminal", contenido: [] },
+        { id: "auditoria", titulo: "Auditoría", icono: "shield", contenido: [] },
+      ],
+      // al montar, la auditoría ya se carga abajo; aquí solo se refresca al volver a ella
+      alMostrar: (vista, anterior) => { if (vista === "auditoria" && anterior) cargarAuditoria(); },
+    });
+    const [panelConversacion, panelAuditoria] = sub.paneles;
+
     container.append(
       h(
         "div",
         { class: "as" },
+        pageHead({ id: "as-pagina", title: "Asistente", description: "Pregunta por la red en lenguaje natural. Puede proponer acciones, pero solo se ejecutan si tú las apruebas." }),
+        sub.nav,
+        panelConversacion,
+        panelAuditoria,
+      ),
+    );
+    panelConversacion.append(
         h(
           "section",
           { class: "panel as-chat", "aria-labelledby": "as-titulo" },
-          panelHead({ id: "as-titulo", title: "Asistente", subtitle: subtitulo, iconName: "terminal", right: nueva }),
+          panelHead({ id: "as-titulo", title: "Conversación", subtitle: subtitulo, iconName: "terminal", right: nueva }),
           continuo,
           aviso,
           log,
@@ -145,6 +166,8 @@ export default {
           sugerencias,
           formulario,
         ),
+    );
+    panelAuditoria.append(
         h(
           "section",
           { class: "panel", "aria-labelledby": "as-aud-titulo" },
@@ -156,8 +179,8 @@ export default {
           }),
           listaAuditoria,
         ),
-      ),
     );
+    sub.mostrar(vistaInicial);
 
     // --- Controles -----------------------------------------------------------------------------
 
@@ -533,6 +556,7 @@ export default {
     cargarAuditoria();
 
     return {
+      irA: (vista) => sub.mostrar(vista),
       unmount() {
         abortar.abort();
         clearTimeout(reintento);

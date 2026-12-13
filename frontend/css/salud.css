@@ -6,32 +6,6 @@
   gap: 16px;
 }
 
-.salud__crumbs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.crumbs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  color: var(--text-2);
-  font: 400 var(--fs-sm)/16px var(--font-mono);
-}
-
-.crumbs__sep {
-  color: var(--text-3);
-}
-
-.crumbs__current {
-  color: var(--accent);
-  font-weight: 600;
-}
-
 .crumbs__tools {
   display: flex;
   align-items: center;
