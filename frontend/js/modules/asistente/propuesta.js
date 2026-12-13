@@ -14,6 +14,7 @@ const RIESGO = {
 
 const ESTADO = {
   propuesta: { estado: "nodata", label: "Pendiente de aprobación" },
+  en_curso: { estado: "nodata", label: "En ejecución" },
   aplicada: { estado: "ok", label: "Aplicada" },
   fallida: { estado: "serious", label: "Fallida" },
   rechazada: { estado: "na", label: "Rechazada" },
@@ -26,6 +27,31 @@ const VERIFICACION = {
   error: { estado: "serious", label: "Error" },
   sin_verificar: { estado: "nodata", label: "Sin verificar" },
 };
+
+// Estado de cada paso de un plan de varias acciones (backend: plan.py)
+const PASO = {
+  pendiente: { estado: "na", label: "Pendiente" },
+  en_curso: { estado: "nodata", label: "En curso" },
+  omitido: { estado: "na", label: "Omitido" },
+  fallida: { estado: "serious", label: "Fallido" },
+  ...VERIFICACION,
+};
+
+const insigniaPaso = (estado) =>
+  badge(PASO[estado]?.estado ?? "nodata", { label: PASO[estado]?.label ?? estado, compact: true });
+
+function listaPasos(pasos) {
+  return pasos.map((paso, i) =>
+    h(
+      "li",
+      { class: `as-paso as-paso--${paso.estado}` },
+      h("span", { class: "as-paso__num mono" }, `${i + 1}`),
+      h("span", { class: "as-paso__titulo" }, paso.titulo),
+      insigniaPaso(paso.estado),
+      paso.detalle ? h("span", { class: "as-paso__detalle" }, paso.detalle) : null,
+    ),
+  );
+}
 
 export const insigniaVerificacion = (verificacion) =>
   VERIFICACION[verificacion]
@@ -47,6 +73,8 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
   const estadoEl = h("span", {}, insigniaEstado(propuesta.estado));
   const resultadoEl = h("p", { class: "as-prop__resultado", hidden: !propuesta.resultado }, propuesta.resultado ?? "");
   const verificacionEl = h("p", { class: "as-prop__verificacion", hidden: true, role: "status" });
+  // Un plan: sus pasos, en orden, con el estado de cada uno
+  const pasosEl = propuesta.pasos ? h("ol", { class: "as-prop__pasos", "aria-label": "Pasos del plan" }) : null;
 
   const aprobar = h(
     "button",
@@ -81,7 +109,7 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
   });
   rechazar.addEventListener("click", () => decidir(onRechazar));
 
-  const parametros = Object.entries(propuesta.parametros ?? {});
+  const parametros = Object.entries(propuesta.parametros ?? {}).filter(([clave]) => !(pasosEl && clave === "pasos"));
   const el = h(
     "article",
     { class: `as-prop as-prop--${propuesta.riesgo}`, "aria-label": `Acción propuesta: ${propuesta.titulo}` },
@@ -103,7 +131,14 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
         { class: "as-prop__params mono" },
         parametros.map(([clave, valor]) => [h("dt", {}, clave), h("dd", {}, String(valor))]),
       ),
-    h("p", { class: "as-prop__nota" }, "No se ejecuta nada hasta que lo apruebes. Queda en el registro de auditoría."),
+    pasosEl,
+    h(
+      "p",
+      { class: "as-prop__nota" },
+      pasosEl
+        ? "No se ejecuta nada hasta que lo apruebes. Los pasos van en orden y se comprueba cada uno; si uno falla, no se sigue."
+        : "No se ejecuta nada hasta que lo apruebes. Queda en el registro de auditoría.",
+    ),
     botones,
     resultadoEl,
     verificacionEl,
@@ -113,12 +148,16 @@ export function tarjetaPropuesta(propuesta, { onAprobar, onRechazar }) {
     propuesta = nueva;
     estadoEl.replaceChildren(insigniaEstado(nueva.estado));
     botones.hidden = nueva.estado !== "propuesta";
-    resultadoEl.hidden = !nueva.resultado;
+    resultadoEl.hidden = !nueva.resultado || Boolean(pasosEl); // en un plan ya lo dicen los pasos
     resultadoEl.textContent = nueva.resultado ?? "";
     // ¿Ha surtido efecto? Primero «comprobando…» y después el resultado de la comprobación
     verificacionEl.hidden = !nueva.verificacion;
+    if (pasosEl && nueva.pasos) pasosEl.replaceChildren(...listaPasos(nueva.pasos));
     if (nueva.verificacion === "verificando") {
-      verificacionEl.replaceChildren(icon("clock", { size: 14 }), "Comprobando que ha surtido efecto…");
+      verificacionEl.replaceChildren(
+        icon("clock", { size: 14 }),
+        pasosEl ? "Ejecutando el plan paso a paso…" : "Comprobando que ha surtido efecto…",
+      );
     } else if (nueva.verificacion) {
       verificacionEl.replaceChildren(
         ...[insigniaVerificacion(nueva.verificacion), nueva.verificacion_detalle].filter(Boolean),

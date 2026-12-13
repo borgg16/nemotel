@@ -21,12 +21,12 @@ from typing import Any, Callable, Literal
 from urllib.parse import quote, urlencode
 
 import httpx
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ..seguridad_ue.schemas import AccionLab, Direccion, Protocolo
 from . import diagnostico
 from .continuum import PERFILES
-from .schemas import Propuesta, Riesgo
+from .schemas import PasoPlan, Propuesta, Riesgo
 
 # --- Argumentos -----------------------------------------------------------------------------------
 
@@ -65,6 +65,45 @@ class ArgsLogs(_Args):
         "(registro del UE), seguridad (autenticación), pdu (sesión PDU), rrc, ngap (enlace N2) o acceso "
         "(acceso aleatorio). Si no, déjalo vacío y salen los avisos y errores.",
     )
+
+
+ACCIONES_DE_PLAN = ("controlar_laboratorio", "simular_trafico", "parar_simulacion", "actuar_sobre_ue")
+MAX_PASOS = 6
+
+
+class PasoArgs(_Args):
+    accion: Literal[ACCIONES_DE_PLAN] = Field(  # type: ignore[valid-type]
+        validation_alias=_ACCION, description="La herramienta de acción de este paso."
+    )
+    parametros: dict[str, Any] = Field(
+        default_factory=dict, description="Sus argumentos: los mismos que pide esa herramienta."
+    )
+
+
+class ArgsPlan(_Args):
+    objetivo: str = Field(min_length=3, max_length=120, description="Qué consigue el plan, p. ej. «Levantar el laboratorio».")
+    pasos: list[PasoArgs] = Field(
+        min_length=2,
+        max_length=MAX_PASOS,
+        description=f"Las acciones, en el orden en que se ejecutan (de 2 a {MAX_PASOS}).",
+    )
+
+    @model_validator(mode="after")
+    def _pasos_validos(self):
+        """Cada paso se valida como su herramienta y se guarda normalizado (p. ej. con sus valores por
+        defecto): lo que se aprueba es exactamente lo que se ejecutará."""
+        for i, paso in enumerate(self.pasos, 1):
+            try:
+                _, args = validar(paso.accion, paso.parametros)
+            except ErrorHerramienta as error:
+                raise ValueError(f"paso {i}: {error}") from None
+            paso.parametros = args.model_dump()
+        return self
+
+
+def pasos_de(args: "ArgsPlan") -> list[tuple["Herramienta", _Args]]:
+    """Las herramientas y argumentos validados de cada paso de un plan."""
+    return [validar(p.accion, p.parametros) for p in args.pasos]
 
 
 class ArgsUE(_Args):
@@ -243,6 +282,23 @@ HERRAMIENTAS: list[Herramienta] = [
     ),
     # Acciones: solo se proponen
     Herramienta(
+        "plan_de_acciones",
+        "accion",
+        "PROPONE un plan de VARIAS acciones seguidas cuando lo que pide el operador las necesita (p. ej. "
+        "levantar el laboratorio: iniciar_core, iniciar_gnb e iniciar_ue; o pararlo entero: parar_ue, "
+        "parar_gnb y parar_core). Cada paso es una de las herramientas de acción (controlar_laboratorio, "
+        "simular_trafico, parar_simulacion, actuar_sobre_ue) con sus parámetros. Al aprobarlo, se ejecutan "
+        "en orden y se comprueba cada uno; si uno falla, no se sigue. Para una sola acción, usa su "
+        "herramienta. No lo ejecuta: muestra una tarjeta para que el operador lo apruebe.",
+        ArgsPlan,
+        lambda a: "",  # no tiene ruta propia: se ejecuta paso a paso (plan.py)
+        titulo=lambda a: f"Plan: {a.objetivo} ({len(a.pasos)} pasos)",
+        riesgo=lambda a: max((h.riesgo(x) for h, x in pasos_de(a)), key=list(Riesgo).index),
+        revertible=False,
+        revisar="revisar_plan",
+        perfil="avanzado",
+    ),
+    Herramienta(
         "controlar_laboratorio",
         "accion",
         "PROPONE arrancar, parar, detener o reiniciar el core, el gNB o el UE del laboratorio. Úsala siempre que el "
@@ -314,13 +370,22 @@ def validar(nombre: str, args: dict | None) -> tuple[Herramienta, _Args]:
 def esquema(herramienta: Herramienta) -> dict:
     """La herramienta en el formato de «function calling» que entienden Ollama y LangChain."""
     parametros = herramienta.args.model_json_schema()
-    parametros.pop("title", None)
-    for propiedad in parametros.get("properties", {}).values():
-        propiedad.pop("title", None)
+    # Todo en línea: sin $defs ni $ref (los modelos pequeños no siempre los resuelven) y sin «title»
+    parametros = _en_linea(parametros, parametros.pop("$defs", {}))
     return {
         "type": "function",
         "function": {"name": herramienta.nombre, "description": herramienta.descripcion, "parameters": parametros},
     }
+
+
+def _en_linea(nodo: Any, definiciones: dict) -> Any:
+    if isinstance(nodo, list):
+        return [_en_linea(n, definiciones) for n in nodo]
+    if not isinstance(nodo, dict):
+        return nodo
+    if "$ref" in nodo:
+        return _en_linea(definiciones[nodo["$ref"].rsplit("/", 1)[-1]], definiciones)
+    return {k: _en_linea(v, definiciones) for k, v in nodo.items() if k != "title"}
 
 
 def admite(perfil_nivel: str, perfil_herramienta: str) -> bool:
@@ -510,7 +575,13 @@ def proponer(
     herramienta: Herramienta, args: _Args, propuesta_id: str, hilo_id: str, aviso: str | None = None
 ) -> Propuesta:
     assert herramienta.tipo == "accion" and herramienta.titulo and herramienta.riesgo
+    pasos = (
+        [PasoPlan(herramienta=h.nombre, titulo=h.titulo(a), parametros=a.model_dump()) for h, a in pasos_de(args)]
+        if isinstance(args, ArgsPlan)
+        else None
+    )
     return Propuesta(
+        pasos=pasos,
         aviso=aviso,
         id=propuesta_id,
         hilo_id=hilo_id,
@@ -543,6 +614,19 @@ async def revisar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _A
     if not herramienta.revisar:
         return Revision(True)
     return await globals()[herramienta.revisar](cliente, args, anteriores)
+
+
+async def revisar_plan(cliente: httpx.AsyncClient, args: ArgsPlan, anteriores: list[str]) -> Revision:
+    """Cada paso pasa la misma comprobación que si se propusiera solo (p. ej. la acción sobre un UE debe
+    ser la recomendada); si uno no procede, no hay tarjeta y el modelo recibe el motivo."""
+    avisos = []
+    for i, (herramienta, paso) in enumerate(pasos_de(args), 1):
+        revision = await revisar(cliente, herramienta, paso, anteriores)
+        if not revision.procede:
+            return Revision(False, mensaje=f"Paso {i} ({herramienta.titulo(paso)}): {revision.mensaje}")
+        if revision.aviso:
+            avisos.append(f"Paso {i}: {revision.aviso}")
+    return Revision(True, aviso=" ".join(avisos) or None)
 
 
 async def revisar_accion_ue(cliente: httpx.AsyncClient, args: ArgsAccionUE, anteriores: list[str]) -> Revision:

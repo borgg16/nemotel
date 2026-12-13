@@ -329,6 +329,10 @@ export default {
             actual = null;
             anadirTarjeta(ev.propuesta);
             break;
+          case "plan":
+            // Un plan en ejecución: el estado de cada paso según avanza
+            tarjetas.get(ev.propuesta.id)?.actualizar(ev.propuesta);
+            break;
           case "verificacion":
             // Comprobación del efecto de la acción aprobada: «comprobando…» y después el resultado
             tarjetas.get(ev.propuesta.id)?.actualizar(ev.propuesta);

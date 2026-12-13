@@ -163,6 +163,7 @@ ofrecen cuando responde un nivel avanzado:
 |---|---|---|
 | Consultar Salud y Seguridad UE, acciones con aprobación | ✓ | ✓ |
 | Diagnóstico con los logs (`diagnosticar_logs`) | ✓ | ✓ |
+| **Planes de varias acciones** (`plan_de_acciones`): p. ej. levantar o parar el laboratorio entero, en orden y verificando cada paso | — | ✓ |
 | **Informe de turno** (`informe_turno`): estado, incidencias, seguridad, acciones y decisiones y recomendaciones de las últimas 1-24 h | — | ✓ |
 
 - El modelo de cada nivel solo recibe las herramientas de su perfil: Edge ni siquiera ve las avanzadas. Si
@@ -233,7 +234,8 @@ y muestra el estado nuevo, con la sugerencia de volver a preguntar.
 
 ## Herramientas
 
-- **Avanzadas** (solo niveles de perfil avanzado): `informe_turno`, que reúne los datos del informe de turno.
+- **Avanzadas** (solo niveles de perfil avanzado): `informe_turno`, que reúne los datos del informe de turno, y
+  `plan_de_acciones`, que propone varias acciones seguidas (ver abajo).
 - **Consulta** (se ejecutan solas):
   - `salud`: todo lo que muestra la pestaña Salud, con la ventana de tiempo que se pida (`15m`, `1h`,
     `24h` o `live`) y las tendencias resumidas.
@@ -245,6 +247,24 @@ y muestra el estado nuevo, con la sugerencia de volver a preguntar.
 
 Para añadir una, se añade una entrada a `HERRAMIENTAS` en `herramientas.py` con su modelo de
 argumentos. El resto (esquema para el modelo, validación, interfaz) sale solo.
+
+## Planes de varias acciones
+
+Con un nivel avanzado, «levanta todo el laboratorio» o «detén todo el laboratorio» se proponen como **un
+plan** (`plan_de_acciones`): una sola tarjeta con los pasos en orden (p. ej. iniciar el core, el gNB y el
+UE). Cada paso es una de las acciones de siempre, con sus parámetros, y se valida como si se propusiera
+sola; también su comprobación previa (la acción sobre un UE debe ser la recomendada). El riesgo del plan es
+el del paso más arriesgado.
+
+Al aprobarlo (`plan.py`), los pasos se ejecutan en orden y **cada uno se verifica** antes de pasar al
+siguiente (ver «Verificación del efecto»): no se inicia el gNB si el core no ha llegado a arrancar. Si un
+paso falla, termina con error o no se ve su efecto, el plan se detiene y los que quedan se marcan como
+omitidos. La tarjeta muestra el estado de cada paso según avanza (evento `plan`), y el resultado, paso a
+paso, queda en la auditoría (columna `pasos`) y lo explica el modelo.
+
+El plan se ejecuta en una tarea aparte: si se corta la conexión, no se queda a medias, y al aprobar de
+nuevo se usa el resultado guardado. Un nivel básico no recibe la herramienta (y si la pidiera, el código la
+rechaza): propone las acciones de una en una.
 
 ## Diagnóstico con los logs
 

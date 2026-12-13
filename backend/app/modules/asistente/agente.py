@@ -336,7 +336,7 @@ class Asistente:
         artefactos: dict[str, dict] = {}
 
         async with cliente_interno(self._app) as cliente:
-            propuesta = await self._revisar_accion(cliente, llamadas, anteriores, hilo_id, salida)
+            propuesta = await self._revisar_accion(cliente, llamadas, anteriores, hilo_id, salida, perfil)
             await self._ejecutar_lecturas(cliente, llamadas, propuesta, salida, perfil, artefactos)
 
         # El artefacto viaja con el resultado, pero no se envía al modelo (solo a la interfaz)
@@ -348,7 +348,7 @@ class Asistente:
         return {"messages": mensajes, "propuesta": propuesta}
 
     @staticmethod
-    async def _revisar_accion(cliente, llamadas, anteriores, hilo_id, salida) -> dict | None:
+    async def _revisar_accion(cliente, llamadas, anteriores, hilo_id, salida, perfil="avanzado") -> dict | None:
         """La acción pedida, si procede, como propuesta; si no, el motivo queda en `salida`."""
         acciones = [c for c in llamadas if (h := POR_NOMBRE.get(c["name"])) and h.tipo == "accion"]
         for sobrante in acciones[1:]:
@@ -360,6 +360,9 @@ class Asistente:
             herramienta, args = validar(llamada["name"], llamada["args"])
         except ErrorHerramienta as error:
             salida[llamada["id"]] = str(error)
+            return None
+        if not admite(perfil, herramienta.perfil):
+            salida[llamada["id"]] = _solo_avanzado(herramienta.nombre)
             return None
         revision = await revisar(cliente, herramienta, args, anteriores)
         if not revision.procede:
@@ -380,10 +383,7 @@ class Asistente:
                 salida[llamada["id"]] = str(error)
                 continue
             if not admite(perfil, herramienta.perfil):
-                salida[llamada["id"]] = (
-                    f"«{herramienta.nombre}» necesita un nivel avanzado del continuo (Cloud o Fog), y ahora "
-                    "responde un nivel básico. Díselo al operador y ofrece lo que sí puedes hacer."
-                )
+                salida[llamada["id"]] = _solo_avanzado(herramienta.nombre)
                 continue
             salida[llamada["id"]], artefacto = await consultar(cliente, herramienta, args)
             if artefacto:
@@ -624,6 +624,13 @@ class _Traductor:
                 f"{metadatos.get('recorte')}. Aquí la sigues viendo completa."
             ),
         }
+
+
+def _solo_avanzado(nombre: str) -> str:
+    return (
+        f"«{nombre}» necesita un nivel avanzado del continuo (Cloud o Fog), y ahora responde un nivel "
+        "básico. Díselo al operador y ofrece lo que sí puedes hacer."
+    )
 
 
 def explicar_error(error: Exception, ajustes: AjustesAsistente) -> str:

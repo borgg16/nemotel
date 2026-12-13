@@ -163,4 +163,4 @@ def nota_basico(avanzadas: str) -> str:
     )
 
 
-FUNCIONES_AVANZADAS = "el informe de turno"
+FUNCIONES_AVANZADAS = "el informe de turno y los planes de varias acciones"

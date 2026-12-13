@@ -2419,3 +2419,11 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - **Diagnóstico:** herramienta `diagnosticar_logs` (perfil básico) sobre `/api/logs/fuentes` y `/eventos`: avisos y errores agrupados o la secuencia de un procedimiento, el resumen de los UEs y las posibles causas de los problemas conocidos, que reconoce el código (`diagnostico.py`, `PISTAS`).
 - **Evaluación:** casos `logs` y `autenticacion`; Cloud y Edge, 2/2 cada uno, en unos 4-8 s.
 - **Pruebas:** 736 pasan (con una terminal disponible).
+
+### 2026-12-13 · Planes de varias acciones
+
+- **Función avanzada** `plan_de_acciones`: «levanta todo el laboratorio» o «detén todo el laboratorio» se proponen en una sola tarjeta con los pasos en orden. Cada paso se valida y se revisa como una acción suelta y se guarda normalizado (lo que se aprueba es lo que se ejecuta).
+- **Ejecución** (`plan.py`): en orden, verificando cada paso; si uno falla o no se ve su efecto, el plan se detiene y el resto queda omitido. Corre en una tarea aparte (no se queda a medias si se corta la conexión). La tarjeta muestra el estado de cada paso y queda en la auditoría.
+- **Arreglos de paso:** el perfil del nivel ahora también se comprueba en las acciones (antes solo en las lecturas), y los esquemas de las herramientas se envían sin `$defs`/`$ref`.
+- **Con los modelos:** Cloud propone el plan en el orden correcto (levantar: core → gNB → UE; detener: UE → gNB → core); Edge propone las acciones de una en una. «Para todo el laboratorio» es ambiguo («para» como preposición) y Cloud respondió con el estado.
+- **Pruebas:** 745 pasan (con una terminal disponible).

@@ -37,6 +37,7 @@ class Riesgo(str, Enum):
 
 class EstadoPropuesta(str, Enum):
     propuesta = "propuesta"    # esperando al operador
+    en_curso = "en_curso"      # aprobada y ejecutándose (un plan de varios pasos)
     rechazada = "rechazada"
     aplicada = "aplicada"      # aprobada y ejecutada con éxito
     fallida = "fallida"        # aprobada, pero la ejecución devolvió error
@@ -45,6 +46,17 @@ class EstadoPropuesta(str, Enum):
 class MensajeChat(BaseModel):
     texto: str = Field(min_length=1, max_length=4000)
     hilo_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class PasoPlan(BaseModel):
+    """Un paso de un plan de varias acciones (herramienta plan_de_acciones)."""
+
+    herramienta: str
+    titulo: str
+    parametros: dict[str, Any]
+    # pendiente | en_curso | verificada | sin_verificar | no_verificada | error | fallida | omitido
+    estado: str = "pendiente"
+    detalle: str | None = None
 
 
 class Propuesta(BaseModel):
@@ -63,6 +75,7 @@ class Propuesta(BaseModel):
     # Tras ejecutarla: si se ve su efecto (verificacion.py)
     verificacion: str | None = None  # verificando | verificada | no_verificada | error | sin_verificar
     verificacion_detalle: str | None = None
+    pasos: list[PasoPlan] | None = None  # solo en un plan: sus acciones, en orden, con su estado
 
 
 class Decision(BaseModel):

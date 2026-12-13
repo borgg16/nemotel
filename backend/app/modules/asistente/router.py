@@ -34,7 +34,8 @@ from ...core.config import get_settings
 from ...core.seguridad import proteger
 from .ajustes import get_ajustes
 from .auditoria import Auditoria as BaseDeDatos
-from .herramientas import HERRAMIENTAS, ErrorHerramienta, cliente_interno, ejecutar, validar
+from .herramientas import HERRAMIENTAS, ErrorHerramienta, cliente_interno, ejecutar, pasos_de, validar
+from .plan import ResultadoPlan, ejecutar_plan, resumir
 from .verificacion import verificar
 from .schemas import (
     Auditoria,
@@ -45,6 +46,8 @@ from .schemas import (
     Herramienta,
     Hilo,
     MensajeChat,
+    PasoPlan,
+    Propuesta,
 )
 
 _precarga = None  # estado de la precarga del modelo de Edge local (continuum.EstadoPrecarga)
@@ -276,6 +279,8 @@ async def aprobar(
     proteger(request)
     pendiente = await _pendiente_o_409(asistente, hilo_id, decision.propuesta_id)
     _en_curso.add(pendiente.id)
+    if pendiente.herramienta == "plan_de_acciones":
+        return _aprobar_plan(hilo_id, pendiente, request, asistente)
     try:
         previa = asistente.auditoria.obtener(pendiente.id)
         if previa and previa.estado in (EstadoPropuesta.aplicada, EstadoPropuesta.fallida):
@@ -335,6 +340,81 @@ async def aprobar(
                 yield evento
         finally:
             _en_curso.discard(pendiente.id)
+
+    return _sse(eventos())
+
+
+_tareas: set[asyncio.Task] = set()  # planes en ejecución (siguen aunque se corte la conexión)
+
+
+def _aprobar_plan(hilo_id: str, pendiente: Propuesta, request: Request, asistente) -> StreamingResponse:
+    """Un plan de varias acciones: los pasos se ejecutan en orden, verificando cada uno (plan.py).
+
+    Se ejecuta en una tarea aparte y no dentro de la respuesta: si se corta la conexión a mitad, el plan
+    no se queda a medias. Al aprobar otra vez, se usa el resultado guardado en la auditoría."""
+    previa = asistente.auditoria.obtener(pendiente.id)
+    en_curso = pendiente.model_copy(update={"estado": EstadoPropuesta.en_curso, "verificacion": "verificando"})
+    cola: asyncio.Queue = asyncio.Queue()
+
+    async def correr() -> Propuesta:
+        try:
+            if previa and previa.estado in (EstadoPropuesta.aplicada, EstadoPropuesta.fallida):
+                return previa  # ya se ejecutó: no se repite
+            asistente.auditoria.guardar(pendiente)
+            asistente.auditoria.decidir(pendiente.id, EstadoPropuesta.en_curso, None)
+            try:
+                _, args = validar(pendiente.herramienta, pendiente.parametros)
+            except ErrorHerramienta as error:
+                pasos, res = [], ResultadoPlan(False, str(error), "error", str(error))
+            else:
+                pasos = [PasoPlan(herramienta=h.nombre, titulo=h.titulo(a), parametros=a.model_dump()) for h, a in pasos_de(args)]
+                try:
+                    async with cliente_interno(request.app) as cliente:
+                        # ejecutar y verificar se buscan aquí (en las pruebas se sustituyen)
+                        async for estado in ejecutar_plan(cliente, args, pasos, ejecutar, verificar):
+                            asistente.auditoria.actualizar_pasos(pendiente.id, estado)
+                            await cola.put([p.model_copy() for p in estado])
+                except Exception as error:  # nunca deja el plan «en curso» para siempre
+                    for p in pasos:
+                        if p.estado in ("pendiente", "en_curso"):
+                            p.estado, p.detalle = "fallida", f"error inesperado: {error}"
+                res = resumir(pasos)
+            estado_final = EstadoPropuesta.aplicada if res.ok else EstadoPropuesta.fallida
+            asistente.auditoria.decidir(pendiente.id, estado_final, res.resultado)
+            asistente.auditoria.verificar(pendiente.id, res.verificacion, res.detalle)
+            asistente.auditoria.actualizar_pasos(pendiente.id, pasos)
+            return pendiente.model_copy(
+                update={
+                    "estado": estado_final,
+                    "resultado": res.resultado,
+                    "verificacion": res.verificacion,
+                    "verificacion_detalle": res.detalle,
+                    "pasos": pasos,
+                }
+            )
+        finally:
+            await cola.put(None)
+
+    tarea = asyncio.create_task(correr())
+    _tareas.add(tarea)
+    tarea.add_done_callback(_tareas.discard)
+    tarea.add_done_callback(lambda _t: _en_curso.discard(pendiente.id))
+
+    async def eventos():
+        yield {"tipo": "plan", "propuesta": en_curso.model_dump(mode="json")}
+        while (pasos := await cola.get()) is not None:
+            yield {"tipo": "plan", "propuesta": en_curso.model_copy(update={"pasos": pasos}).model_dump(mode="json")}
+        final = await tarea
+        yield {"tipo": "resultado", "propuesta": final.model_dump(mode="json")}
+        decision_operador = {
+            "aprobada": True,
+            "ok": final.estado is EstadoPropuesta.aplicada,
+            "resultado": final.resultado,
+            "verificacion": final.verificacion,
+            "verificacion_detalle": final.verificacion_detalle,
+        }
+        async for evento in asistente.reanudar(hilo_id, decision_operador):
+            yield evento
 
     return _sse(eventos())
 

@@ -11,7 +11,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from .schemas import EstadoPropuesta, Propuesta
+from .schemas import EstadoPropuesta, PasoPlan, Propuesta
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS propuestas (
@@ -27,14 +27,19 @@ CREATE TABLE IF NOT EXISTS propuestas (
     resultado TEXT,
     aviso TEXT,                 -- p. ej. acción forzada que las reglas no recomiendan
     verificacion TEXT,          -- verificada | no_verificada | error | sin_verificar
-    verificacion_detalle TEXT
+    verificacion_detalle TEXT,
+    pasos TEXT                  -- JSON: los pasos de un plan con su estado
 );
 """
 
 COLUMNAS = (
     "id, hilo_id, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso, "
-    "verificacion, verificacion_detalle"
+    "verificacion, verificacion_detalle, pasos"
 )
+
+
+def _pasos_json(pasos: list[PasoPlan] | None) -> str | None:
+    return json.dumps([p.model_dump() for p in pasos], ensure_ascii=False) if pasos else None
 
 
 class Auditoria:
@@ -56,7 +61,7 @@ class Auditoria:
             conexion.executescript(ESQUEMA)
             # Bases de datos creadas antes de existir estas columnas
             columnas = {fila[1] for fila in conexion.execute("PRAGMA table_info(propuestas)")}
-            for nueva in ("aviso", "verificacion", "verificacion_detalle"):
+            for nueva in ("aviso", "verificacion", "verificacion_detalle", "pasos"):
                 if nueva not in columnas:
                     conexion.execute(f"ALTER TABLE propuestas ADD COLUMN {nueva} TEXT")
             conexion.commit()
@@ -96,7 +101,7 @@ class Auditoria:
 
     def guardar(self, p: Propuesta) -> None:
         self._ejecutar(
-            f"INSERT OR IGNORE INTO propuestas ({COLUMNAS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT OR IGNORE INTO propuestas ({COLUMNAS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 p.id,
                 p.hilo_id,
@@ -111,6 +116,7 @@ class Auditoria:
                 p.aviso,
                 p.verificacion,
                 p.verificacion_detalle,
+                _pasos_json(p.pasos),
             ),
         )
 
@@ -125,10 +131,13 @@ class Auditoria:
             (estado, detalle, propuesta_id),
         )
 
+    def actualizar_pasos(self, propuesta_id: str, pasos: list[PasoPlan]) -> None:
+        self._ejecutar("UPDATE propuestas SET pasos = ? WHERE id = ?", (_pasos_json(pasos), propuesta_id))
+
     @staticmethod
     def _propuesta(fila: tuple) -> Propuesta:
         (id_, hilo, herramienta, titulo, parametros, riesgo, revertible, estado, ts, resultado, aviso,
-         verificacion, verificacion_detalle) = fila
+         verificacion, verificacion_detalle, pasos) = fila
         return Propuesta(
             id=id_,
             hilo_id=hilo,
@@ -143,6 +152,7 @@ class Auditoria:
             aviso=aviso,
             verificacion=verificacion,
             verificacion_detalle=verificacion_detalle,
+            pasos=json.loads(pasos) if pasos else None,
         )
 
     def obtener(self, propuesta_id: str) -> Propuesta | None:
