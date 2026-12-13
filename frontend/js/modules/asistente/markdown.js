@@ -66,94 +66,119 @@ const celdas = (linea) =>
     .map((c) => c.trim().replace(/\\\|/g, "|"));
 
 /** Texto → [{ tipo: "parrafo"|"titulo"|"lista"|"tabla"|"codigo"|"separador", … }] */
-export function bloques(texto) {
-  const lineas = String(texto ?? "").replace(/\r\n?/g, "\n").split("\n");
-  const salida = [];
-  let parrafo = null;
-  let lista = null;
+const SANGRADA = /^\s{2,}\S/;
 
-  const cerrar = () => {
-    parrafo = null;
-    lista = null;
-  };
-
-  for (let i = 0; i < lineas.length; i++) {
-    const linea = lineas[i];
-
-    if (VALLA.test(linea)) {
-      cerrar();
-      const valla = linea.trim().slice(0, 3);
-      const codigo = [];
-      while (++i < lineas.length && !lineas[i].trim().startsWith(valla)) codigo.push(lineas[i]);
-      salida.push({ tipo: "codigo", texto: codigo.join("\n") });
-      continue;
-    }
-
-    if (!linea.trim()) {
-      parrafo = null;
-      // Una línea en blanco entre elementos no corta la lista (los modelos la ponen a menudo)
-      if (lista && !ELEMENTO.test(lineas[i + 1] ?? "") && !/^\s{2,}\S/.test(lineas[i + 1] ?? "")) lista = null;
-      continue;
-    }
-
-    if (FILA.test(linea) && ALINEACION.test(lineas[i + 1] ?? "")) {
-      cerrar();
-      const tabla = { tipo: "tabla", cabecera: celdas(linea), filas: [] };
-      i++; // la línea de alineación
-      while (i + 1 < lineas.length && FILA.test(lineas[i + 1])) tabla.filas.push(celdas(lineas[++i]));
-      salida.push(tabla);
-      continue;
-    }
-
-    const titulo = linea.match(TITULO);
-    if (titulo) {
-      cerrar();
-      salida.push({ tipo: "titulo", nivel: titulo[1].length, texto: titulo[2] });
-      continue;
-    }
-
-    if (SEPARADOR.test(linea)) {
-      cerrar();
-      salida.push({ tipo: "separador" });
-      continue;
-    }
-
-    const elemento = linea.match(ELEMENTO);
-    if (elemento) {
-      parrafo = null;
-      const sangria = elemento[1].replace(/\t/g, "    ").length;
-      const ordenada = /\d/.test(elemento[2]);
-      const nuevo = { texto: elemento[3], hijos: null };
-      if (lista && sangria >= 2 && lista.elementos.length > 0) {
-        const padre = lista.elementos.at(-1);
-        padre.hijos ??= { tipo: "lista", ordenada, elementos: [] };
-        padre.hijos.elementos.push(nuevo);
-      } else {
-        if (!lista || lista.ordenada !== ordenada) {
-          lista = { tipo: "lista", ordenada, elementos: [] };
-          salida.push(lista);
-        }
-        lista.elementos.push(nuevo);
-      }
-      continue;
-    }
-
-    // Línea sangrada tras un elemento: continúa su texto
-    if (lista && /^\s{2,}\S/.test(linea)) {
-      const ultimo = lista.elementos.at(-1);
-      const destino = ultimo.hijos?.elementos.at(-1) ?? ultimo;
-      destino.texto += "\n" + linea.trim();
-      continue;
-    }
-
-    lista = null;
-    if (!parrafo) {
-      parrafo = { tipo: "parrafo", lineas: [] };
-      salida.push(parrafo);
-    }
-    parrafo.lineas.push(linea.trim());
+/** Analizador de bloques: recorre las líneas y cada tipo de bloque tiene su manejador. */
+class Lector {
+  constructor(lineas) {
+    this.lineas = lineas;
+    this.i = 0;
+    this.salida = [];
+    this.parrafo = null;
+    this.lista = null;
   }
-  return salida;
+
+  siguiente() {
+    return this.lineas[this.i + 1] ?? "";
+  }
+
+  cerrar() {
+    this.parrafo = null;
+    this.lista = null;
+  }
+
+  /** Un bloque que corta cualquier párrafo o lista abiertos. */
+  bloque(nodo) {
+    this.cerrar();
+    this.salida.push(nodo);
+    return true;
+  }
+
+  valla(linea) {
+    if (!VALLA.test(linea)) return false;
+    const valla = linea.trim().slice(0, 3);
+    const codigo = [];
+    while (++this.i < this.lineas.length && !this.lineas[this.i].trim().startsWith(valla)) codigo.push(this.lineas[this.i]);
+    return this.bloque({ tipo: "codigo", texto: codigo.join("\n") });
+  }
+
+  blanco(linea) {
+    if (linea.trim()) return false;
+    this.parrafo = null;
+    // Una línea en blanco entre elementos no corta la lista (los modelos la ponen a menudo)
+    const sigue = ELEMENTO.test(this.siguiente()) || SANGRADA.test(this.siguiente());
+    if (this.lista && !sigue) this.lista = null;
+    return true;
+  }
+
+  tabla(linea) {
+    if (!FILA.test(linea) || !ALINEACION.test(this.siguiente())) return false;
+    const tabla = { tipo: "tabla", cabecera: celdas(linea), filas: [] };
+    this.i++; // la línea de alineación
+    while (this.i + 1 < this.lineas.length && FILA.test(this.lineas[this.i + 1])) tabla.filas.push(celdas(this.lineas[++this.i]));
+    return this.bloque(tabla);
+  }
+
+  titulo(linea) {
+    const titulo = linea.match(TITULO);
+    return !!titulo && this.bloque({ tipo: "titulo", nivel: titulo[1].length, texto: titulo[2] });
+  }
+
+  separador(linea) {
+    return SEPARADOR.test(linea) && this.bloque({ tipo: "separador" });
+  }
+
+  elemento(linea) {
+    const elemento = linea.match(ELEMENTO);
+    if (!elemento) return false;
+    this.parrafo = null;
+    const sangria = elemento[1].replace(/\t/g, "    ").length;
+    const ordenada = /\d/.test(elemento[2]);
+    const nuevo = { texto: elemento[3], hijos: null };
+    if (this.lista && sangria >= 2 && this.lista.elementos.length > 0) {
+      const padre = this.lista.elementos.at(-1);
+      padre.hijos ??= { tipo: "lista", ordenada, elementos: [] };
+      padre.hijos.elementos.push(nuevo);
+      return true;
+    }
+    if (!this.lista || this.lista.ordenada !== ordenada) {
+      this.lista = { tipo: "lista", ordenada, elementos: [] };
+      this.salida.push(this.lista);
+    }
+    this.lista.elementos.push(nuevo);
+    return true;
+  }
+
+  /** Línea sangrada tras un elemento: continúa su texto. */
+  continuacion(linea) {
+    if (!this.lista || !SANGRADA.test(linea)) return false;
+    const ultimo = this.lista.elementos.at(-1);
+    const destino = ultimo.hijos?.elementos.at(-1) ?? ultimo;
+    destino.texto += "\n" + linea.trim();
+    return true;
+  }
+
+  enParrafo(linea) {
+    this.lista = null;
+    if (!this.parrafo) {
+      this.parrafo = { tipo: "parrafo", lineas: [] };
+      this.salida.push(this.parrafo);
+    }
+    this.parrafo.lineas.push(linea.trim());
+    return true;
+  }
+}
+
+// Orden en que se prueban los manejadores: el primero que reconoce la línea se la queda
+const MANEJADORES = ["valla", "blanco", "tabla", "titulo", "separador", "elemento", "continuacion", "enParrafo"];
+
+export function bloques(texto) {
+  const lector = new Lector(String(texto ?? "").replace(/\r\n?/g, "\n").split("\n"));
+  for (; lector.i < lector.lineas.length; lector.i++) {
+    const linea = lector.lineas[lector.i];
+    MANEJADORES.some((nombre) => lector[nombre](linea));
+  }
+  return lector.salida;
 }
 
 // --- DOM -------------------------------------------------------------------------------------------

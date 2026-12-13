@@ -22,6 +22,7 @@ import socket
 import subprocess
 import threading
 import time
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import psutil
@@ -110,62 +111,126 @@ def _ok(condicion: bool | None) -> Estado:
     return Estado.nodata if condicion is None else (Estado.ok if condicion else Estado.nodata)
 
 
+@dataclass(frozen=True)
+class _Plan:
+    """Las direcciones que debería tener el laboratorio, según nemotel.env."""
+
+    host_ip: str
+    core_ip: str
+    ogstun: str
+    subred: str
+    ue_ip: str
+    netns: str
+    contenedor: str
+    ws: object
+    grafana: object
+
+    @classmethod
+    def del_entorno(cls, contenedor: str | None) -> "_Plan":
+        return cls(
+            host_ip=_env("NEMOTEL_HOST_IP", "10.53.1.1"),
+            core_ip=_env("NEMOTEL_CORE_IP", "10.53.1.2"),
+            ogstun=_env("NEMOTEL_UE_GATEWAY", "10.45.1.1"),
+            subred=_env("NEMOTEL_UE_SUBNET", "10.45.0.0/16"),
+            ue_ip=_env("NEMOTEL_UE_IP", "10.45.1.2"),
+            netns=_env("NEMOTEL_UE_NETNS", "ue1"),
+            contenedor=contenedor or _env("NEMOTEL_CORE_CONTAINER", "open5gs_5gc"),
+            ws=urlparse(_env("NEMOTEL_GNB_WS_URL", "ws://172.19.1.1:8001")),
+            grafana=urlparse(_env("NEMOTEL_GRAFANA_URL", "http://127.0.0.1:3300")),
+        )
+
+    @property
+    def ws_puerto(self) -> int:
+        return _puerto(self.ws, 8001)
+
+    @property
+    def grafana_puerto(self) -> int:
+        return _puerto(self.grafana, 3300)
+
+
+@dataclass(frozen=True)
+class _Visto:
+    """Lo que se ha comprobado en el equipo (None: no se pudo comprobar)."""
+
+    equipo: dict[str, str]
+    del_core: set[str] | None
+    ogstun_ips: set[str]
+    ue_ips: set[str] | None
+    ruta: bool | None
+    grafana_ok: bool
+
+
+def _comprobar(c: "Comprobador", plan: _Plan) -> _Visto:
+    """Comprueba el equipo. Mismo orden de siempre: equipo, contenedor, ogstun, UE, ruta y Grafana."""
+    equipo = c.ips_del_equipo()
+    del_core = c.ips_del_contenedor(plan.contenedor)
+    return _Visto(
+        equipo=equipo,
+        del_core=del_core,
+        ogstun_ips=c.ips_de_interfaz_en_contenedor(plan.contenedor, "ogstun") if del_core else set(),
+        ue_ips=c.ips_en_netns(plan.netns, "tun_srsue"),
+        ruta=c.hay_ruta(plan.subred, plan.core_ip),
+        grafana_ok=c.puerto_abierto(plan.grafana.hostname or "127.0.0.1", plan.grafana_puerto),
+    )
+
+
+def _tarjeta_gnb(p: _Plan, v: _Visto, gnb_fresco: bool) -> list[Direccion]:
+    en_equipo = f"interfaz {v.equipo[p.host_ip]}" if p.host_ip in v.equipo else "ninguna interfaz del equipo la tiene"
+    return [
+        _d("N2 y N3 (gNB)", p.host_ip, _ok(p.host_ip in v.equipo), en_equipo),
+        _d("Métricas (WebSocket)", f"{p.ws.hostname}:{p.ws_puerto}", _ok(gnb_fresco),
+           "llegan mensajes del gNB" if gnb_fresco else "sin mensajes recientes del gNB"),
+    ]
+
+
+def _tarjeta_core(p: _Plan, v: _Visto) -> list[Direccion]:
+    core_ok = p.core_ip in v.del_core if v.del_core else None
+    sin_core = f"el contenedor {p.contenedor} no responde (¿parado o sin permiso para docker?)"
+    ogstun_visto = p.ogstun in v.ogstun_ips
+    return [
+        _d("AMF · N2", f"{p.core_ip}:38412/SCTP", _ok(core_ok), p.contenedor if core_ok else sin_core),
+        _d("UPF · N3", f"{p.core_ip}:2152/UDP", _ok(core_ok), "GTP-U" if core_ok else sin_core),
+        _d("UPF · N6 (ogstun)", p.ogstun, _ok(ogstun_visto if v.del_core else None),
+           "puerta de enlace de los UEs" if ogstun_visto else "no se ve ogstun en el contenedor"),
+    ]
+
+
+def _detalle_ue(p: _Plan, ue_ips: set[str] | None) -> str:
+    if ue_ips is None:
+        return "visible con el portal en sudo"
+    return f"espacio de nombres {p.netns}" if p.ue_ip in ue_ips else f"tun_srsue no tiene {p.ue_ip}"
+
+
+def _tarjeta_ues(p: _Plan, v: _Visto) -> list[Direccion]:
+    ue_ok = None if v.ue_ips is None else p.ue_ip in v.ue_ips
+    return [
+        _d("UE (tun_srsue)", p.ue_ip, _ok(ue_ok), _detalle_ue(p, v.ue_ips)),
+        _d("Ruta a los UEs", f"{p.subred} vía {p.core_ip}", _ok(v.ruta),
+           "en la tabla de rutas del equipo" if v.ruta else f"falta: ip route replace {p.subred} via {p.core_ip}"),
+    ]
+
+
+def _tarjeta_host(p: _Plan, v: _Visto) -> list[Direccion]:
+    propias = sorted(
+        ((ip, nombre) for ip, nombre in v.equipo.items() if not ipaddress.ip_address(ip).is_loopback),
+        key=lambda x: ipaddress.ip_address(x[0]),
+    )
+    return [_d(nombre, ip, Estado.ok) for ip, nombre in propias] + [
+        _d("Grafana", f"{p.grafana.hostname}:{p.grafana_puerto}", _ok(v.grafana_ok),
+           "responde" if v.grafana_ok else "no responde")
+    ]
+
+
 def calcular(gnb_fresco: bool, c: Comprobador | None = None, contenedor: str | None = None) -> dict[str, list[Direccion]]:
     """Direcciones por tarjeta (gnb, core, ues, host), cada una con su estado comprobado."""
-    c = c or Comprobador()
-    host_ip = _env("NEMOTEL_HOST_IP", "10.53.1.1")
-    core_ip = _env("NEMOTEL_CORE_IP", "10.53.1.2")
-    ogstun = _env("NEMOTEL_UE_GATEWAY", "10.45.1.1")
-    subred = _env("NEMOTEL_UE_SUBNET", "10.45.0.0/16")
-    ue_ip = _env("NEMOTEL_UE_IP", "10.45.1.2")
-    netns = _env("NEMOTEL_UE_NETNS", "ue1")
-    contenedor = contenedor or _env("NEMOTEL_CORE_CONTAINER", "open5gs_5gc")
-    ws = urlparse(_env("NEMOTEL_GNB_WS_URL", "ws://172.19.1.1:8001"))
-    grafana = urlparse(_env("NEMOTEL_GRAFANA_URL", "http://127.0.0.1:3300"))
-    ws_puerto, grafana_puerto = _puerto(ws, 8001), _puerto(grafana, 3300)
-
-    equipo = c.ips_del_equipo()
-    del_core = c.ips_del_contenedor(contenedor)
-    core_ok = core_ip in del_core if del_core else None
-    ogstun_ips = c.ips_de_interfaz_en_contenedor(contenedor, "ogstun") if del_core else set()
-    ue_ips = c.ips_en_netns(netns, "tun_srsue")
-    ruta = c.hay_ruta(subred, core_ip)
-    grafana_ok = c.puerto_abierto(grafana.hostname or "127.0.0.1", grafana_puerto)
-
-    def en_equipo(ip):
-        return f"interfaz {equipo[ip]}" if ip in equipo else "ninguna interfaz del equipo la tiene"
-
-    sin_core = f"el contenedor {contenedor} no responde (¿parado o sin permiso para docker?)"
-    tarjetas = {
-        "gnb": [
-            _d("N2 y N3 (gNB)", host_ip, _ok(host_ip in equipo), en_equipo(host_ip)),
-            _d("Métricas (WebSocket)", f"{ws.hostname}:{ws_puerto}", _ok(gnb_fresco),
-               "llegan mensajes del gNB" if gnb_fresco else "sin mensajes recientes del gNB"),
-        ],
-        "core": [
-            _d("AMF · N2", f"{core_ip}:38412/SCTP", _ok(core_ok), contenedor if core_ok else sin_core),
-            _d("UPF · N3", f"{core_ip}:2152/UDP", _ok(core_ok), "GTP-U" if core_ok else sin_core),
-            _d("UPF · N6 (ogstun)", ogstun, _ok(ogstun in ogstun_ips if del_core else None),
-               "puerta de enlace de los UEs" if ogstun in ogstun_ips else "no se ve ogstun en el contenedor"),
-        ],
-        "ues": [
-            _d("UE (tun_srsue)", ue_ip, _ok(ue_ip in ue_ips if ue_ips is not None else None),
-               f"espacio de nombres {netns}" if ue_ips is not None and ue_ip in ue_ips
-               else ("visible con el portal en sudo" if ue_ips is None else f"tun_srsue no tiene {ue_ip}")),
-            _d("Ruta a los UEs", f"{subred} vía {core_ip}", _ok(ruta),
-               "en la tabla de rutas del equipo" if ruta else "falta: ip route replace " + f"{subred} via {core_ip}"),
-        ],
-        "host": [
-            _d(nombre_ip[1], nombre_ip[0], Estado.ok)
-            for nombre_ip in sorted(
-                ((ip, nombre) for ip, nombre in equipo.items() if not ipaddress.ip_address(ip).is_loopback),
-                key=lambda x: ipaddress.ip_address(x[0]),
-            )
-        ]
-        + [_d("Grafana", f"{grafana.hostname}:{grafana_puerto}", _ok(grafana_ok),
-              "responde" if grafana_ok else "no responde")],
+    plan = _Plan.del_entorno(contenedor)
+    visto = _comprobar(c or Comprobador(), plan)
+    return {
+        "gnb": _tarjeta_gnb(plan, visto, gnb_fresco),
+        "core": _tarjeta_core(plan, visto),
+        "ues": _tarjeta_ues(plan, visto),
+        "host": _tarjeta_host(plan, visto),
     }
-    return tarjetas
 
 
 class Direcciones:

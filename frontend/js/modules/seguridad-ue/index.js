@@ -71,6 +71,57 @@ async function load() {
   return { panorama, modo, control, historial };
 }
 
+// Columnas de la tabla de UEs: [texto, clase]
+const COLUMNAS = [
+  ["UE"],
+  ["IP / DNN"],
+  ["Riesgo"],
+  ["Seguridad"],
+  ["Subida / bajada", "num-col"],
+  ["Registros / min", "num-col"],
+  ["Recomendación"],
+];
+
+function celdaIp(ue) {
+  return h(
+    "td",
+    {},
+    h("div", { class: "mono" }, ue.ip ?? "Sin IP"),
+    h("div", { class: "cell-sub" }, ue.dnn ? `DNN ${ue.dnn}` : "Sin sesión PDU"),
+  );
+}
+
+function celdaSeguridad(ue) {
+  return h(
+    "td",
+    {},
+    badge(ue.estado, { label: SEGURIDAD[ue.seguridad] ?? ue.seguridad, compact: true }),
+    ue.limitado && h("div", { class: "cell-sub" }, "Subida limitada"),
+  );
+}
+
+function celdaCaudal(ue) {
+  return h(
+    "td",
+    { class: "num-col" },
+    h("div", { class: "mono num" }, `${mbps(ue.ul_mbps)} / ${mbps(ue.dl_mbps)}`),
+    // La proporción solo se destaca cuando el backend la ha marcado como exceso
+    ue.factores.some((f) => f.id === "exceso_ul") && h("div", { class: "cell-sub" }, `subida ×${fmt1(ue.ratio_ul)} lo habitual`),
+  );
+}
+
+function celdaRegistros(ue) {
+  const texto = typeof ue.registros_ultimo_min === "number"
+    ? `${ue.registros_ultimo_min} (${ue.fallos_registro_ultimo_min ?? 0} fallidos)`
+    : "—";
+  return h("td", { class: "num-col mono num" }, texto);
+}
+
+function celdaRecomendacion(rec) {
+  if (!rec) return h("td", {}, h("span", { class: "muted mono" }, "Ninguna"));
+  return h("td", {}, h("div", { class: "mono" }, ACCION[rec.accion] ?? rec.accion), h("div", { class: "cell-sub" }, TRAMITE[rec.tramite] ?? rec.tramite));
+}
+
 export default {
   id: "seguridad-ue",
   title: "Seguridad UE",
@@ -208,66 +259,6 @@ export default {
         return;
       }
 
-      const rows = p.ues.map((ue) => {
-        const selected = ue.id === local.selected;
-        const rec = ue.recomendacion;
-        return h(
-          "tr",
-          { class: `row--${ue.estado}${selected ? " su-row--selected" : ""}`, "aria-selected": String(selected) },
-          h(
-            "th",
-            { scope: "row" },
-            h(
-              "button",
-              {
-                type: "button",
-                class: "su-ue",
-                "data-ue": ue.id,
-                "aria-pressed": String(selected),
-                onClick: () => select(ue.id, true),
-              },
-              ueName(ue),
-            ),
-            h("div", { class: "cell-sub" }, ue.imsi ? `IMSI ${ue.imsi}` : "IMSI desconocido"),
-          ),
-          h(
-            "td",
-            {},
-            h("div", { class: "mono" }, ue.ip ?? "Sin IP"),
-            h("div", { class: "cell-sub" }, ue.dnn ? `DNN ${ue.dnn}` : "Sin sesión PDU"),
-          ),
-          riskCell(ue),
-          h(
-            "td",
-            {},
-            badge(ue.estado, { label: SEGURIDAD[ue.seguridad] ?? ue.seguridad, compact: true }),
-            ue.limitado && h("div", { class: "cell-sub" }, "Subida limitada"),
-          ),
-          h(
-            "td",
-            { class: "num-col" },
-            h("div", { class: "mono num" }, `${mbps(ue.ul_mbps)} / ${mbps(ue.dl_mbps)}`),
-            // La proporción solo se destaca cuando el backend la ha marcado como exceso
-            ue.factores.some((f) => f.id === "exceso_ul") &&
-              h("div", { class: "cell-sub" }, `subida ×${fmt1(ue.ratio_ul)} lo habitual`),
-          ),
-          h(
-            "td",
-            { class: "num-col mono num" },
-            typeof ue.registros_ultimo_min === "number"
-              ? `${ue.registros_ultimo_min} (${ue.fallos_registro_ultimo_min ?? 0} fallidos)`
-              : "—",
-          ),
-          h(
-            "td",
-            {},
-            rec
-              ? [h("div", { class: "mono" }, ACCION[rec.accion] ?? rec.accion), h("div", { class: "cell-sub" }, TRAMITE[rec.tramite] ?? rec.tramite)]
-              : h("span", { class: "muted mono" }, "Ninguna"),
-          ),
-        );
-      });
-
       tablePanel.append(
         h(
           "div",
@@ -275,24 +266,34 @@ export default {
           h(
             "table",
             { class: "data su-table", "aria-labelledby": "su-ues-titulo" },
-            h(
-              "thead",
-              {},
-              h(
-                "tr",
-                {},
-                h("th", { scope: "col" }, "UE"),
-                h("th", { scope: "col" }, "IP / DNN"),
-                h("th", { scope: "col" }, "Riesgo"),
-                h("th", { scope: "col" }, "Seguridad"),
-                h("th", { scope: "col", class: "num-col" }, "Subida / bajada"),
-                h("th", { scope: "col", class: "num-col" }, "Registros / min"),
-                h("th", { scope: "col" }, "Recomendación"),
-              ),
-            ),
-            h("tbody", {}, rows),
+            h("thead", {}, h("tr", {}, COLUMNAS.map(([texto, clase]) => h("th", { scope: "col", class: clase }, texto)))),
+            h("tbody", {}, p.ues.map(ueRow)),
           ),
         ),
+      );
+    }
+
+    function ueRow(ue) {
+      const selected = ue.id === local.selected;
+      return h(
+        "tr",
+        { class: `row--${ue.estado}${selected ? " su-row--selected" : ""}`, "aria-selected": String(selected) },
+        h(
+          "th",
+          { scope: "row" },
+          h(
+            "button",
+            { type: "button", class: "su-ue", "data-ue": ue.id, "aria-pressed": String(selected), onClick: () => select(ue.id, true) },
+            ueName(ue),
+          ),
+          h("div", { class: "cell-sub" }, ue.imsi ? `IMSI ${ue.imsi}` : "IMSI desconocido"),
+        ),
+        celdaIp(ue),
+        riskCell(ue),
+        celdaSeguridad(ue),
+        celdaCaudal(ue),
+        celdaRegistros(ue),
+        celdaRecomendacion(ue.recomendacion),
       );
     }
 

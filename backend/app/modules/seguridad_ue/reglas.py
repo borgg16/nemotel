@@ -224,6 +224,50 @@ def _tramite(accion: Accion, modo: Modo) -> Tramite:
     return Tramite.automatica
 
 
+# (¿se aplica?, acción, motivo), de más a menos grave: gana la primera que se aplica.
+# Cada condición recibe (seguridad, riesgo, limitado).
+_RECOMENDACIONES = [
+    (lambda s, r, lim: s is EstadoSeguridad.bloqueado,
+     Accion.liberar, "El UE está bloqueado. Libéralo solo cuando se haya revisado la causa."),
+    (lambda s, r, lim: s is EstadoSeguridad.sospechoso and r is not None and r >= RIESGO_CRITICO,
+     Accion.bloquear, "Riesgo crítico: aislar el UE para proteger la celda y el core."),
+    (lambda s, r, lim: lim and s is EstadoSeguridad.sospechoso,
+     Accion.bloquear, "Sigue siendo sospechoso con la subida limitada: aislar el UE."),
+    # El límite le impide superar el umbral de subida: lo siguiente es quitarlo tras revisarlo
+    (lambda s, r, lim: lim,
+     Accion.liberar, "Tiene la subida limitada. Quita el límite cuando se haya revisado el UE."),
+    (lambda s, r, lim: s is EstadoSeguridad.sospechoso,
+     Accion.limitar, "Riesgo alto: limitar su caudal mientras se investiga."),
+    (lambda s, r, lim: s is EstadoSeguridad.observacion,
+     Accion.vigilar, "Riesgo moderado: vigilar su evolución."),
+]
+
+
+def _accion_recomendada(
+    seguridad: EstadoSeguridad, riesgo: int | None, limitado: bool
+) -> tuple[Accion, str] | None:
+    """Qué hacer con el UE y por qué (None: nada que recomendar)."""
+    return next(
+        ((accion, motivo) for aplica, accion, motivo in _RECOMENDACIONES if aplica(seguridad, riesgo, limitado)),
+        None,
+    )
+
+
+def _por_que_no_se_puede(
+    accion: Accion, modo: Modo, disponibles: frozenset[Accion], motivo_no_disponible: str, controlable: bool
+) -> str | None:
+    """El primer motivo por el que la acción no se puede ejecutar desde NEMOTEL, o None si se puede."""
+    if modo is Modo.avisar:
+        return NOTA_MODO_AVISAR
+    if not disponibles:
+        return motivo_no_disponible
+    if not controlable:
+        return NOTA_NO_CONTROLABLE
+    if accion not in disponibles:
+        return NOTA_NO_DISPONIBLE
+    return None
+
+
 def _recomendacion(
     seguridad: EstadoSeguridad,
     riesgo: int | None,
@@ -233,37 +277,18 @@ def _recomendacion(
     limitado: bool = False,
     controlable: bool = False,
 ) -> Recomendacion | None:
-    critico = seguridad is EstadoSeguridad.sospechoso and riesgo is not None and riesgo >= RIESGO_CRITICO
-    if seguridad is EstadoSeguridad.bloqueado:
-        accion, motivo = Accion.liberar, "El UE está bloqueado. Libéralo solo cuando se haya revisado la causa."
-    elif critico:
-        accion, motivo = Accion.bloquear, "Riesgo crítico: aislar el UE para proteger la celda y el core."
-    elif limitado and seguridad is EstadoSeguridad.sospechoso:
-        accion, motivo = Accion.bloquear, "Sigue siendo sospechoso con la subida limitada: aislar el UE."
-    elif limitado:
-        # El límite le impide superar el umbral de subida: lo siguiente es quitarlo tras revisarlo
-        accion, motivo = Accion.liberar, "Tiene la subida limitada. Quita el límite cuando se haya revisado el UE."
-    elif seguridad is EstadoSeguridad.sospechoso:
-        accion, motivo = Accion.limitar, "Riesgo alto: limitar su caudal mientras se investiga."
-    elif seguridad is EstadoSeguridad.observacion:
-        accion, motivo = Accion.vigilar, "Riesgo moderado: vigilar su evolución."
-    else:
+    recomendada = _accion_recomendada(seguridad, riesgo, limitado)
+    if recomendada is None:
         return None
+    accion, motivo = recomendada
     tramite = _tramite(accion, modo)
     if accion is Accion.vigilar:
         return Recomendacion(accion=accion, motivo=motivo, tramite=tramite)
-    if modo is Modo.avisar:
-        ejecutable, nota = False, NOTA_MODO_AVISAR
-    elif not disponibles:
-        ejecutable, nota = False, motivo_no_disponible
-    elif not controlable:
-        ejecutable, nota = False, NOTA_NO_CONTROLABLE
-    elif accion not in disponibles:
-        ejecutable, nota = False, NOTA_NO_DISPONIBLE
-    else:
-        ejecutable = True
-        nota = NOTA_AUTOMATICO if modo is Modo.automatico else NOTA_APROBACION
-    return Recomendacion(accion=accion, motivo=motivo, tramite=tramite, ejecutable=ejecutable, nota=nota)
+    impedimento = _por_que_no_se_puede(accion, modo, disponibles, motivo_no_disponible, controlable)
+    if impedimento is not None:
+        return Recomendacion(accion=accion, motivo=motivo, tramite=tramite, ejecutable=False, nota=impedimento)
+    nota = NOTA_AUTOMATICO if modo is Modo.automatico else NOTA_APROBACION
+    return Recomendacion(accion=accion, motivo=motivo, tramite=tramite, ejecutable=True, nota=nota)
 
 
 def evaluar(

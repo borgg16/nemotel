@@ -98,24 +98,33 @@ class ClienteGnbWs:
                 pass
 
     def _bucle(self) -> None:
+        """Conecta, escucha hasta que se corta y reintenta con espera creciente (se reinicia al conectar)."""
         espera = self._espera_inicial
         while not self._parar.is_set():
             try:
-                with self._conectar(self.url, open_timeout=5, close_timeout=2) as ws:
-                    self._conectado = True
-                    espera = self._espera_inicial
-                    ws.send(json.dumps({"cmd": "metrics_subscribe"}))
-                    while not self._parar.is_set():
-                        try:
-                            crudo = ws.recv(timeout=10)
-                        except TimeoutError:
-                            continue  # el gNB está callado: los datos envejecen y se verán como «sin datos»
-                        self.repartir(json.loads(crudo))
+                self._escuchar()
             except Exception:
                 pass  # sin conexión, conexión cerrada o un mensaje que no es JSON: se reintenta
+            if self._conectado:
+                espera = self._espera_inicial  # llegó a conectar: la siguiente espera vuelve a ser la corta
             self._conectado = False
             self._parar.wait(espera)
             espera = min(espera * 2, self._espera_maxima)
+
+    def _escuchar(self) -> None:
+        """Una conexión: se suscribe a las métricas y reparte cada mensaje hasta que se pide parar."""
+        with self._conectar(self.url, open_timeout=5, close_timeout=2) as ws:
+            self._conectado = True
+            ws.send(json.dumps({"cmd": "metrics_subscribe"}))
+            while not self._parar.is_set():
+                self._recibir(ws)
+
+    def _recibir(self, ws) -> None:
+        try:
+            crudo = ws.recv(timeout=10)
+        except TimeoutError:
+            return  # el gNB está callado: los datos envejecen y se verán como «sin datos»
+        self.repartir(json.loads(crudo))
 
 
 _clientes: dict[str, ClienteGnbWs] = {}

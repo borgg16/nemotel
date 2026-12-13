@@ -192,33 +192,48 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
     selCapa.value = local.capa;
   }
 
-  function pintar(datos) {
-    local.datos = datos;
-    const total = Object.values(datos.recuento).reduce((a, b) => a + b, 0) - (datos.recuento.debug ?? 0);
+  function pintarContadores(recuento) {
+    const total = Object.values(recuento).reduce((a, b) => a + b, 0) - (recuento.debug ?? 0);
     contadores.todos.textContent = entero(total);
-    for (const n of ["critical", "serious", "warning", "info"]) contadores[n].textContent = entero(datos.recuento[n] ?? 0);
-    pintarCapas(datos.capas);
+    for (const n of ["critical", "serious", "warning", "info"]) contadores[n].textContent = entero(recuento[n] ?? 0);
+  }
 
+  /** El resumen que lee el lector de pantalla: cuántos eventos o grupos y con qué filtro. */
+  function textoResumen(datos) {
     const filtro = estado.filtro?.logs ? ` · filtro «${estado.filtro.nombre}»` : "";
     const agrup = local.agrupar ? " grupos" : " eventos";
-    decir(datos.truncado
+    return datos.truncado
       ? `${entero(datos.eventos.length)} de ${entero(datos.coincidencias)}${agrup}${filtro} · los más recientes`
-      : `${entero(datos.coincidencias)}${agrup}${filtro}`);
-    pintarLecturas(datos.lecturas);
+      : `${entero(datos.coincidencias)}${agrup}${filtro}`;
+  }
 
-    // Sin cambios, no se repinta: el foco, la posición del scroll y el lector de pantalla no se alteran
-    const clave = datos.eventos.map((e) => `${e.id}:${e.repeticiones}`).join("|") || `vacio:${Boolean(local.nivel || local.q || local.capa || estado.filtro)}`;
-    if (lista.dataset.key === clave) return;
-    lista.dataset.key = clave;
+  /** Sin cambios, no se repinta: el foco, la posición del scroll y el lector de pantalla no se alteran. */
+  function claveDe(eventos) {
+    const filtrando = Boolean(local.nivel || local.q || local.capa || estado.filtro);
+    return eventos.map((e) => `${e.id}:${e.repeticiones}`).join("|") || `vacio:${filtrando}`;
+  }
+
+  function pintarEventos(eventos) {
     const enfocado = document.activeElement?.closest?.(".lg-fila")?.dataset.id;
     clear(lista);
-    if (datos.eventos.length === 0) {
-      lista.append(h("li", { class: "lg-vacio" }, vacio()));
-    } else {
+    if (eventos.length === 0) lista.append(h("li", { class: "lg-vacio" }, vacio()));
+    else {
       const n = nombres();
-      lista.append(...datos.eventos.map((ev) => fila(ev, n)));
+      lista.append(...eventos.map((ev) => fila(ev, n)));
     }
     if (enfocado) lista.querySelector(`[data-id="${CSS.escape(enfocado)}"]`)?.focus();
+  }
+
+  function pintar(datos) {
+    local.datos = datos;
+    pintarContadores(datos.recuento);
+    pintarCapas(datos.capas);
+    decir(textoResumen(datos));
+    pintarLecturas(datos.lecturas);
+    const clave = claveDe(datos.eventos);
+    if (lista.dataset.key === clave) return;
+    lista.dataset.key = clave;
+    pintarEventos(datos.eventos);
     if (!local.seleccion && datos.eventos.length) seleccionar(datos.eventos[0]);
   }
 

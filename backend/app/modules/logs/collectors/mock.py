@@ -185,46 +185,60 @@ def fuentes(ahora: datetime | None = None) -> Fuentes:
     )
 
 
+def _eventos_portal(_ahora: datetime):
+    try:
+        lineas = lectura.leer_cola(portal.ruta(), 256 * 1024).lineas
+    except OSError:
+        lineas = []
+    return parsers.eventos_srsran(lineas, "portal", "control")
+
+
+_CONSOLA_GNB = ["--== OCUDU gNB ==--", "Connecting to AMF on 10.53.1.2:38412", "==== gNB started ==="]
+
+# Cómo se generan los eventos de ejemplo de cada fuente (una fuente nueva se añade aquí)
+_GENERADORES = {
+    "gnb": lambda ahora: parsers.eventos_srsran(_srsran(_GNB, ahora), "gnb", "gnb"),
+    "ue.ue1": lambda ahora: parsers.eventos_srsran(_srsran(_UE, ahora), "ue.ue1", "ue"),
+    "core": lambda ahora: parsers.eventos_open5gs(_open5gs(_CORE, ahora), "core", ahora=ahora),
+    "control": lambda ahora: parsers.eventos_control(_control(ahora)),
+    "ue.ue1.consola": lambda _ahora: parsers.eventos_consola(_CONSOLA_UE, "ue.ue1.consola", "ue"),
+    "portal": _eventos_portal,
+    "gnb.consola": lambda _ahora: parsers.eventos_consola(_CONSOLA_GNB, "gnb.consola", "gnb"),
+}
+
+
 def _eventos_de(fuente_id: str, ahora: datetime):
-    if fuente_id == "gnb":
-        return parsers.eventos_srsran(_srsran(_GNB, ahora), "gnb", "gnb")
-    if fuente_id == "ue.ue1":
-        return parsers.eventos_srsran(_srsran(_UE, ahora), "ue.ue1", "ue")
-    if fuente_id == "core":
-        return parsers.eventos_open5gs(_open5gs(_CORE, ahora), "core", ahora=ahora)
-    if fuente_id == "control":
-        return parsers.eventos_control(_control(ahora))
-    if fuente_id == "ue.ue1.consola":
-        return parsers.eventos_consola(_CONSOLA_UE, "ue.ue1.consola", "ue")
-    if fuente_id == "portal":
-        try:
-            lineas = lectura.leer_cola(portal.ruta(), 256 * 1024).lineas
-        except OSError:
-            lineas = []
-        return parsers.eventos_srsran(lineas, "portal", "control")
-    if fuente_id == "gnb.consola":
-        return parsers.eventos_consola(["--== OCUDU gNB ==--", "Connecting to AMF on 10.53.1.2:38412", "==== gNB started ==="], "gnb.consola", "gnb")
-    raise Desconocida(fuente_id)
+    generar = _GENERADORES.get(fuente_id)
+    if generar is None:
+        raise Desconocida(fuente_id)
+    return generar(ahora)
+
+
+def _elegidas(ids, registros: dict, bloques) -> list[str]:
+    """Las fuentes pedidas (todas menos las consolas si no se pide ninguna), del bloque del filtro rápido."""
+    if ids:
+        if desconocidas := [i for i in ids if i not in registros]:
+            raise Desconocida(", ".join(desconocidas))
+        elegidas = list(ids)
+    else:
+        elegidas = [i for i, f in registros.items() if f.tipo != "consola"]
+    return [i for i in elegidas if registros[i].bloque in bloques] if bloques else elegidas
+
+
+def _lectura(fuente: str, evs: list) -> EstadoLectura:
+    fechas = [e.ts for e in evs if e.ts]
+    return EstadoLectura(fuente=fuente, estado=Estado.ok, leidos_bytes=sum(len(e.crudo) + 1 for e in evs),
+                         desde=min(fechas, default=None))
 
 
 def eventos(ids, criterio: Criterio, *, limite: int, max_bytes: int, agrupar: bool, filtro_id=None, ahora: datetime | None = None):
     ahora = ahora or datetime.now(timezone.utc)
     registros = {f.id: f for f in _registros(ahora)}
-    if ids:
-        desconocidas = [i for i in ids if i not in registros]
-        if desconocidas:
-            raise Desconocida(", ".join(desconocidas))
-        elegidas = list(ids)
-    else:
-        elegidas = [i for i, f in registros.items() if f.tipo != "consola"]
-    if criterio.rapido.bloques:
-        elegidas = [i for i in elegidas if registros[i].bloque in criterio.rapido.bloques]
     todos, lecturas = [], []
-    for i in elegidas:
+    for i in _elegidas(ids, registros, criterio.rapido.bloques):
         evs = _eventos_de(i, ahora)
         todos += evs
-        fechas = [e.ts for e in evs if e.ts]
-        lecturas.append(EstadoLectura(fuente=i, estado=Estado.ok, leidos_bytes=sum(len(e.crudo) + 1 for e in evs), desde=min(fechas) if fechas else None))
+        lecturas.append(_lectura(i, evs))
     return componer(todos, lecturas, criterio, limite=limite, agrupar=agrupar, source="mock", filtro_id=filtro_id, ahora=ahora)
 
 

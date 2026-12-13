@@ -269,32 +269,51 @@ HITOS = [
 ]
 
 
-def resumen_ue(ue_id: str, imsi: str | None, lineas: list[str] | None) -> ResumenUE:
-    """Los pasos de conexión que aparecen en la consola de un UE y un resumen de una línea."""
-    if lineas is None:
-        return ResumenUE(id=ue_id, imsi=imsi, estado=Estado.nodata, resumen="Sin consola: el UE no se arrancó desde NEMOTEL", hitos=[])
+_ARRANQUE = "Arranca y busca la celda"
+
+
+def _hito_de(linea: str):
+    """(patrón que encaja, estado, texto, match) del primer hito que aparece en la línea, o None."""
+    for patron, estado, texto in HITOS:
+        if m := patron.search(linea):
+            return patron, estado, texto, m
+    return None
+
+
+def _hitos(lineas: list[str]) -> tuple[list[Hito], str | None]:
+    """Los hitos de la última ejecución del UE y la IP que recibió."""
     hitos: list[Hito] = []
     ip = None
     for bruta in lineas:
         linea = ANSI.sub("", bruta).strip()
-        for patron, estado, texto in HITOS:
-            m = patron.search(linea)
-            if not m:
-                continue
-            if "ip" in patron.groupindex and m["ip"]:
-                ip = m["ip"]
-            if estado == "ok" and texto == "Arranca y busca la celda":
-                hitos.clear()  # un arranque nuevo: lo anterior era de otra ejecución
-                ip = None
-            hitos.append(Hito(texto=(f"{texto} · IP {ip}" if texto and "PDU" in texto and ip else texto or linea[:160]), estado=Estado(estado)))
-            break
+        encontrado = _hito_de(linea)
+        if encontrado is None:
+            continue
+        patron, estado, texto, m = encontrado
+        if "ip" in patron.groupindex and m["ip"]:
+            ip = m["ip"]
+        if estado == "ok" and texto == _ARRANQUE:
+            hitos.clear()  # un arranque nuevo: lo anterior era de otra ejecución
+            ip = None
+        con_ip = texto and "PDU" in texto and ip
+        hitos.append(Hito(texto=f"{texto} · IP {ip}" if con_ip else texto or linea[:160], estado=Estado(estado)))
+    return hitos, ip
+
+
+def _resumen(ultimo: Hito, ip: str | None) -> tuple[str, Estado]:
+    if ultimo.estado != Estado.ok:
+        return ultimo.texto, ultimo.estado
+    if ip:
+        return f"Conectado con IP {ip}", Estado.ok
+    return f"En curso: {ultimo.texto.lower()}", Estado.warning
+
+
+def resumen_ue(ue_id: str, imsi: str | None, lineas: list[str] | None) -> ResumenUE:
+    """Los pasos de conexión que aparecen en la consola de un UE y un resumen de una línea."""
+    if lineas is None:
+        return ResumenUE(id=ue_id, imsi=imsi, estado=Estado.nodata, resumen="Sin consola: el UE no se arrancó desde NEMOTEL", hitos=[])
+    hitos, ip = _hitos(lineas)
     if not hitos:
         return ResumenUE(id=ue_id, imsi=imsi, estado=Estado.warning, resumen="La consola no muestra ningún paso de conexión", hitos=[])
-    ultimo = hitos[-1]
-    if ultimo.estado != Estado.ok:
-        resumen, estado = ultimo.texto, ultimo.estado
-    elif ip:
-        resumen, estado = f"Conectado con IP {ip}", Estado.ok
-    else:
-        resumen, estado = f"En curso: {ultimo.texto.lower()}", Estado.warning
+    resumen, estado = _resumen(hitos[-1], ip)
     return ResumenUE(id=ue_id, imsi=imsi, ip=ip, estado=estado, resumen=resumen, hitos=hitos[-12:])

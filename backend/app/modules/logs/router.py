@@ -79,6 +79,23 @@ def filtros() -> Filtros:
     return Filtros(filtros=fl.FILTROS)
 
 
+def _lista(texto: str | None, *, recortar: bool = True) -> list[str] | None:
+    """«a, b,,c» → ["a", "b", "c"]; None si no queda nada. Con recortar=False se dejan los espacios
+    (así se han tratado siempre las capas)."""
+    partes = [x for x in (texto or "").split(",") if x.strip()]
+    return [x.strip() if recortar else x for x in partes] or None
+
+
+def _rapido_de_registros(filtro: str | None) -> fl.FiltroLogs | None:
+    """La parte de registros de un filtro rápido (422 si ese filtro solo vale para las capturas)."""
+    rapido = _rapido(filtro)
+    if rapido is None:
+        return None
+    if rapido.logs is None:
+        raise HTTPException(status_code=422, detail=f"El filtro '{filtro}' solo se aplica a las capturas")
+    return rapido.logs
+
+
 @router.get("/eventos", response_model=Eventos)
 def eventos(
     fuentes: Annotated[str | None, Query(description="Ids separados por comas (por defecto, todos menos las consolas)")] = None,
@@ -95,19 +112,12 @@ def eventos(
 ) -> Eventos:
     if profundidad_mb is not None and profundidad_mb not in PROFUNDIDADES:
         raise HTTPException(status_code=422, detail="profundidad_mb debe ser 8, 16, 32, 48 o 64")
-    rapido = _rapido(filtro)
-    if rapido is not None and rapido.logs is None:
-        raise HTTPException(status_code=422, detail=f"El filtro '{filtro}' solo se aplica a las capturas")
     criterio = fl.Criterio(
-        rapido=rapido.logs if rapido else None,
-        nivel_min=nivel,
-        capas=[c for c in (capas or "").split(",") if c.strip()] or None,
-        texto=q,
-        ocultar_ruido=ocultar_ruido,
+        rapido=_rapido_de_registros(filtro), nivel_min=nivel, capas=_lista(capas, recortar=False), texto=q, ocultar_ruido=ocultar_ruido
     )
-    ids = [i.strip() for i in (fuentes or "").split(",") if i.strip()] or None
+    max_bytes = (profundidad_mb or _profundidad(criterio)) * MB
     try:
-        return _fuente().eventos(ids, criterio, limite=limite, max_bytes=(profundidad_mb or _profundidad(criterio)) * MB, agrupar=agrupar, filtro_id=filtro)
+        return _fuente().eventos(_lista(fuentes), criterio, limite=limite, max_bytes=max_bytes, agrupar=agrupar, filtro_id=filtro)
     except Desconocida as exc:
         raise HTTPException(status_code=404, detail=f"Fuente desconocida: {exc.args[0]}") from None
 

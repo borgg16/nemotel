@@ -79,33 +79,58 @@ def _evidencia(e: dict) -> Evidencia | None:
         return None
 
 
+TERMINADOS = ("ok", "error")
+
+
+def _al_iniciar(pasos: dict[int, Paso], n: int, e: dict) -> None:
+    inicio = _fecha(e.get("ts"))
+    if inicio:
+        pasos[n] = Paso(n=n, texto=e.get("texto", ""), inicio=inicio, estado="en_curso")
+
+
+def _al_terminar(pasos: dict[int, Paso], n: int, e: dict) -> None:
+    if n in pasos:
+        pasos[n].fin = _fecha(e.get("ts"))
+        pasos[n].estado = e.get("estado", "ok")
+
+
+def _al_anotar_evidencia(pasos: dict[int, Paso], n: int, e: dict) -> None:
+    if n in pasos and (ev := _evidencia(e)):
+        pasos[n].evidencias.append(ev)
+
+
+# Qué hace cada tipo de evento de pasos.jsonl (uno nuevo se añade aquí, sin tocar componer)
+_EVENTOS = {"inicio": _al_iniciar, "fin": _al_terminar, "evidencia": _al_anotar_evidencia}
+
+
+def _pasos(eventos: list[dict]) -> list[Paso]:
+    pasos: dict[int, Paso] = {}
+    for e in eventos:
+        n, manejar = e.get("n"), _EVENTOS.get(e.get("evento"))
+        if isinstance(n, int) and manejar:
+            manejar(pasos, n, e)
+    return sorted(pasos.values(), key=lambda p: p.n)
+
+
+def _medir(p: Paso, *, inicio: datetime, ahora: datetime, estado: str, fin: datetime | None) -> None:
+    """Duración del paso y momento en que acabó, contado desde el inicio de la acción."""
+    terminada = estado in TERMINADOS
+    if p.estado == "en_curso" and terminada:
+        p.estado = "error"  # la acción terminó sin cerrarlo: se cortó
+    hasta = p.fin or (fin if terminada else ahora)
+    if hasta:
+        p.duracion_s = round(max(0.0, (hasta - p.inicio).total_seconds()), 2)
+        p.desde_inicio_s = round(max(0.0, (hasta - inicio).total_seconds()), 2)
+
+
 def componer(eventos: list[dict], *, accion: str, inicio: datetime, ahora: datetime, estado: str,
              fin: datetime | None = None, **extra) -> Secuencia:
     """Junta los eventos de pasos.jsonl en pasos con su duración. Un paso sin «fin» sigue en curso (o quedó a
     medias si la acción ya terminó)."""
-    pasos: dict[int, Paso] = {}
-    for e in eventos:
-        n = e.get("n")
-        if not isinstance(n, int):
-            continue
-        if e.get("evento") == "inicio" and _fecha(e.get("ts")):
-            pasos[n] = Paso(n=n, texto=e.get("texto", ""), inicio=_fecha(e["ts"]), estado="en_curso")
-        elif n in pasos and e.get("evento") == "fin":
-            pasos[n].fin = _fecha(e.get("ts"))
-            pasos[n].estado = e.get("estado", "ok")
-        elif n in pasos and e.get("evento") == "evidencia":
-            ev = _evidencia(e)
-            if ev:
-                pasos[n].evidencias.append(ev)
-    lista = sorted(pasos.values(), key=lambda p: p.n)
+    lista = _pasos(eventos)
     for p in lista:
-        if p.estado == "en_curso" and estado in ("ok", "error"):
-            p.estado = "error"  # la acción terminó sin cerrarlo: se cortó
-        hasta = p.fin or (fin if estado in ("ok", "error") else ahora)
-        if hasta:
-            p.duracion_s = round(max(0.0, (hasta - p.inicio).total_seconds()), 2)
-            p.desde_inicio_s = round(max(0.0, (hasta - inicio).total_seconds()), 2)
-    final = fin or (lista[-1].fin if lista and estado in ("ok", "error") else None)
+        _medir(p, inicio=inicio, ahora=ahora, estado=estado, fin=fin)
+    final = fin or (lista[-1].fin if lista and estado in TERMINADOS else None)
     total = ((final or ahora) - inicio).total_seconds()
     return Secuencia(accion=accion, inicio=inicio, fin=final, estado=estado, total_s=round(max(0.0, total), 2), pasos=lista, **extra)
 

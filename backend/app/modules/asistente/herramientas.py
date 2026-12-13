@@ -490,56 +490,45 @@ async def revisar(cliente: httpx.AsyncClient, herramienta: Herramienta, args: _A
     return await globals()[herramienta.revisar](cliente, args, anteriores)
 
 
-async def revisar_accion_ue(cliente: httpx.AsyncClient, args: ArgsAccionUE, anteriores: list[str]) -> Revision:
-    """Antes de proponer limitar, bloquear o liberar un UE:
-
-    1. que se pueda ejecutar (control activado y política distinta de «solo avisar»); si no, no hay tarjeta;
-    2. que el UE exista;
-    3. que sea lo que recomiendan las reglas. Si no lo es, se avisa al modelo para que pregunte al
-       operador. Solo si en esta conversación ya se avisó (`anteriores`) se acepta forzar=true, y la
-       tarjeta lleva el aviso.
-    """
-    try:
-        control = (await cliente.get("/api/seguridad_ue/control")).json()
-        modo = (await cliente.get("/api/seguridad_ue/modo")).json()
-        respuesta = await cliente.get(f"/api/seguridad_ue/ues/{_q(args.ue)}")
-    except (httpx.HTTPError, ValueError) as error:
-        return Revision(False, f"No se pudo comprobar el UE ({error}). No se ha creado ninguna tarjeta.")
-
+def _impedimento(control: dict, modo: dict, respuesta: httpx.Response, args: ArgsAccionUE) -> str | None:
+    """Por qué no se puede ni proponer la acción (control desactivado, «solo avisar», UE inexistente…)."""
+    sin_tarjeta = "No se ha creado ninguna tarjeta: explícaselo al operador."
     if not control.get("habilitado"):
-        return Revision(
-            False,
-            f"No se puede {args.accion} {args.ue}: el control del laboratorio está desactivado "
-            f"({control.get('motivo')}). No se ha creado ninguna tarjeta: explícaselo al operador.",
-        )
+        return (f"No se puede {args.accion} {args.ue}: el control del laboratorio está desactivado "
+                f"({control.get('motivo')}). {sin_tarjeta}")
     if modo.get("modo") == "avisar":
+        return f"No se puede {args.accion} {args.ue}: la política de Seguridad UE es «solo avisar». {sin_tarjeta}"
+    if respuesta.status_code == 404:
+        return f"El UE «{args.ue}» no existe. Consulta panorama_seguridad para ver los identificadores."
+    if respuesta.status_code >= 400:
+        return f"No se pudo comprobar el UE: Error {respuesta.status_code}: {_detalle(respuesta)}"
+    return None
+
+
+def _lo_recomendado(ue: dict) -> str:
+    """La acción que recomiendan las reglas para el UE, en una frase para el modelo."""
+    rec = ue.get("recomendacion")
+    if not rec:
+        return f"ninguna acción (el UE está «{ue.get('seguridad')}»)"
+    motivo = rec.get("motivo", "").rstrip(". ")
+    return f"«{rec['accion']}» ({motivo[:1].lower() + motivo[1:]})" if motivo else f"«{rec['accion']}»"
+
+
+def _revisar_recomendada(rec: dict, args: ArgsAccionUE) -> Revision:
+    if not rec.get("ejecutable"):
         return Revision(
             False,
-            f"No se puede {args.accion} {args.ue}: la política de Seguridad UE es «solo avisar». "
-            "No se ha creado ninguna tarjeta: explícaselo al operador.",
+            f"Las reglas recomiendan «{args.accion}» para {args.ue}, pero ahora no se puede ejecutar: "
+            f"{rec.get('nota')}. No se ha creado ninguna tarjeta: explícaselo al operador.",
         )
-    if respuesta.status_code == 404:
-        return Revision(False, f"El UE «{args.ue}» no existe. Consulta panorama_seguridad para ver los identificadores.")
-    if respuesta.status_code >= 400:
-        return Revision(False, f"No se pudo comprobar el UE: Error {respuesta.status_code}: {_detalle(respuesta)}")
+    args.forzar = False  # recomendada: tarjeta normal aunque el modelo pidiera forzar
+    return Revision(True)
 
-    ue = respuesta.json()
-    rec = ue.get("recomendacion")
-    if rec and rec.get("accion") == args.accion:
-        if not rec.get("ejecutable"):
-            return Revision(
-                False,
-                f"Las reglas recomiendan «{args.accion}» para {args.ue}, pero ahora no se puede ejecutar: "
-                f"{rec.get('nota')}. No se ha creado ninguna tarjeta: explícaselo al operador.",
-            )
-        args.forzar = False  # recomendada: tarjeta normal aunque el modelo pidiera forzar
-        return Revision(True)
 
-    if rec:
-        motivo = rec.get("motivo", "").rstrip(". ")
-        actual = f"«{rec['accion']}» ({motivo[:1].lower() + motivo[1:]})" if motivo else f"«{rec['accion']}»"
-    else:
-        actual = f"ninguna acción (el UE está «{ue.get('seguridad')}»)"
+def _revisar_no_recomendada(ue: dict, args: ArgsAccionUE, anteriores: list[str]) -> Revision:
+    """Una acción que las reglas no recomiendan: primero se avisa al operador; solo tras ese aviso se
+    acepta forzarla, y la tarjeta lo dice."""
+    actual = _lo_recomendado(ue)
     marca = marca_no_recomendada(args.accion, args.ue)
     if not args.forzar:
         return Revision(
@@ -556,3 +545,27 @@ async def revisar_accion_ue(cliente: httpx.AsyncClient, args: ArgsAccionUE, ante
             "a actuar_sobre_ue sin forzar.",
         )
     return Revision(True, aviso=f"Las reglas no recomiendan esta acción; recomiendan {actual}. La ha pedido el operador.")
+
+
+async def revisar_accion_ue(cliente: httpx.AsyncClient, args: ArgsAccionUE, anteriores: list[str]) -> Revision:
+    """Antes de proponer limitar, bloquear o liberar un UE:
+
+    1. que se pueda ejecutar (control activado y política distinta de «solo avisar»); si no, no hay tarjeta;
+    2. que el UE exista;
+    3. que sea lo que recomiendan las reglas. Si no lo es, se avisa al modelo para que pregunte al
+       operador. Solo si en esta conversación ya se avisó (`anteriores`) se acepta forzar=true, y la
+       tarjeta lleva el aviso.
+    """
+    try:
+        control = (await cliente.get("/api/seguridad_ue/control")).json()
+        modo = (await cliente.get("/api/seguridad_ue/modo")).json()
+        respuesta = await cliente.get(f"/api/seguridad_ue/ues/{_q(args.ue)}")
+    except (httpx.HTTPError, ValueError) as error:
+        return Revision(False, f"No se pudo comprobar el UE ({error}). No se ha creado ninguna tarjeta.")
+    if (motivo := _impedimento(control, modo, respuesta, args)) is not None:
+        return Revision(False, motivo)
+    ue = respuesta.json()
+    rec = ue.get("recomendacion")
+    if rec and rec.get("accion") == args.accion:
+        return _revisar_recomendada(rec, args)
+    return _revisar_no_recomendada(ue, args, anteriores)

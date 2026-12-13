@@ -130,10 +130,8 @@ export function vistaCapturas({ estado, toast }) {
     if (local.visible && !local.pausado) local.timer = setTimeout(() => cargar({ fondo: true }), REFRESCO);
   }
 
-  function pintar(datos) {
-    local.datos = datos;
-    ordenBtn.disabled = !datos.orden_wireshark;
-    ordenBtn.title = datos.orden_wireshark ?? "La captura no está disponible";
+  /** Los datos de la captura (protocolos, tamaño, hora, filtro) y los avisos que la acompañan. */
+  function pintarInfo(datos) {
     const c = datos.captura;
     clear(info);
     info.append(
@@ -147,13 +145,25 @@ export function vistaCapturas({ estado, toast }) {
         `El filtro «${estado.filtro.nombre}» no se aplica a una captura ${tipoCaptura(local.captura).toUpperCase()}: se muestran todos los paquetes.`));
     }
     if (datos.aviso && datos.paquetes.length) info.append(h("p", { class: "lg-nota" }, icon("alert-triangle", { size: 14 }), datos.aviso));
+  }
 
-    decir(datos.truncado ? `Primeros ${entero(datos.paquetes.length)} paquetes (hay más: concreta el filtro)` : `${entero(datos.paquetes.length)} paquetes`);
-    // No se repinta si nada ha cambiado: un repintado cada 15 s haría perder el foco y la posición
-    const c2 = datos.captura;
-    const clave = [c2.id, c2.estado, c2.tamano_bytes, c2.modificado, datos.filtro_wireshark, datos.truncado, ...datos.paquetes.map((p) => p.numero)].join("|");
-    if (tabla.dataset.key === clave) return;
-    tabla.dataset.key = clave;
+  /** Lo que identifica lo pintado: si no cambia, no se repinta (un repintado cada 15 s haría perder el foco y la posición). */
+  function claveDe(datos) {
+    const c = datos.captura;
+    return [c.id, c.estado, c.tamano_bytes, c.modificado, datos.filtro_wireshark, datos.truncado, ...datos.paquetes.map((p) => p.numero)].join("|");
+  }
+
+  function tablaPaquetes(paquetes) {
+    return h(
+      "table",
+      { class: "data lg-paquetes", "aria-labelledby": "lg-paquetes-titulo" },
+      h("thead", {}, h("tr", {},
+        ["Nº", "Hora", "Dir.", "RNTI", "Protocolo", "Información"].map((t) => h("th", { scope: "col" }, t)))),
+      h("tbody", {}, paquetes.map((p) => filaPaquete(p))),
+    );
+  }
+
+  function pintarPaquetes(datos) {
     const enfocado = tabla.contains(document.activeElement) ? document.activeElement.closest("tr")?.dataset.n : null;
     clear(tabla);
     if (!datos.paquetes.length) {
@@ -161,16 +171,24 @@ export function vistaCapturas({ estado, toast }) {
       if (!local.seleccion) pintarArbolVacio();
       return;
     }
-    tabla.append(h(
-      "table",
-      { class: "data lg-paquetes", "aria-labelledby": "lg-paquetes-titulo" },
-      h("thead", {}, h("tr", {},
-        ["Nº", "Hora", "Dir.", "RNTI", "Protocolo", "Información"].map((t) => h("th", { scope: "col" }, t)))),
-      h("tbody", {}, datos.paquetes.map((p) => filaPaquete(p))),
-    ));
-    if (!local.seleccion || !datos.paquetes.some((p) => p.numero === local.seleccion)) abrir(datos.paquetes[0].numero);
-    else marcar();
+    tabla.append(tablaPaquetes(datos.paquetes));
+    const sigueSeleccionado = local.seleccion && datos.paquetes.some((p) => p.numero === local.seleccion);
+    if (sigueSeleccionado) marcar();
+    else abrir(datos.paquetes[0].numero);
     if (enfocado) tabla.querySelector(`tr[data-n="${enfocado}"] button`)?.focus();
+  }
+
+  function pintar(datos) {
+    local.datos = datos;
+    ordenBtn.disabled = !datos.orden_wireshark;
+    ordenBtn.title = datos.orden_wireshark ?? "La captura no está disponible";
+    pintarInfo(datos);
+    const n = entero(datos.paquetes.length);
+    decir(datos.truncado ? `Primeros ${n} paquetes (hay más: concreta el filtro)` : `${n} paquetes`);
+    const clave = claveDe(datos);
+    if (tabla.dataset.key === clave) return;
+    tabla.dataset.key = clave;
+    pintarPaquetes(datos);
   }
 
   function vacio(datos) {

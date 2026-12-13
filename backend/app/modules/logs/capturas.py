@@ -198,56 +198,78 @@ _CACHE: "OrderedDict[tuple, tuple[list[Paquete], bool, str | None]]" = OrderedDi
 _CERROJO = threading.Lock()
 
 
+_MAX_CACHE = 32
+_ERRORES_DE_FILTRO = ("unexpected", "not a valid", "neither a field")
+
+
+def _guardado(clave: tuple):
+    with _CERROJO:
+        guardado = _CACHE.get(clave)
+        if guardado is not None:
+            _CACHE.move_to_end(clave)
+        return guardado
+
+
+def _guardar(clave: tuple, resultado) -> None:
+    with _CERROJO:
+        _CACHE[clave] = resultado
+        while len(_CACHE) > _MAX_CACHE:
+            _CACHE.popitem(last=False)
+
+
+def _args_paquetes(ruta: Path, filtro: str | None) -> list[str]:
+    args = [*opciones(), "-r", str(ruta), "-T", "fields", "-E", "separator=/t", "-E", "occurrence=a", "-E", "aggregator=,"]
+    for campo in CAMPOS:
+        args += ["-e", campo]
+    return args + (["-Y", filtro] if filtro else [])
+
+
+def _comprobar_salida(codigo: int, stderr: str) -> None:
+    """ErrorFiltro si tshark rechazó el filtro; ErrorCaptura si falló por otra cosa."""
+    if codigo in SALIDAS_VALIDAS:
+        return
+    motivo = _error_tshark(stderr)
+    if codigo == 4 or any(texto in motivo for texto in _ERRORES_DE_FILTRO):
+        raise ErrorFiltro(motivo)
+    raise ErrorCaptura(motivo)
+
+
+def _primeros(salida: list[str], limite: int) -> tuple[list[Paquete], bool]:
+    """Los primeros `limite` paquetes legibles y si había más."""
+    lista: list[Paquete] = []
+    for p in filter(None, map(_paquete, salida)):
+        if len(lista) >= limite:
+            return lista, True
+        lista.append(p)
+    return lista, False
+
+
 def paquetes(ruta: Path, filtro: str | None, limite: int, *, timeout: float = 20.0, ejecutar=None) -> tuple[list[Paquete], bool, str | None]:
     """Los primeros `limite` paquetes que cumplen el filtro. Devuelve (paquetes, truncado, aviso).
 
     Lanza ErrorFiltro si tshark rechaza el filtro y ErrorCaptura si no puede leer el fichero.
-    `ejecutar` (como subprocess.run) solo se usa en las pruebas; sin él, la salida se lee en streaming."""
+    `ejecutar` (como subprocess.run) solo se usa en las pruebas; sin él, la salida se lee en streaming
+    y el resultado se guarda en una caché por fichero, filtro y límite."""
     try:
         st = ruta.stat()
     except OSError as exc:
         raise ErrorCaptura(f"No se pudo leer la captura: {exc.strerror or exc}") from exc
     clave = (str(ruta), st.st_size, st.st_mtime_ns, filtro, limite)
-    if ejecutar is None:
-        with _CERROJO:
-            guardado = _CACHE.get(clave)
-            if guardado is not None:
-                _CACHE.move_to_end(clave)
-                return guardado
-    args = [*opciones(), "-r", str(ruta), "-T", "fields", "-E", "separator=/t", "-E", "occurrence=a", "-E", "aggregator=,"]
-    for campo in CAMPOS:
-        args += ["-e", campo]
-    if filtro:
-        args += ["-Y", filtro]
-    if ejecutar is None:
+    usar_cache = ejecutar is None
+    if usar_cache and (guardado := _guardado(clave)) is not None:
+        return guardado
+    args = _args_paquetes(ruta, filtro)
+    if usar_cache:
         salida, codigo, stderr, _cortado = _lineas_tshark(args, limite, timeout)
     else:
         r = _ejecutar(args, timeout, ejecutar)
         salida, codigo, stderr = (r.stdout or "").splitlines(), r.returncode, r.stderr or ""
-    if codigo not in SALIDAS_VALIDAS:
-        motivo = _error_tshark(stderr)
-        if codigo == 4 or "unexpected" in motivo or "not a valid" in motivo or "neither a field" in motivo:
-            raise ErrorFiltro(motivo)
-        raise ErrorCaptura(motivo)
-    lista: list[Paquete] = []
-    truncado = False
-    for linea in salida:
-        p = _paquete(linea)
-        if p is None:
-            continue
-        if len(lista) >= limite:
-            truncado = True
-            break
-        lista.append(p)
-    aviso = None
-    if codigo == 14:
-        aviso = "La captura se está escribiendo: el último paquete está incompleto y no se muestra"
+    _comprobar_salida(codigo, stderr)
+    lista, truncado = _primeros(salida, limite)
+    aviso = "La captura se está escribiendo: el último paquete está incompleto y no se muestra" if codigo == 14 else None
     resultado = (lista, truncado, aviso)
-    if ejecutar is None:
-        with _CERROJO:
-            _CACHE[clave] = resultado
-            while len(_CACHE) > 32:
-                _CACHE.popitem(last=False)
+    if usar_cache:
+        _guardar(clave, resultado)
     return resultado
 
 

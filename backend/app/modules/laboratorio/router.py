@@ -71,41 +71,59 @@ def _motivo_desactivado() -> str | None:
     return terminal.motivo_no_disponible()
 
 
-def _estado() -> EstadoLab:
-    motivo = _motivo_desactivado()
+def _recien_pedida(datos: dict | None) -> bool:
+    """¿Se acaba de pedir una acción cuyo estado el script aún no ha escrito? (entre abrir la terminal y
+    que el script escriba su primer estado pasa un momento)"""
+    if not _peticion["accion"] or time.monotonic() - _peticion["t"] >= HUECO_S:
+        return False
+    return datos is None or datos.get("accion") != _peticion["accion"] or datos.get("inicio", "") < _peticion["iso"]
+
+
+def _progreso_visible() -> tuple[dict | None, Progreso | None, str | None, str | None]:
+    """(datos, progreso, acción, mensaje) de la última acción, o de la recién pedida si aún no ha empezado."""
     datos = progreso.leer()
+    if _recien_pedida(datos):
+        return datos or {}, Progreso.esperando_clave, _peticion["accion"], "Abriendo la terminal…"
     actual = Progreso(datos["estado"]) if datos else None
-    accion, mensaje = (datos or {}).get("accion"), (datos or {}).get("mensaje")
+    return datos, actual, (datos or {}).get("accion"), (datos or {}).get("mensaje")
 
-    # Entre abrir la terminal y que el script escriba su primer estado pasa un momento
-    reciente = _peticion["accion"] and time.monotonic() - _peticion["t"] < HUECO_S
-    if reciente and (datos is None or datos.get("accion") != _peticion["accion"] or datos.get("inicio", "") < _peticion["iso"]):
-        actual, accion, mensaje, datos = Progreso.esperando_clave, _peticion["accion"], "Abriendo la terminal…", datos or {}
 
-    s = get_settings()
-    gnb = _proceso("NEMOTEL_GNB_BIN", "gnb")
-    gnb_vivo = lectura.proceso_vivo(gnb, SH)
+def _ues_en_marcha() -> list[UEEstado]:
     ue_bin = os.getenv("NEMOTEL_SRSUE_BIN", "srsue")
-    lista = [
+    return [
         UEEstado(id=u.id, imsi=u.imsi, en_marcha=lectura.linea_viva(f"{ue_bin} {u.config}", SH))
         for u in descubrimiento.descubrir()
     ]
+
+
+def _campo(datos: dict | None, clave: str, *, vacio_es_none: bool = False):
+    if not datos:
+        return None
+    valor = datos.get(clave)
+    return (valor or None) if vacio_es_none else valor
+
+
+def _estado() -> EstadoLab:
+    motivo = _motivo_desactivado()
+    datos, actual, accion, mensaje = _progreso_visible()
+    gnb_vivo = lectura.proceso_vivo(_proceso("NEMOTEL_GNB_BIN", "gnb"), SH)
+    lista = _ues_en_marcha()
     return EstadoLab(
         habilitado=motivo is None,
         motivo=motivo,
         ocupado=actual in progreso.PENDIENTES,
-        core=lectura.core_en_marcha(s.core_container, SH),
+        core=lectura.core_en_marcha(get_settings().core_container, SH),
         gnb=gnb_vivo,
         n2=lectura.n2_conectado(SH) if gnb_vivo else False,
         ue=_alguno(lista),
         ues=lista,
         accion=accion,
-        accion_ue=datos.get("ue") or None if datos else None,
+        accion_ue=_campo(datos, "ue", vacio_es_none=True),
         progreso=actual,
         mensaje=mensaje,
-        usuario=datos.get("usuario") if datos else None,
-        inicio=datos.get("inicio") if datos else None,
-        fin=datos.get("fin") or None if datos else None,
+        usuario=_campo(datos, "usuario"),
+        inicio=_campo(datos, "inicio"),
+        fin=_campo(datos, "fin", vacio_es_none=True),
         secuencia=_secuencia(datos),
     )
 

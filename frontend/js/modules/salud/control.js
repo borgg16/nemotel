@@ -416,42 +416,60 @@ export function createControl({ toast, getUes = () => 0 }) {
     return `Última acción${quien} · ${control.accion?.replaceAll("_", " ") ?? ""}${control.accion_ue ? ` ${control.accion_ue}` : ""} · ${control.mensaje ?? ""}`;
   }
 
-  function pintar() {
-    el.hidden = !disponible;
+  /** El aviso de arriba: error al leer el estado o motivo por el que el control no está disponible. */
+  function pintarAviso() {
     clear(aviso);
     if (error) aviso.append(avisoNota(`No se pudo leer el estado del control: ${error}`, "slash-circle"));
     else if (control && !control.habilitado) {
       aviso.append(avisoNota(control.motivo ?? "El control del laboratorio no está disponible.", "slash-circle"));
     }
+  }
+
+  /** Las filas que hay que pintar: las fijas, «todos los UEs» si hay varios y una por UE. */
+  function piezasVisibles() {
+    if (!control) return PIEZAS;
+    const ues = lista(control);
+    const varios = ues.length > 1;
+    return [...PIEZAS, ...(varios ? [PIEZA_TODOS_LOS_UES] : []), ...ues.map((u) => piezaUe(u, varios))];
+  }
+
+  function textoNota(pieza) {
+    const extra = pieza.extra?.(control);
+    return extra && extra.valor !== undefined && extra.valor !== null ? `${extra.texto}: ${extra.valor ? extra.si : extra.no}` : "";
+  }
+
+  /** Activa o desactiva un botón y devuelve por qué no se puede usar (para la línea de motivos), si procede. */
+  function pintarBoton(pieza, accion, activo) {
+    const motivo = accion.motivo(control);
+    const { boton } = botones.get(`${pieza.id}/${accion.id}`);
+    boton.setAttribute("aria-disabled", String(!activo || !!motivo));
+    boton.classList.toggle("btn--peligro-suave", !!accion.peligro && activo && !motivo);
+    boton.title = !control.habilitado ? (control.motivo ?? "") : (motivo ?? "");
+    const explicar = control.habilitado && motivo && !control.ocupado;
+    return explicar ? `${accion.label}: ${enMinuscula(motivo)}` : null;
+  }
+
+  function pintarFila(pieza, activo) {
+    const fila = filas.get(pieza.id);
+    if (!fila) return;
+    clear(fila.insignia);
+    clear(fila.nota);
+    clear(fila.motivos);
+    if (!control) return;
+    fila.insignia.append(insigniaDe(pieza));
+    const nota = textoNota(pieza);
+    if (nota) fila.nota.append(nota);
+    if (paradaPorElOperador(control, pieza)) fila.nota.append("Parado desde la app");
+    const razones = pieza.acciones.map((accion) => pintarBoton(pieza, accion, activo)).filter(Boolean);
+    if (razones.length) fila.motivos.append(razones.join(" · "));
+  }
+
+  function pintar() {
+    el.hidden = !disponible;
+    pintarAviso();
     if (control) sincronizarUes();
-
     const activo = !!control && control.habilitado && !control.ocupado;
-    const piezas = [...PIEZAS, ...(control ? (lista(control).length > 1 ? [PIEZA_TODOS_LOS_UES] : []) : [])];
-    if (control) for (const u of lista(control)) piezas.push(piezaUe(u, lista(control).length > 1));
-    for (const pieza of piezas) {
-      const fila = filas.get(pieza.id);
-      if (!fila) continue;
-      clear(fila.insignia);
-      clear(fila.nota);
-      clear(fila.motivos);
-      if (!control) continue;
-      fila.insignia.append(insigniaDe(pieza));
-      const extra = pieza.extra?.(control);
-      if (extra && extra.valor !== undefined && extra.valor !== null) fila.nota.append(`${extra.texto}: ${extra.valor ? extra.si : extra.no}`);
-      if (paradaPorElOperador(control, pieza)) fila.nota.append("Parado desde la app");
-
-      const razones = [];
-      for (const accion of pieza.acciones) {
-        const motivo = accion.motivo(control);
-        const { boton } = botones.get(`${pieza.id}/${accion.id}`);
-        boton.setAttribute("aria-disabled", String(!activo || !!motivo));
-        boton.classList.toggle("btn--peligro-suave", !!accion.peligro && activo && !motivo);
-        boton.title = !control.habilitado ? (control.motivo ?? "") : (motivo ?? "");
-        if (control.habilitado && motivo && !control.ocupado) razones.push(`${accion.label}: ${enMinuscula(motivo)}`);
-      }
-      if (razones.length) fila.motivos.append(razones.join(" · "));
-    }
-
+    for (const pieza of piezasVisibles()) pintarFila(pieza, activo);
     progreso.textContent = textoProgreso();
     secuencia.pintar(control?.secuencia ?? null);
   }

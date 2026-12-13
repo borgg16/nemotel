@@ -255,87 +255,103 @@ def _lista(rutas: list[Path]) -> str:
     return ", ".join(str(r) for r in rutas)
 
 
-def diagnostico(a: AjustesSeguridad) -> list[dict]:
-    """Cada ajuste con su valor, de dónde sale, su estado (ok, warning, critical o na) y, si falta
-    algo, qué se ha buscado y qué variable fijar. Lo pinta «Configuración del laboratorio»."""
-    filas: list[dict] = []
+def _fila(clave, titulo, valor, variable, estado, mensaje=None, buscado=True) -> dict:
+    return {
+        "clave": clave,
+        "titulo": titulo,
+        "valor": str(valor),
+        "variable": variable,
+        "origen": _origen(variable, buscado) if variable else "fijo",
+        "estado": estado,
+        "mensaje": mensaje,
+    }
 
-    def fila(clave, titulo, valor, variable, estado, mensaje=None, buscado=True):
-        filas.append(
-            {
-                "clave": clave,
-                "titulo": titulo,
-                "valor": str(valor),
-                "variable": variable,
-                "origen": _origen(variable, buscado) if variable else "fijo",
-                "estado": estado,
-                "mensaje": mensaje,
-            }
-        )
 
-    fila("usuario", "Usuario del laboratorio", f"{usuario()} ({carpeta_personal()})", "NEMOTEL_USER", Estado.ok, buscado=False)
-
+def _filas_config(a: AjustesSeguridad) -> list[dict]:
+    filas = []
     for clave, titulo, ruta, variable, nombre in (
         ("gnb_config", "Configuración del gNB", a.gnb_config, "NEMOTEL_GNB_CONFIG", "gnb_zmq.yaml"),
         ("ue_config", "Configuración del UE", a.ue_config, "NEMOTEL_UE_CONFIG", "ue_zmq.conf"),
     ):
         if ruta.is_file():
-            fila(clave, titulo, ruta, variable, Estado.ok)
-        else:
-            buscado = str(ruta) if os.getenv(variable) else _lista(candidatas_config(nombre))
-            fila(clave, titulo, ruta, variable, Estado.critical,
-                 f"No encuentro {nombre}. Buscado en: {buscado}. Pon su ruta en {variable} (nemotel.env).")
+            filas.append(_fila(clave, titulo, ruta, variable, Estado.ok))
+            continue
+        buscado = str(ruta) if os.getenv(variable) else _lista(candidatas_config(nombre))
+        filas.append(_fila(clave, titulo, ruta, variable, Estado.critical,
+                           f"No encuentro {nombre}. Buscado en: {buscado}. Pon su ruta en {variable} (nemotel.env)."))
+    return filas
 
-    if a.logs.is_dir():
-        fila("logs", "Carpeta de logs", a.logs, "NEMOTEL_LAB_LOGS", Estado.ok)
-    else:
-        fila("logs", "Carpeta de logs", a.logs, "NEMOTEL_LAB_LOGS", Estado.warning,
-             "No existe todavía; se crea al iniciar el gNB o el UE desde NEMOTEL. Cámbiala con NEMOTEL_LAB_LOGS.")
 
+def _si_existe(clave, titulo, ruta: Path, variable, existe: bool, si_falta: str) -> dict:
+    """Ajuste que puede no existir todavía: correcto si existe, aviso con lo que pasa si no."""
+    if existe:
+        return _fila(clave, titulo, ruta, variable, Estado.ok)
+    return _fila(clave, titulo, ruta, variable, Estado.warning, si_falta)
+
+
+def _filas_carpetas_y_logs(a: AjustesSeguridad) -> list[dict]:
+    filas = [_si_existe("logs", "Carpeta de logs", a.logs, "NEMOTEL_LAB_LOGS", a.logs.is_dir(),
+                        "No existe todavía; se crea al iniciar el gNB o el UE desde NEMOTEL. Cámbiala con NEMOTEL_LAB_LOGS.")]
     for clave, titulo, ruta, variable in (
         ("ue_log", "Log de srsue", a.ue_log, "NEMOTEL_UE_LOG"),
         ("gnb_log", "Log del gNB", a.gnb_log, "NEMOTEL_GNB_LOG"),
     ):
-        if ruta.is_file():
-            fila(clave, titulo, ruta, variable, Estado.ok)
-        else:
-            fila(clave, titulo, ruta, variable, Estado.warning,
-                 f"Aún no existe: aparece cuando arranca el proceso. Si escribe en otro sitio, ponlo en {variable}.")
+        filas.append(_si_existe(clave, titulo, ruta, variable, ruta.is_file(),
+                                f"Aún no existe: aparece cuando arranca el proceso. Si escribe en otro sitio, ponlo en {variable}."))
+    filas.append(_si_existe("archivo", "Sesiones guardadas", a.archivo, "NEMOTEL_LAB_ARCHIVO", a.archivo.is_dir(),
+                            "Aún no hay ninguna: se guardan al parar el gNB o todo el laboratorio (scripts/lab.sh)."))
+    return filas
 
-    if a.archivo.is_dir():
-        fila("archivo", "Sesiones guardadas", a.archivo, "NEMOTEL_LAB_ARCHIVO", Estado.ok)
-    else:
-        fila("archivo", "Sesiones guardadas", a.archivo, "NEMOTEL_LAB_ARCHIVO", Estado.warning,
-             "Aún no hay ninguna: se guardan al parar el gNB o todo el laboratorio (scripts/lab.sh).")
 
-    compose = a.ocudu_docker / "docker-compose.yml"
-    if compose.is_file():
-        fila("ocudu_docker", "Carpeta docker de OCUDU", a.ocudu_docker, "NEMOTEL_OCUDU_DOCKER", Estado.ok)
-    else:
-        buscado = str(a.ocudu_docker) if os.getenv("NEMOTEL_OCUDU_DOCKER") else _lista(candidatas_ocudu())
-        fila("ocudu_docker", "Carpeta docker de OCUDU", a.ocudu_docker, "NEMOTEL_OCUDU_DOCKER", Estado.critical,
-             f"No encuentro docker-compose.yml de OCUDU. Buscado en: {buscado}. "
-             "Pon la carpeta en NEMOTEL_OCUDU_DOCKER (nemotel.env). Sin ella no se puede iniciar el core desde aquí.")
+def _fila_ocudu(a: AjustesSeguridad) -> dict:
+    clave, titulo, variable = "ocudu_docker", "Carpeta docker de OCUDU", "NEMOTEL_OCUDU_DOCKER"
+    if (a.ocudu_docker / "docker-compose.yml").is_file():
+        return _fila(clave, titulo, a.ocudu_docker, variable, Estado.ok)
+    buscado = str(a.ocudu_docker) if os.getenv(variable) else _lista(candidatas_ocudu())
+    return _fila(clave, titulo, a.ocudu_docker, variable, Estado.critical,
+                 f"No encuentro docker-compose.yml de OCUDU. Buscado en: {buscado}. "
+                 "Pon la carpeta en NEMOTEL_OCUDU_DOCKER (nemotel.env). Sin ella no se puede iniciar el core desde aquí.")
 
+
+def _filas_ejecutables(a: AjustesSeguridad) -> list[dict]:
+    filas = []
     for clave, titulo, valor, variable, nombre in (
         ("gnb_bin", "Ejecutable del gNB", a.gnb_bin, "NEMOTEL_GNB_BIN", "gnb"),
         ("ue_bin", "Ejecutable de srsue", a.ue_bin, "NEMOTEL_SRSUE_BIN", "srsue"),
     ):
-        ruta = resolver_ejecutable(valor)
-        if ruta:
-            fila(clave, titulo, ruta, variable, Estado.ok)
-        else:
-            sitios = "PATH, " + ", ".join(PATH_EXTRA[:2]) + ", " + _lista(candidatas_bin(nombre))
-            fila(clave, titulo, valor, variable, Estado.critical,
-                 f"No encuentro «{valor}». Buscado en: {sitios}. Pon su ruta completa en {variable} (nemotel.env).")
-
-    fila("core_contenedor", "Contenedor del core", f"{a.core_contenedor} (servicio {a.core_servicio})",
-         "NEMOTEL_CORE_CONTAINER", Estado.na, buscado=False)
-    fila("netns", "Espacio de nombres del UE", a.netns, "NEMOTEL_UE_NETNS", Estado.na, buscado=False)
-    fila("red", "Direcciones del laboratorio",
-         f"core {a.core_ip} · equipo {a.host_ip} · UE {a.ue_subred} por {a.ue_gateway} · métricas {a.metricas_ip}",
-         None, Estado.na)
+        if ruta := resolver_ejecutable(valor):
+            filas.append(_fila(clave, titulo, ruta, variable, Estado.ok))
+            continue
+        sitios = "PATH, " + ", ".join(PATH_EXTRA[:2]) + ", " + _lista(candidatas_bin(nombre))
+        filas.append(_fila(clave, titulo, valor, variable, Estado.critical,
+                           f"No encuentro «{valor}». Buscado en: {sitios}. Pon su ruta completa en {variable} (nemotel.env)."))
     return filas
+
+
+def _filas_informativas(a: AjustesSeguridad) -> list[dict]:
+    return [
+        _fila("core_contenedor", "Contenedor del core", f"{a.core_contenedor} (servicio {a.core_servicio})",
+              "NEMOTEL_CORE_CONTAINER", Estado.na, buscado=False),
+        _fila("netns", "Espacio de nombres del UE", a.netns, "NEMOTEL_UE_NETNS", Estado.na, buscado=False),
+        _fila("red", "Direcciones del laboratorio",
+              f"core {a.core_ip} · equipo {a.host_ip} · UE {a.ue_subred} por {a.ue_gateway} · métricas {a.metricas_ip}",
+              None, Estado.na),
+    ]
+
+
+def diagnostico(a: AjustesSeguridad) -> list[dict]:
+    """Cada ajuste con su valor, de dónde sale, su estado (ok, warning, critical o na) y, si falta
+    algo, qué se ha buscado y qué variable fijar. Lo pinta «Configuración del laboratorio»."""
+    usuario_fila = _fila("usuario", "Usuario del laboratorio", f"{usuario()} ({carpeta_personal()})", "NEMOTEL_USER",
+                         Estado.ok, buscado=False)
+    return [
+        usuario_fila,
+        *_filas_config(a),
+        *_filas_carpetas_y_logs(a),
+        _fila_ocudu(a),
+        *_filas_ejecutables(a),
+        *_filas_informativas(a),
+    ]
 
 
 def fichero_env() -> str | None:

@@ -145,51 +145,51 @@ def _sse(eventos: AsyncIterator[dict], primero: dict | None = None) -> Streaming
 # --- Rutas ----------------------------------------------------------------------------------
 
 
+def _estado_nivel(n, sonda) -> EstadoNivel:
+    return EstadoNivel(
+        nombre=n.nombre,
+        etiqueta=n.etiqueta,
+        url=n.url_visible,
+        modelo=n.modelo,
+        token=n.token is not None,
+        disponible=bool(sonda and sonda.disponible),
+        motivo=sonda.motivo if sonda else None,
+    )
+
+
+def _motivo(faltan: list[str], activo: EstadoNivel | None, estados: list[EstadoNivel]) -> str | None:
+    """Por qué el asistente no puede contestar, o None si puede."""
+    if faltan:
+        return f"Faltan dependencias del asistente ({', '.join(faltan)}): pip install -r requirements.txt"
+    if activo is None:
+        return "Ningún nivel del continuo Edge-Cloud está disponible. " + "; ".join(
+            f"{e.etiqueta}: {e.motivo}" for e in estados
+        )
+    return None
+
+
 @router.get("/estado", response_model=EstadoAsistente)
 async def estado() -> EstadoAsistente:
     """Comprueba de nuevo cada nivel del continuo (Cloud → Fog → Edge) y dice cuál se usaría."""
     from .continuum import leer_niveles
 
-    ajustes = get_ajustes()
     faltan = faltan_dependencias()
-    niveles = leer_niveles(ajustes)
+    niveles = leer_niveles(get_ajustes())
     disp = disponibilidad()
     await asyncio.gather(*(disp.estado(n, forzar=True) for n in niveles))
-    estados = []
-    responde = False
-    for n in niveles:
-        sonda = disp.ultima(n)
-        responde = responde or bool(sonda and sonda.responde)
-        estados.append(
-            EstadoNivel(
-                nombre=n.nombre,
-                etiqueta=n.etiqueta,
-                url=n.url_visible,
-                modelo=n.modelo,
-                token=n.token is not None,
-                disponible=bool(sonda and sonda.disponible),
-                motivo=sonda.motivo if sonda else None,
-            )
-        )
+    sondas = [disp.ultima(n) for n in niveles]
+    estados = [_estado_nivel(n, sonda) for n, sonda in zip(niveles, sondas)]
     activo = next((e for e in estados if e.disponible), None)
     principal = activo or estados[-1]  # sin ninguno disponible, se informa de Edge (el caso base)
-    if faltan:
-        motivo = f"Faltan dependencias del asistente ({', '.join(faltan)}): pip install -r requirements.txt"
-    elif activo is None:
-        motivo = "Ningún nivel del continuo Edge-Cloud está disponible. " + "; ".join(
-            f"{e.etiqueta}: {e.motivo}" for e in estados
-        )
-    else:
-        motivo = None
     return EstadoAsistente(
         disponible=not faltan and activo is not None,
         modelo=principal.modelo,
         ollama_url=principal.url,
         token=principal.token,
-        ollama_ok=responde,
+        ollama_ok=any(sonda and sonda.responde for sonda in sondas),
         modelo_ok=activo is not None,
         dependencias_ok=not faltan,
-        motivo=motivo,
+        motivo=_motivo(faltan, activo, estados),
         nivel=activo.nombre if activo else None,
         niveles=estados,
     )

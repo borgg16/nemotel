@@ -200,25 +200,31 @@ class Criterio:
     def admite(self, e: Evento, *, con_nivel: bool = True) -> bool:
         """Si el evento pasa todos los filtros. Con `con_nivel=False` se ignora el nivel: es lo que cuentan
         los botones de nivel (cuántos avisos, graves… hay con el resto de filtros)."""
-        r = self.rapido
-        if r.bloques and e.bloque not in r.bloques:
-            return False
-        excluir = self.descartables()
-        if excluir and _capa_coincide(e.capa, excluir):
-            return False
+        pruebas = [self._por_bloque, self._no_descartada, self._por_rapido, self._por_capas, self._por_texto]
         if con_nivel:
-            for minimo in (r.nivel_min, self.nivel_min):
-                if minimo and ORDEN_NIVEL[e.nivel] < ORDEN_NIVEL[minimo]:
-                    return False
-        # Un filtro rápido con capas y patrón acepta lo que cumpla cualquiera de los dos (NGAP: la capa en el gNB,
-        # el texto en el core, que no tiene capas con ese nombre).
-        if r.capas or self.patron:
-            por_capa = bool(r.capas) and _capa_coincide(e.capa, r.capas)
-            por_patron = bool(self.patron) and bool(self.patron.search(e.crudo))
-            if not (por_capa or por_patron):
-                return False
-        if self.capas and not _capa_coincide(e.capa, self.capas):
-            return False
-        if self.texto and self.texto not in e.crudo.lower():
-            return False
-        return True
+            pruebas.insert(2, self._por_nivel)
+        return all(prueba(e) for prueba in pruebas)
+
+    def _por_bloque(self, e: Evento) -> bool:
+        return not self.rapido.bloques or e.bloque in self.rapido.bloques
+
+    def _no_descartada(self, e: Evento) -> bool:
+        return not self._descartables or not _capa_coincide(e.capa, self._descartables)
+
+    def _por_nivel(self, e: Evento) -> bool:
+        minimos = (m for m in (self.rapido.nivel_min, self.nivel_min) if m)
+        return all(ORDEN_NIVEL[e.nivel] >= ORDEN_NIVEL[m] for m in minimos)
+
+    def _por_rapido(self, e: Evento) -> bool:
+        """Un filtro rápido con capas y patrón acepta lo que cumpla cualquiera de los dos (NGAP: la capa en el
+        gNB, el texto en el core, que no tiene capas con ese nombre)."""
+        capas = self.rapido.capas
+        if not capas and not self.patron:
+            return True
+        return bool(capas and _capa_coincide(e.capa, capas)) or bool(self.patron and self.patron.search(e.crudo))
+
+    def _por_capas(self, e: Evento) -> bool:
+        return not self.capas or _capa_coincide(e.capa, self.capas)
+
+    def _por_texto(self, e: Evento) -> bool:
+        return not self.texto or self.texto in e.crudo.lower()

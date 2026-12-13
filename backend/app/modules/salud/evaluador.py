@@ -4,6 +4,7 @@ Son funciones puras (sin red ni ficheros), por eso se prueban a fondo en tests/t
 El estado lo calcula siempre el servidor; la interfaz solo lo pinta.
 """
 
+import operator
 from collections import Counter
 from collections.abc import Iterable
 
@@ -34,16 +35,10 @@ def evaluar(valor: float | None, limites: Limites | None) -> Estado:
         return Estado.nodata
     if limites is None:
         return Estado.ok
-    if limites.sentido == "bajo":
-        if limites.crit is not None and valor <= limites.crit:
-            return Estado.critical
-        if limites.warn is not None and valor <= limites.warn:
-            return Estado.warning
-        return Estado.ok
-    if limites.crit is not None and valor >= limites.crit:
-        return Estado.critical
-    if limites.warn is not None and valor >= limites.warn:
-        return Estado.warning
+    supera = operator.le if limites.sentido == "bajo" else operator.ge
+    for limite, estado in ((limites.crit, Estado.critical), (limites.warn, Estado.warning)):
+        if limite is not None and supera(valor, limite):
+            return estado
     return Estado.ok
 
 

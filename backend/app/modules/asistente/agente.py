@@ -345,38 +345,32 @@ class Asistente:
         return None
 
     async def mensajes(self, hilo_id: str) -> list[MensajeHilo]:
+        """La conversación tal como se mostró en vivo (sin las correcciones internas)."""
         instantanea = await self.grafo.aget_state(self._config(hilo_id))
-        resultado = []
         mensajes = (instantanea.values or {}).get("messages", [])
-        for i, m in enumerate(mensajes):
-            if isinstance(m, HumanMessage) and m.name == AUTOR_CORRECCION:
-                continue
-            siguiente = mensajes[i + 1] if i + 1 < len(mensajes) else None
-            corregida = isinstance(siguiente, HumanMessage) and siguiente.name == AUTOR_CORRECCION
-            if isinstance(m, AIMessage) and corregida and siguiente.content == CORRECCION_SIN_DATOS:
-                continue  # respuesta con cifras sin consultar: no se mostró en vivo, tampoco aquí
-            if isinstance(m, HumanMessage):
-                resultado.append(MensajeHilo(rol="usuario", texto=texto_de(m.content)))
-            elif isinstance(m, AIMessage) and sin_pensamiento(texto_de(m.content)):
-                nivel = (getattr(m, "response_metadata", None) or {}).get("nivel")
-                resultado.append(
-                    MensajeHilo(rol="asistente", texto=sin_pensamiento(texto_de(m.content)), nivel=nivel)
-                )
-            elif isinstance(m, ToolMessage):
-                # Las tarjetas también vuelven al recuperar la conversación (p. ej. al cambiar de pestaña)
-                estado = m.artifact if m.name == "salud" and isinstance(m.artifact, dict) else None
-                es_accion = (h := POR_NOMBRE.get(m.name or "")) is not None and h.tipo == "accion"
-                propuesta = self.auditoria.obtener(m.tool_call_id) if es_accion else None
-                resultado.append(
-                    MensajeHilo(
-                        rol="herramienta",
-                        texto=texto_de(m.content)[:500],
-                        nombre=m.name,
-                        estado=estado,
-                        propuesta=propuesta,
-                    )
-                )
-        return resultado
+        siguientes = [*mensajes[1:], None]
+        visibles = (m for m, siguiente in zip(mensajes, siguientes) if not _oculto(m, siguiente))
+        return [hilo for m in visibles if (hilo := self._a_hilo(m)) is not None]
+
+    def _a_hilo(self, m) -> MensajeHilo | None:
+        if isinstance(m, HumanMessage):
+            return MensajeHilo(rol="usuario", texto=texto_de(m.content))
+        if isinstance(m, AIMessage):
+            texto = sin_pensamiento(texto_de(m.content))
+            nivel = (getattr(m, "response_metadata", None) or {}).get("nivel")
+            return MensajeHilo(rol="asistente", texto=texto, nivel=nivel) if texto else None
+        if isinstance(m, ToolMessage):
+            return self._a_hilo_herramienta(m)
+        return None
+
+    def _a_hilo_herramienta(self, m: ToolMessage) -> MensajeHilo:
+        # Las tarjetas también vuelven al recuperar la conversación (p. ej. al cambiar de pestaña)
+        estado = m.artifact if m.name == "salud" and isinstance(m.artifact, dict) else None
+        es_accion = (h := POR_NOMBRE.get(m.name or "")) is not None and h.tipo == "accion"
+        propuesta = self.auditoria.obtener(m.tool_call_id) if es_accion else None
+        return MensajeHilo(
+            rol="herramienta", texto=texto_de(m.content)[:500], nombre=m.name, estado=estado, propuesta=propuesta
+        )
 
     async def _correr(self, entrada, hilo_id: str, consulto: bool = False) -> AsyncIterator[dict]:
         """Ejecuta el grafo y traduce lo que pasa a los eventos del contrato (schemas.py).
@@ -505,25 +499,48 @@ class _Traductor:
             }
 
 
+def _es_correccion(m) -> bool:
+    return isinstance(m, HumanMessage) and m.name == AUTOR_CORRECCION
+
+
+def _oculto(m, siguiente) -> bool:
+    """Lo que no se mostró en vivo: las correcciones internas y la respuesta con cifras sin consultar
+    que una corrección sustituyó."""
+    if _es_correccion(m):
+        return True
+    return isinstance(m, AIMessage) and _es_correccion(siguiente) and siguiente.content == CORRECCION_SIN_DATOS
+
+
+def _nombre(error: Exception) -> str:
+    return type(error).__name__
+
+
+# (¿es este caso?, mensaje para el operador), en orden: gana el primero que encaja
+_ERRORES_OLLAMA = [
+    (lambda e, bajo: getattr(e, "status_code", None) in (401, 403) or "unauthorized" in bajo or "forbidden" in bajo,
+     lambda a: f"Ollama ({a.ollama_url_visible}) rechaza la autenticación: revisa NEMOTEL_OLLAMA_TOKEN."),
+    (lambda e, bajo: "timed out" in bajo or "timeout" in _nombre(e).lower(),
+     lambda a: f"Ollama ({a.ollama_url_visible}) no ha respondido a tiempo (NEMOTEL_OLLAMA_TIMEOUT={a.ollama_timeout:g} s)."),
+    (lambda e, bajo: "connect" in bajo or "refused" in bajo or _nombre(e) in ("ConnectError", "ConnectionError"),
+     lambda a: f"No se puede conectar con Ollama en {a.ollama_url_visible}. Comprueba que está en marcha («ollama serve») y la URL."),
+    (lambda e, bajo: "not found" in bajo and "model" in bajo,
+     lambda a: f"Ollama no tiene el modelo «{a.modelo}». Descárgalo con «ollama pull {a.modelo}»."),
+    (lambda e, bajo: "does not support tools" in bajo,
+     lambda a: f"El modelo «{a.modelo}» no admite herramientas. Usa qwen3.5:9b, lfm2.5:8b o llama3.1:8b (NEMOTEL_OLLAMA_MODELO)."),
+    (lambda e, bajo: "does not support thinking" in bajo,
+     lambda a: f"El modelo «{a.modelo}» no razona: arranca el backend con NEMOTEL_ASISTENTE_RAZONAR=0."),
+]
+
+
 def explicar_error(error: Exception, ajustes: AjustesAsistente) -> str:
+    """Un error del modelo explicado al operador, con qué revisar."""
     if isinstance(error, SinNiveles):
         return str(error)  # ya dice qué le pasa a cada nivel
-    texto = str(error) or type(error).__name__
+    texto = str(error) or _nombre(error)
     bajo = texto.lower()
-    url = ajustes.ollama_url_visible
-    estado_http = getattr(error, "status_code", None)
-    if estado_http in (401, 403) or "unauthorized" in bajo or "forbidden" in bajo:
-        return f"Ollama ({url}) rechaza la autenticación: revisa NEMOTEL_OLLAMA_TOKEN."
-    if "timed out" in bajo or "timeout" in type(error).__name__.lower():
-        return f"Ollama ({url}) no ha respondido a tiempo (NEMOTEL_OLLAMA_TIMEOUT={ajustes.ollama_timeout:g} s)."
-    if "connect" in bajo or "refused" in bajo or type(error).__name__ in ("ConnectError", "ConnectionError"):
-        return f"No se puede conectar con Ollama en {url}. Comprueba que está en marcha («ollama serve») y la URL."
-    if "not found" in bajo and "model" in bajo:
-        return f"Ollama no tiene el modelo «{ajustes.modelo}». Descárgalo con «ollama pull {ajustes.modelo}»."
-    if "does not support tools" in bajo:
-        return f"El modelo «{ajustes.modelo}» no admite herramientas. Usa qwen3.5:9b, lfm2.5:8b o llama3.1:8b (NEMOTEL_OLLAMA_MODELO)."
-    if "does not support thinking" in bajo:
-        return f"El modelo «{ajustes.modelo}» no razona: arranca el backend con NEMOTEL_ASISTENTE_RAZONAR=0."
+    for encaja, mensaje in _ERRORES_OLLAMA:
+        if encaja(error, bajo):
+            return mensaje(ajustes)
     if ajustes.ollama_token:  # por si el error repite la petición con sus cabeceras
         texto = texto.replace(ajustes.ollama_token, "***")
     return f"Error del asistente: {texto}"
