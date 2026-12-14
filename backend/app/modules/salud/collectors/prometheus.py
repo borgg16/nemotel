@@ -42,10 +42,18 @@ class Prometheus:
         return None if math.isnan(valor) else valor
 
     def serie(self, consulta: str, minutos: int, pasos: int = 30) -> list[tuple[datetime, float]]:
-        """Serie de la primera serie de la consulta durante los últimos `minutos`, en unos `pasos` puntos."""
+        """Serie de la primera serie de la consulta durante los últimos `minutos`, en unos `pasos` puntos.
+
+        En ventanas largas (p. ej. 24 h → paso 48 min), un proceso recién arrancado devolvería < 2 puntos;
+        en ese caso se pide con paso fino sobre la última hora para no dejar la tarjeta sin gráfica.
+        """
         fin = self._reloj()
-        inicio = fin - minutos * 60
-        paso = max(1, int(minutos * 60 / pasos))
+        puntos = self._rango(consulta, fin - minutos * 60, fin, max(1, int(minutos * 60 / pasos)))
+        if len(puntos) < 2 and minutos > 60:
+            puntos = self._rango(consulta, fin - 3600, fin, 30)
+        return puntos
+
+    def _rango(self, consulta: str, inicio: float, fin: float, paso: int) -> list[tuple[datetime, float]]:
         datos = self._pedir(
             "/api/v1/query_range", {"query": consulta, "start": inicio, "end": fin, "step": paso}
         )["result"]

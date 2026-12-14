@@ -801,6 +801,16 @@ def _resultado(ventana: str) -> Resultado:
     return resultado
 
 
+def _resultado_vivo() -> Resultado:
+    """Reutiliza cualquier lectura reciente (< _TTL), sin importar la ventana, para bloques puntuales (ISP)."""
+    ahora_m = time.monotonic()
+    with _CERROJO:
+        frescos = [ par for par in _CACHE.values() if ahora_m - par[0] < _TTL ]
+        if frescos:
+            return max(frescos, key=lambda par: par[0])[1]
+    return _resultado("15m")
+
+
 def overview(ahora=None, ventana: str = "15m") -> Overview:
     return _resultado(ventana).overview
 
@@ -808,12 +818,12 @@ def overview(ahora=None, ventana: str = "15m") -> Overview:
 def proceso(nombre: str, ahora=None) -> Proceso:
     if nombre != obtener_fuentes().proceso_gnb:
         raise KeyError(nombre)
-    return _resultado("15m").proceso
+    return _resultado_vivo().proceso
 
 
 def comprobaciones(ahora=None) -> TablaComprobaciones:
-    return _resultado("15m").comprobaciones
+    return _resultado_vivo().comprobaciones
 
 
 def ues(ahora=None) -> TablaUEs:
-    return _resultado("15m").ues
+    return _resultado_vivo().ues

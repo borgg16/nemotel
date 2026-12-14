@@ -33,11 +33,11 @@ import os
 import pwd
 import re
 import shutil
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
+from ...core.config_lab import candidatas_carpeta_lab, filename_log_gnb, leer_ue_conf
 from ...core.estado import Estado
 
 # Carpetas de la carpeta personal donde suele acabar lo que se descarga o se compila
@@ -82,8 +82,7 @@ def _primera(candidatas: list[Path]) -> Path:
 
 
 def candidatas_lab_dir() -> list[Path]:
-    casa = carpeta_personal()
-    return [casa / "ARM", casa]
+    return candidatas_carpeta_lab(carpeta_personal())
 
 
 def _lab_dir() -> Path:
@@ -158,31 +157,13 @@ def _por_defecto_db() -> Path:
 
 def filename_de_ue_conf(ue_config: Path) -> str | None:
     """El `filename` de la sección [log] de ue_zmq.conf (None si no hay o no se puede leer)."""
-    try:
-        texto = ue_config.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    seccion = None
-    for linea in texto.splitlines():
-        linea = linea.split("#", 1)[0].strip()
-        if linea.startswith("[") and linea.endswith("]"):
-            seccion = linea[1:-1].strip().lower()
-            continue
-        m = re.match(r"filename\s*=\s*(\S+)$", linea)
-        if m and seccion in (None, "log"):
-            return m.group(1)
-    return ""  # se pudo leer y no hay `filename`: srsue usa el suyo por defecto
+    datos = leer_ue_conf(ue_config)
+    return datos.log_filename if datos is not None else None
 
 
 def filename_de_gnb_yaml(gnb_config: Path) -> str | None:
     """El `filename` de la sección `log:` de gnb_zmq.yaml (None si no hay o no se puede leer)."""
-    try:
-        datos = yaml.safe_load(gnb_config.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, yaml.YAMLError):
-        return None
-    log = datos.get("log") if isinstance(datos, dict) else None
-    valor = log.get("filename") if isinstance(log, dict) else None
-    return str(valor) if valor else ""
+    return filename_log_gnb(gnb_config)
 
 
 @dataclass(frozen=True)
@@ -303,14 +284,34 @@ def _filas_carpetas_y_logs(a: AjustesSeguridad) -> list[dict]:
     return filas
 
 
+def _core_en_marcha(contenedor: str) -> bool:
+    docker = resolver_ejecutable("docker")
+    if not docker or not contenedor:
+        return False
+    try:
+        r = subprocess.run(
+            [str(docker), "inspect", "-f", "{{.State.Running}}", contenedor],
+            capture_output=True, text=True, timeout=2, check=False,
+        )
+        return r.returncode == 0 and r.stdout.strip() == "true"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _fila_ocudu(a: AjustesSeguridad) -> dict:
     clave, titulo, variable = "ocudu_docker", "Carpeta docker de OCUDU", "NEMOTEL_OCUDU_DOCKER"
     if (a.ocudu_docker / "docker-compose.yml").is_file():
         return _fila(clave, titulo, a.ocudu_docker, variable, Estado.ok)
     buscado = str(a.ocudu_docker) if os.getenv(variable) else _lista(candidatas_ocudu())
+    if _core_en_marcha(a.core_contenedor):
+        return _fila(
+            clave, titulo, a.ocudu_docker, variable, Estado.warning,
+            f"El core ({a.core_contenedor}) ya está en marcha, pero no encuentro docker-compose.yml de OCUDU "
+            f"(buscado en: {buscado}). Pon la carpeta en NEMOTEL_OCUDU_DOCKER si quieres recrearlo desde aquí.",
+        )
     return _fila(clave, titulo, a.ocudu_docker, variable, Estado.critical,
                  f"No encuentro docker-compose.yml de OCUDU. Buscado en: {buscado}. "
-                 "Pon la carpeta en NEMOTEL_OCUDU_DOCKER (nemotel.env). Sin ella no se puede iniciar el core desde aquí.")
+                 "Pon la carpeta en NEMOTEL_OCUDU_DOCKER (nemotel.env). Sin ella no se puede iniciar el core por primera vez desde aquí.")
 
 
 def _filas_ejecutables(a: AjustesSeguridad) -> list[dict]:

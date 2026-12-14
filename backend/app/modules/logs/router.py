@@ -13,10 +13,12 @@ Solo lectura: ninguna ruta cambia nada en el laboratorio. Los datos salen de la 
 real según NEMOTEL_SOURCE, como en Salud.
 """
 
+import hashlib
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from fastapi.responses import FileResponse
 
 from pathlib import Path as Ruta
 
@@ -104,6 +106,8 @@ def _con_zona(ts: datetime | None) -> datetime | None:
 
 @router.get("/eventos", response_model=Eventos)
 def eventos(
+    request: Request,
+    response: Response,
     fuentes: Annotated[str | None, Query(description="Ids separados por comas (por defecto, todos menos las consolas)")] = None,
     filtro: Annotated[str | None, Query(description="Id de un filtro rápido")] = None,
     nivel: Annotated[Nivel | None, Query(description="Nivel mínimo")] = None,
@@ -116,7 +120,7 @@ def eventos(
     profundidad_mb: Annotated[
         int | None, Query(description="MB que se leen del final de cada registro: 8, 16, 32, 48 o 64 (por defecto 48 sin ruido, 8 con él)")
     ] = None,
-) -> Eventos:
+) -> Eventos | Response:
     if profundidad_mb is not None and profundidad_mb not in PROFUNDIDADES:
         raise HTTPException(status_code=422, detail="profundidad_mb debe ser 8, 16, 32, 48 o 64")
     criterio = fl.Criterio(
@@ -125,9 +129,18 @@ def eventos(
     )
     max_bytes = (profundidad_mb or _profundidad(criterio)) * MB
     try:
-        return _fuente().eventos(_lista(fuentes), criterio, limite=limite, max_bytes=max_bytes, agrupar=agrupar, filtro_id=filtro)
+        resultado = _fuente().eventos(_lista(fuentes), criterio, limite=limite, max_bytes=max_bytes, agrupar=agrupar, filtro_id=filtro)
     except Desconocida as exc:
         raise HTTPException(status_code=404, detail=f"Fuente desconocida: {exc.args[0]}") from None
+    huella = hashlib.sha1(
+        f"{resultado.coincidencias}|{resultado.recuento}|"
+        f"{[(e.id, e.repeticiones, str(e.ts)) for e in resultado.eventos]}".encode("utf-8")
+    ).hexdigest()[:16]
+    etag = f'W/"{huella}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    response.headers["ETag"] = etag
+    return resultado
 
 
 @router.get("/paquetes", response_model=Paquetes)
@@ -193,6 +206,15 @@ def lineas_sesion(
         raise HTTPException(status_code=404, detail=f"No existe el fichero «{fichero}» en la sesión «{sesion}»")
     lineas, total = resultado
     return LineasSesion(sesion=sesion, fichero=fichero, total=total, lineas=[LineaSesion(n=n, texto=t) for n, t in lineas])
+
+
+@router.get("/sesiones/{sesion}/{fichero}/descargar")
+def descargar_sesion(sesion: str, fichero: str) -> FileResponse:
+    """Descarga un fichero archivado de una sesión guardada (sin salir de su carpeta ni seguir enlaces)."""
+    ruta = Sesiones(fu.archivo()).fichero(sesion, fichero)
+    if ruta is None or ruta.is_symlink():
+        raise HTTPException(status_code=404, detail=f"No existe el fichero «{fichero}» en la sesión «{sesion}»")
+    return FileResponse(ruta, filename=f"{sesion}_{fichero}", media_type="application/octet-stream")
 
 
 @router.get("/fragmento", response_model=Fragmento)

@@ -124,8 +124,11 @@ def proceso(nombre: str, ahora: datetime | None = None) -> Proceso:
     )
 
 
+_ETIQUETA_VENTANA = {"live": "15 min", "15m": "15 min", "1h": "1 h", "24h": "24 h"}
+
+
 def overview(ahora: datetime | None = None, ventana: str = "15m") -> Overview:
-    # `ventana` se acepta por compatibilidad con la fuente real; los datos de ejemplo no cambian con ella
+    etiqueta_v = _ETIQUETA_VENTANA.get(ventana, "15 min")
     t = _ahora(ahora)
     tabla = ues(t)
     bler_medio = round(sum(u.bler_pct for u in tabla.ues) / len(tabla.ues), 2)
@@ -142,7 +145,7 @@ def overview(ahora: datetime | None = None, ventana: str = "15m") -> Overview:
             _ind(t, "disco_var", "Disco /var", 42, "%"),
         ],
         trend=_serie(
-            t, "Tendencia RAM (15 min)", "+14 pp",
+            t, f"Tendencia RAM ({etiqueta_v})", "+14 pp",
             [73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87],
         ),
     )
@@ -157,7 +160,7 @@ def overview(ahora: datetime | None = None, ventana: str = "15m") -> Overview:
             _ind(t, "ues_registrados", "UEs registrados", 8, "UEs"),
             _ind(t, "sesiones_pdu", "Sesiones PDU", 6),
         ],
-        trend=_serie(t, "Uso SMF/UPF plano", "Estable", [21, 22, 21, 22, 23, 22, 21, 22, 22, 21, 22, 22]),
+        trend=_serie(t, f"Uso SMF/UPF ({etiqueta_v})", "Estable", [21, 22, 21, 22, 23, 22, 21, 22, 22, 21, 22, 22]),
     )
     ues_card = Tarjeta(
         id="ues",
@@ -169,7 +172,7 @@ def overview(ahora: datetime | None = None, ventana: str = "15m") -> Overview:
             _ind(t, "bitrate_bajada", "Bitrate total (bajada)", tabla.total_dl_mbps, "Mb/s"),
             _ind(t, "bler_medio", "BLER medio", bler_medio, "%"),
         ],
-        trend=_serie(t, "Rendimiento PDSCH", "Óptimo", [40, 43, 41, 46, 45, 48, 47, 49, 47, 48, 47]),
+        trend=_serie(t, f"Rendimiento PDSCH ({etiqueta_v})", "Óptimo", [40, 43, 41, 46, 45, 48, 47, 49, 47, 48, 47]),
     )
     host = Tarjeta(
         id="host",
@@ -182,7 +185,7 @@ def overview(ahora: datetime | None = None, ventana: str = "15m") -> Overview:
             _ind(t, "temp_soc", "Temp. SoC", 44, "°C", warn=75, crit=85),
             _ind(t, "enlace", "Enlace SFP+", "10 GbE OK"),
         ],
-        trend=_serie(t, "Térmica del chasis", "Nominal", [44, 44, 43, 44, 44, 45, 44, 44, 44, 43]),
+        trend=_serie(t, f"Térmica del chasis ({etiqueta_v})", "Nominal", [44, 44, 43, 44, 44, 45, 44, 44, 44, 43]),
     )
 
     # 14 subsistemas evaluados: 11 correctos, 2 avisos (RAM del gNB y SNR del UE 4603)

@@ -20,7 +20,7 @@ def carpeta_lab(env: dict[str, str] | None = None) -> Path:
     if env.get("NEMOTEL_LAB_DIR"):
         return Path(os.path.expanduser(env["NEMOTEL_LAB_DIR"]))
     casa = Path(env.get("HOME") or Path.home())
-    return _primera(casa / "arm", casa)
+    return _primera(casa / "arm", casa / "ARM", casa)
 
 
 def carpeta_config(env: dict[str, str] | None = None) -> Path:

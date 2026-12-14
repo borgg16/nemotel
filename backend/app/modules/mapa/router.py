@@ -6,6 +6,7 @@ de la radio real.
 """
 
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
@@ -26,7 +27,9 @@ def _escenario() -> Escenario:
 @router.get("/escenario", response_model=Escenario)
 def escenario() -> Escenario:
     """El plano, la posición fija del gNB y la ruta del UE, con su longitud y lo que dura una vuelta."""
-    return _escenario()
+    datos = _escenario()
+    nombre = Path(datos.fichero).name if datos.fichero else None
+    return datos.model_copy(update={"fichero": nombre})
 
 
 # Hasta el año 9999 (lo último que admite datetime); nan e inf no son instantes

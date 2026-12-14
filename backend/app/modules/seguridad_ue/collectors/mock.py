@@ -54,7 +54,7 @@ def _lineas(ahora: datetime, primera: int, n: int, cada_s: float, texto: str, no
     for i in range(n):
         ts = ahora - timedelta(seconds=(n - i) * cada_s)
         crudo = f"{ts.astimezone(timezone.utc).replace(tzinfo=None).isoformat(timespec='microseconds')} [NAS5G  ] [I] {texto}"
-        resultado.append(Evidencia.de_log(RUTA_UE_LOG, primera + 7 * i, crudo, ts=ts, fuente="ue", nota=nota))
+        resultado.append(Evidencia.de_log(RUTA_UE_LOG, primera + 7 * i, crudo, ts=ts, fuente="ue.ue1", nota=nota))
     return resultado[-10:]
 
 
@@ -157,9 +157,9 @@ def intentos_ejemplo(ahora: datetime | None = None) -> list[tuple[str, Intento]]
         final = f"PDU Session Establishment successful. IP: {ip}" if ok else "Received Registration Reject"
         evidencias = [
             Evidencia.de_log(RUTA_UE_LOG, linea, f"{marca} [NAS5G  ] [I] Sending Registration Request",
-                             ts=inicio.replace(tzinfo=timezone.utc), fuente="ue", nota="empieza el registro (Registration Request)"),
+                             ts=inicio.replace(tzinfo=timezone.utc), fuente="ue.ue1", nota="empieza el registro (Registration Request)"),
             Evidencia.de_log(RUTA_UE_LOG, linea + 9, f"{fin.isoformat(timespec='microseconds')} [NAS5G  ] [I] {final}",
-                             ts=fin.replace(tzinfo=timezone.utc), fuente="ue", nota="sesión PDU establecida" if ok else causa),
+                             ts=fin.replace(tzinfo=timezone.utc), fuente="ue.ue1", nota="sesión PDU establecida" if ok else causa),
         ]
         return Intento(inicio=inicio, ok=ok, causa=causa, rnti=rnti, ip=ip, fin=fin, fases=fases, evidencias=evidencias)
 

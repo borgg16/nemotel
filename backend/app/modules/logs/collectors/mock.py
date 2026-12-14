@@ -152,9 +152,8 @@ def _registros(ahora):
         _fuente("ue.ue1", "UE ue1 · registro", "ue", "log", "ue.log", ue="ue1", tamano=5_226_496, ahora=ahora),
         _fuente("ue.ue1.consola", "UE ue1 · consola", "ue", "consola", "ue_ue1_consola.log", ue="ue1", tamano=4_353, ahora=ahora),
         _fuente("control", "Control de NEMOTEL", "control", "log", "nemotel_control.log", tamano=904, ahora=ahora),
-        # El log del portal es el de verdad también con datos de ejemplo (portal.py)
-        _fuente("portal", "Portal NEMOTEL", "control", "log", detalle="El log real del portal", ahora=ahora).model_copy(
-            update={"ruta": str(portal.ruta())}),
+        _fuente("portal", "Portal NEMOTEL", "control", "log", "nemotel_portal.log", tamano=512,
+                detalle="Registro simulado del portal web", ahora=ahora),
     ]
 
 
@@ -185,11 +184,11 @@ def fuentes(ahora: datetime | None = None) -> Fuentes:
     )
 
 
-def _eventos_portal(_ahora: datetime):
-    try:
-        lineas = lectura.leer_cola(portal.ruta(), 256 * 1024).lineas
-    except OSError:
-        lineas = []
+def _eventos_portal(ahora: datetime):
+    lineas = _srsran([
+        (120, "[PORTAL ] [I] Portal NEMOTEL iniciado con fuente de ejemplo (mock)"),
+        (45, "[PORTAL ] [I] Colectores simulados activos: Salud, Seguridad UE, Mapa y Logs"),
+    ], ahora)
     return parsers.eventos_srsran(lineas, "portal", "control")
 
 
@@ -217,9 +216,11 @@ def _eventos_de(fuente_id: str, ahora: datetime):
 def _elegidas(ids, registros: dict, bloques) -> list[str]:
     """Las fuentes pedidas (todas menos las consolas si no se pide ninguna), del bloque del filtro rápido."""
     if ids:
-        if desconocidas := [i for i in ids if i not in registros]:
+        primer_ue = next((k for k, f in registros.items() if f.bloque == "ue" and f.tipo == "log"), None)
+        normalizados = [primer_ue if (i == "ue" and primer_ue) else i for i in ids]
+        if desconocidas := [i for i in normalizados if i not in registros]:
             raise Desconocida(", ".join(desconocidas))
-        elegidas = list(ids)
+        elegidas = list(dict.fromkeys(normalizados))
     else:
         elegidas = [i for i, f in registros.items() if f.tipo != "consola"]
     return [i for i in elegidas if registros[i].bloque in bloques] if bloques else elegidas

@@ -245,11 +245,13 @@ def descubrir(env: dict[str, str] | None = None) -> tuple[list[Definicion], list
 
 
 def ruta_portal(env: dict[str, str] | None = None) -> Path:
-    """El log del propio portal: NEMOTEL_PORTAL_LOG, o <logs del laboratorio>/nemotel_portal.log si esa
-    carpeta existe y se puede escribir, o la carpeta temporal del sistema."""
+    """El log del propio portal: NEMOTEL_PORTAL_LOG, un fichero temporal separado en modo ejemplo (mock),
+    o <logs del laboratorio>/nemotel_portal.log si esa carpeta existe y se puede escribir."""
     env = os.environ if env is None else env
     if env.get("NEMOTEL_PORTAL_LOG"):
         return Path(os.path.expanduser(env["NEMOTEL_PORTAL_LOG"]))
+    if env.get("NEMOTEL_SOURCE") == "mock":
+        return Path(tempfile.gettempdir()) / f"nemotel_portal-mock-{os.getuid()}.log"
     logs = rutas(env).logs
     if logs.is_dir() and os.access(logs, os.W_OK):
         return logs / "nemotel_portal.log"

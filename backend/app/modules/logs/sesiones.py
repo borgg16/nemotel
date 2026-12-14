@@ -16,6 +16,12 @@ from pathlib import Path
 
 SESION = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}$")
 NOMBRE = re.compile(r"^[A-Za-z0-9_.-]+$")
+_NIVEL_INFO = re.compile(r"\s\[[ID]\]\s")
+_FALLO_PROTOCOLO = re.compile(
+    r"Registration Reject|Authentication (?:Reject|failure)|Completed with failure|"
+    r"Could not finish setup request|PDU Session Establishment Reject",
+    re.IGNORECASE,
+)
 # Lo que merece la pena mirar primero: errores y avisos de srsRAN ([E], [W]) y fallos típicos
 PROBLEMA = re.compile(r"\[[EW]\]|\berror\b|\bfail|reject|could not|timeout|unable", re.IGNORECASE)
 MAX_BYTES = 50_000_000  # como mucho se leen 50 MB (ya descomprimidos) de cada fichero
@@ -32,6 +38,8 @@ def leer(ruta: Path) -> list[str]:
 
 
 def es_problema(linea: str) -> bool:
+    if _NIVEL_INFO.search(linea):
+        return bool(_FALLO_PROTOCOLO.search(linea))
     return bool(PROBLEMA.search(linea))
 
 
@@ -68,7 +76,7 @@ class Sesiones:
         """Líneas con errores o avisos en los logs de la sesión (se recuerda mientras el fichero no cambie)."""
         total = 0
         for nombre, tam in self.ficheros(sesion):
-            if ".log" not in nombre:
+            if ".log" not in nombre or "_consola.log" in nombre:
                 continue
             clave = (sesion, nombre, tam)
             if clave not in self._problemas:

@@ -8,7 +8,8 @@ import importlib
 import pkgutil
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .core.entorno import cargar_env
@@ -30,6 +31,14 @@ app = FastAPI(title="NEMOTEL API", version=APP_VERSION)
 @app.get("/api/health", tags=["core"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    icono = FRONTEND_DIR / "assets" / "nemo-app-icon-dark-small.svg"
+    if icono.is_file():
+        return FileResponse(icono, media_type="image/svg+xml")
+    return Response(status_code=204)
 
 
 def _montar_modulos() -> None:

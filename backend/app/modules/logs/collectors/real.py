@@ -93,10 +93,12 @@ def eventos(
     registros, _capturas, _ues = fu.descubrir(env)
     por_id = {d.fuente.id: d for d in registros}
     if ids:
-        desconocidas = [i for i in ids if i not in por_id]
+        primer_ue = next((k for k, d in por_id.items() if d.fuente.bloque == "ue" and d.fuente.tipo == "log"), None)
+        normalizados = [primer_ue if (i == "ue" and primer_ue) else i for i in ids]
+        desconocidas = [i for i in normalizados if i not in por_id]
         if desconocidas:
             raise fu.Desconocida(", ".join(desconocidas))
-        elegidas = [por_id[i] for i in ids]
+        elegidas = [por_id[i] for i in dict.fromkeys(normalizados)]
     else:
         elegidas = [d for d in registros if d.fuente.tipo != "consola"]
     # Un filtro rápido de un bloque (p. ej. «Acciones del operador») solo necesita leer ese bloque.

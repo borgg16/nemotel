@@ -134,43 +134,36 @@ def _ids(fuentes: dict, elemento: str) -> str | None:
     return ",".join(ids) if ids else ""
 
 
-async def recopilar(cliente: httpx.AsyncClient, elemento: str, procedimiento: str | None) -> dict[str, Any]:
-    async def leer(ruta: str, **params) -> dict:
-        respuesta = await cliente.get(ruta, params=params, headers={"Accept": "application/json"})
-        if respuesta.status_code >= 400:
-            try:
-                detalle = respuesta.json().get("detail")
-            except ValueError:
-                detalle = respuesta.text[:200]
-            raise LookupError(f"HTTP {respuesta.status_code}: {detalle}")
-        return respuesta.json()
+async def _pedir_json(cliente: httpx.AsyncClient, ruta: str, **params) -> dict:
+    respuesta = await cliente.get(ruta, params=params, headers={"Accept": "application/json"})
+    if respuesta.status_code >= 400:
+        try:
+            detalle = respuesta.json().get("detail")
+        except ValueError:
+            detalle = respuesta.text[:200]
+        raise LookupError(f"HTTP {respuesta.status_code}: {detalle}")
+    return respuesta.json()
 
-    try:
-        fuentes = await leer("/api/logs/fuentes")
-    except LookupError as error:
-        return {"error": f"el módulo Logs no responde ({error})"}
 
-    resultado: dict[str, Any] = {"elemento": elemento}
-    ids = _ids(fuentes, elemento)
+async def _consultar_eventos_diagnostico(
+    cliente: httpx.AsyncClient, ids: str | None, elemento: str, procedimiento: str | None, resultado: dict[str, Any]
+) -> dict:
     if ids == "":
         resultado["aviso"] = f"no hay ningún registro disponible de «{elemento}»"
-        eventos = {"eventos": [], "recuento": {}, "coincidencias": 0, "lecturas": []}
+        return {"eventos": [], "recuento": {}, "coincidencias": 0, "lecturas": []}
+    params: dict[str, Any] = {"fuentes": ids} if ids else {}
+    if procedimiento:
+        params.update(filtro=procedimiento, limite=MAX_PROCEDIMIENTO)
+        resultado["procedimiento"] = procedimiento
     else:
-        params: dict[str, Any] = {"fuentes": ids} if ids else {}
-        if procedimiento:
-            # La secuencia entera del procedimiento (también la información): se ve dónde se queda
-            params.update(filtro=procedimiento, limite=MAX_PROCEDIMIENTO)
-            resultado["procedimiento"] = procedimiento
-        else:
-            params.update(nivel="warning", limite=MAX_EVENTOS)
-        try:
-            eventos = await leer("/api/logs/eventos", **params)
-        except LookupError as error:
-            return {"error": f"no se pudieron leer los eventos ({error})"}
+        params.update(nivel="warning", limite=MAX_EVENTOS)
+    return await _pedir_json(cliente, "/api/logs/eventos", **params)
 
+
+def _poblar_resumen_eventos(resultado: dict[str, Any], eventos: dict, procedimiento: str | None) -> None:
     lista = eventos.get("eventos", [])
     if procedimiento:
-        lista = list(reversed(lista))  # la secuencia, en orden cronológico
+        lista = list(reversed(lista))
     resultado["recuento_por_nivel"] = {NIVELES.get(n, n): c for n, c in eventos.get("recuento", {}).items() if c}
     desde = [l["desde"] for l in eventos.get("lecturas", []) if l.get("desde")]
     if desde:
@@ -184,6 +177,8 @@ async def recopilar(cliente: httpx.AsyncClient, elemento: str, procedimiento: st
         )
     resultado["posibles_causas"] = pistas([e.get("mensaje") or "" for e in lista])
 
+
+def _adjuntar_estado_fuentes(resultado: dict[str, Any], fuentes: dict, elemento: str) -> None:
     if elemento in ("todo", "ue"):
         resultado["ues"] = [
             {
@@ -201,4 +196,20 @@ async def recopilar(cliente: httpx.AsyncClient, elemento: str, procedimiento: st
     ]
     if no_disponibles:
         resultado["registros_no_disponibles"] = no_disponibles
+
+
+async def recopilar(cliente: httpx.AsyncClient, elemento: str, procedimiento: str | None) -> dict[str, Any]:
+    try:
+        fuentes = await _pedir_json(cliente, "/api/logs/fuentes")
+    except LookupError as error:
+        return {"error": f"el módulo Logs no responde ({error})"}
+
+    resultado: dict[str, Any] = {"elemento": elemento}
+    try:
+        eventos = await _consultar_eventos_diagnostico(cliente, _ids(fuentes, elemento), elemento, procedimiento, resultado)
+    except LookupError as error:
+        return {"error": f"no se pudieron leer los eventos ({error})"}
+
+    _poblar_resumen_eventos(resultado, eventos, procedimiento)
+    _adjuntar_estado_fuentes(resultado, fuentes, elemento)
     return resultado
