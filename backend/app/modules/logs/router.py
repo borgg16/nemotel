@@ -132,10 +132,8 @@ def eventos(
         resultado = _fuente().eventos(_lista(fuentes), criterio, limite=limite, max_bytes=max_bytes, agrupar=agrupar, filtro_id=filtro)
     except Desconocida as exc:
         raise HTTPException(status_code=404, detail=f"Fuente desconocida: {exc.args[0]}") from None
-    huella = hashlib.sha1(
-        f"{resultado.coincidencias}|{resultado.recuento}|"
-        f"{[(e.id, e.repeticiones, str(e.ts)) for e in resultado.eventos]}".encode("utf-8")
-    ).hexdigest()[:16]
+    items = [(e.id, e.repeticiones) if resultado.source == "mock" else (e.id, e.repeticiones, str(e.ts)) for e in resultado.eventos]
+    huella = hashlib.sha1(f"{resultado.coincidencias}|{resultado.recuento}|{items}".encode("utf-8")).hexdigest()[:16]
     etag = f'W/"{huella}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag})
