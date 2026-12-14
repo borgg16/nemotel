@@ -1,0 +1,50 @@
+{
+  "fps": 30,
+  "voice": "es-ES-AlvaroNeural",
+  "acts": {
+    "act1": {
+      "file": "audio/act1_hook.mp3",
+      "voiceDurationSec": 22.944,
+      "durationSec": 24.544,
+      "frames": 737,
+      "startFrame": 0
+    },
+    "act2": {
+      "file": "audio/act2_clarity.mp3",
+      "voiceDurationSec": 20.76,
+      "durationSec": 22.16,
+      "frames": 665,
+      "startFrame": 737
+    },
+    "act3": {
+      "file": "audio/act3_security.mp3",
+      "voiceDurationSec": 21.624,
+      "durationSec": 23.024,
+      "frames": 691,
+      "startFrame": 1402
+    },
+    "act4": {
+      "file": "audio/act4_continuum.mp3",
+      "voiceDurationSec": 26.136,
+      "durationSec": 27.736,
+      "frames": 833,
+      "startFrame": 2093
+    },
+    "act5": {
+      "file": "audio/act5_bento.mp3",
+      "voiceDurationSec": 15.768,
+      "durationSec": 16.968,
+      "frames": 510,
+      "startFrame": 2926
+    },
+    "act6": {
+      "file": "audio/act6_close.mp3",
+      "voiceDurationSec": 6.24,
+      "durationSec": 8.84,
+      "frames": 266,
+      "startFrame": 3436
+    }
+  },
+  "totalFrames": 3702,
+  "totalSec": 123.4
+}
