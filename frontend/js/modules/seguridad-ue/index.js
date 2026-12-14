@@ -31,7 +31,9 @@ import { botonEvidencias } from "../../shared/evidencia.js";
 import { pageHead, panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
 import { subpestanas } from "../../shared/subpestanas.js";
+import { tieneToken } from "../../shared/token.js";
 import { trafficChart } from "./chart.js";
+import { tablaComparativaPoliticas } from "./politica.js";
 import {
   confirmar,
   esperaConfirmacion,
@@ -141,12 +143,13 @@ export default {
   styles: ["css/seguridad-ue.css"],
 
   mount(container, { store, toast, sub: vistaInicial }) {
-    const local = { data: null, selected: null, changingMode: false, confirmacion: { clave: null, hasta: 0 } };
+    const local = { data: null, selected: null, changingMode: false, modoLocalMock: null, confirmacion: { clave: null, hasta: 0 } };
     const cleanups = [];
 
     // --- Esqueleto --------------------------------------------------------------------------
     const modeDesc = h("p", { class: "su-mode__desc" }, "—");
     const modeNote = h("span", {}, "—");
+    const compPoliticas = tablaComparativaPoliticas();
     const modeButtons = MODOS.map((m) =>
       h("button", { type: "button", "aria-pressed": "false", onClick: () => changeMode(m.id) }, m.label),
     );
@@ -161,6 +164,7 @@ export default {
         right: h("div", { class: "seg", role: "group", "aria-label": "Política de mitigación" }, modeButtons),
       }),
       modeDesc,
+      compPoliticas.el,
       h("p", { class: "su-note" }, icon("info", { size: 16 }), modeNote),
     );
 
@@ -202,17 +206,21 @@ export default {
 
     // --- Política de mitigación ---------------------------------------------------------------
     function renderMode(modo, panorama, control) {
+      const activo = (panorama.source === "mock" && local.modoLocalMock) || modo.modo;
       for (const [i, m] of MODOS.entries()) {
-        modeButtons[i].setAttribute("aria-pressed", String(m.id === modo.modo));
+        modeButtons[i].setAttribute("aria-pressed", String(m.id === activo));
         modeButtons[i].disabled = local.changingMode;
       }
-      modeDesc.textContent = modo.descripcion;
-      politica.textContent = `Política: ${MODOS.find((m) => m.id === modo.modo)?.label ?? modo.modo}`;
+      compPoliticas.marcar(activo);
+      modeDesc.textContent = local.modoLocalMock && panorama.source === "mock"
+        ? `Política activa en esta demostración: ${MODOS.find((m) => m.id === activo)?.label ?? activo}.`
+        : modo.descripcion;
+      politica.textContent = `Política: ${MODOS.find((m) => m.id === activo)?.label ?? activo}`;
       if (panorama.acciones_disponibles.length > 0) {
         modeNote.textContent =
           "La acción recomendada se ejecuta al pulsar su botón (esa es tu aprobación) y queda en el historial. " +
           "Solo se actúa sobre el UE que lanza el laboratorio.";
-      } else if (modo.modo === "avisar") {
+      } else if (activo === "avisar") {
         modeNote.textContent = "Modo «solo avisar»: el módulo detecta y explica, pero no ejecuta ninguna acción.";
       } else {
         modeNote.textContent = `Las acciones no se ejecutan ahora. ${control.motivo ?? ""}`.trim();
@@ -220,11 +228,19 @@ export default {
     }
 
     async function changeMode(modo) {
-      if (local.changingMode || local.data?.modo.modo === modo) return;
+      const actual = (local.data?.panorama.source === "mock" && local.modoLocalMock) || local.data?.modo.modo;
+      if (local.changingMode || actual === modo) return;
+      if (local.data?.panorama.source === "mock" && !tieneToken()) {
+        local.modoLocalMock = modo;
+        renderMode(local.data.modo, local.data.panorama, local.data.control);
+        toast(`Política de mitigación (ejemplo): ${MODOS.find((m) => m.id === modo)?.label ?? modo}`);
+        return;
+      }
       local.changingMode = true;
       if (local.data) renderMode(local.data.modo, local.data.panorama, local.data.control);
       try {
         const nuevo = await postAccion(`${API}/modo?modo=${encodeURIComponent(modo)}`);
+        local.modoLocalMock = null;
         toast(`Política de mitigación: ${MODOS.find((m) => m.id === nuevo.modo)?.label ?? nuevo.modo}`);
       } catch (error) {
         toast(`No se pudo cambiar la política: ${error.message}`);

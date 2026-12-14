@@ -39,6 +39,11 @@ export function clear(el) {
   return el;
 }
 
+/** Vacía un elemento e inserta hijos descartando null/undefined/false (evita nodos «null»). */
+export function poner(el, ...children) {
+  return append(clear(el), children);
+}
+
 /** Crea un elemento SVG. */
 export function svgEl(tag, attrs = {}, ...children) {
   const el = document.createElementNS(SVG_NS, tag);

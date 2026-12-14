@@ -11,10 +11,11 @@
 // lo dice y las demás siguen.
 
 import { getJSON } from "../../core/api.js";
-import { clear, h } from "../../core/dom.js";
+import { clear, h, poner } from "../../core/dom.js";
 import { locale, t } from "../../core/i18n.js";
 import { icon } from "../../core/icons.js";
 import { STATES, badge, known } from "../../core/status.js";
+import { desdeSegunVentana } from "../../core/url-state.js";
 import { botonEvidencias } from "../../shared/evidencia.js";
 import { pageHead, panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
@@ -34,8 +35,14 @@ const hora = (ts) => new Date(ts).toLocaleTimeString(locale(), { hour: "2-digit"
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const valor = (r) => (r.status === "fulfilled" ? r.value : null);
 
-/** Vacía el elemento y pone los hijos que no son null (Element.append escribiría «null»). */
-const poner = (el, ...hijos) => clear(el).append(...hijos.filter(Boolean));
+function consejoSalud(global) {
+  const txt = `${global?.headline ?? ""} ${global?.detail ?? ""}`.toLowerCase();
+  if (txt.includes("temp") || txt.includes("soc")) {
+    return "Revisa ventilación, carga de CPU y procesos del equipo en Salud.";
+  }
+  if (txt.includes("ram")) return "Revisa el consumo de memoria del proceso en Salud › Detalle técnico.";
+  return global?.detail || "Abre Salud para ver qué componente tiene el aviso.";
+}
 
 /** El laboratorio en una palabra: en marcha (core, gNB y N2), parado, a medias o sin datos. */
 function estadoRed(lab) {
@@ -47,25 +54,44 @@ function estadoRed(lab) {
   return { estado: "warning", texto: "A medias" };
 }
 
-/** Lo que hay que mirar: UEs marcados y errores o avisos recientes de los logs. */
-function avisosDe(panorama, eventos) {
+/** Lo que hay que mirar: avisos activos de Salud, UEs marcados y errores o avisos recientes de los logs. */
+function avisosDe(panorama, eventos, global) {
+  const salud = global && ["warning", "serious", "critical"].includes(known(global.state))
+    ? [{ tipo: "salud", estado: known(global.state), global }]
+    : [];
   const ues = (panorama?.ues ?? []).filter((u) => u.seguridad in SEGURIDAD).map((u) => ({ tipo: "ue", estado: SEGURIDAD[u.seguridad][0], u }));
   const lineas = (eventos?.eventos ?? []).filter((e) => e.nivel in NIVEL).map((e) => ({ tipo: "log", estado: NIVEL[e.nivel], e }));
-  // La lista agrupa las líneas repetidas; para contar se usan las líneas, como los contadores de Logs
   const r = eventos?.recuento;
   const nLineas = r ? (r.warning ?? 0) + (r.serious ?? 0) + (r.critical ?? 0) : lineas.length;
-  return { ues, lineas, nLineas, graves: r ? (r.serious ?? 0) + (r.critical ?? 0) : null, todos: [...ues, ...lineas] };
+  return { salud, ues, lineas, nLineas, graves: r ? (r.serious ?? 0) + (r.critical ?? 0) : null, todos: [...salud, ...ues, ...lineas] };
 }
 
-/** La banda cuando hay UEs marcados o errores en los logs: cuántos de cada y por dónde empezar. */
+/** La banda cuando hay avisos de salud, UEs marcados o errores en los logs: cuántos de cada y por dónde empezar. */
 function titularAvisos(avisos) {
+  const haySalud = avisos.salud.length > 0;
   const hayUes = avisos.ues.length > 0;
-  const partes = [hayUes && plural(avisos.ues.length, "UE que vigilar", "UEs que vigilar"),
-    avisos.nLineas && plural(avisos.nLineas, "línea de error o aviso en los logs", "líneas de error o aviso en los logs")].filter(Boolean);
-  const titulo = { 2: "Hay UEs y logs que mirar", 1: hayUes ? "Hay UEs que mirar" : "Hay errores en los logs" }[partes.length] ?? "Hay cosas que mirar";
-  return { estado: peor(avisos.todos.map((a) => a.estado)), icono: "alert-triangle", titulo,
-    texto: `${partes.join(" y ")}. Empieza por la primera de la lista.`,
-    accion: hayUes ? { href: "#seguridad-ue/ues", texto: "Revisar los UEs" } : { href: "#logs/registros", texto: "Ver los logs" } };
+  const partes = [
+    haySalud && avisos.salud[0].global.headline,
+    hayUes && plural(avisos.ues.length, "UE que vigilar", "UEs que vigilar"),
+    avisos.nLineas && plural(avisos.nLineas, "línea de error o aviso en los logs", "líneas de error o aviso en los logs"),
+  ].filter(Boolean);
+  const titulo = haySalud && !hayUes && !avisos.nLineas
+    ? avisos.salud[0].global.headline
+    : hayUes && avisos.nLineas
+      ? "Hay UEs y logs que mirar"
+      : hayUes ? "Hay UEs que mirar" : haySalud ? "Hay avisos de salud y logs que mirar" : "Hay errores en los logs";
+  const accion = haySalud
+    ? { href: "#salud/estado", texto: "Ver la salud de la red" }
+    : hayUes ? { href: "#seguridad-ue/ues", texto: "Revisar los UEs" } : { href: "#logs/registros", texto: "Ver los logs" };
+  return {
+    estado: peor(avisos.todos.map((a) => a.estado)),
+    icono: "alert-triangle",
+    titulo,
+    texto: haySalud && !hayUes && !avisos.nLineas
+      ? consejoSalud(avisos.salud[0].global)
+      : `${partes.join(" · ")}. Empieza por el primer punto de la lista.`,
+    accion,
+  };
 }
 
 /** La frase de la banda y su siguiente paso. */
@@ -91,6 +117,12 @@ function cifra({ href, etiqueta, iconName, estado, valorTexto, nota }) {
 }
 
 function itemAviso(a) {
+  if (a.tipo === "salud") {
+    const g = a.global;
+    return h("li", { class: "rs-aviso" }, badge(a.estado, { label: STATES[a.estado]?.label ?? "Aviso", compact: true }),
+      h("a", { href: "#salud/estado" }, g.headline),
+      h("span", { class: "rs-aviso__texto" }, consejoSalud(g)));
+  }
   if (a.tipo === "ue") {
     const { u } = a;
     const [estado, texto] = SEGURIDAD[u.seguridad];
@@ -123,11 +155,11 @@ function cifraUes({ panorama, av }) {
     nota: vigilar ? plural(vigilar, "que vigilar", "que vigilar") : "Ninguno sospechoso" };
 }
 
-/** Cuándo terminó de arrancar el laboratorio, si está en marcha gracias a ese arranque; si no, null. */
+/** Cuándo empezó a arrancar el laboratorio, si está en marcha gracias a ese arranque; si no, null. */
 function desdeArranque(lab) {
   const s = lab?.secuencia;
   const arrancado = s?.estado === "ok" && /iniciar|reiniciar/.test(s.accion ?? "") && estadoRed(lab).estado === "ok";
-  return arrancado ? s.fin : null;
+  return arrancado ? (s.inicio ?? s.fin) : null;
 }
 
 /** De dónde salen las cifras de logs: desde el arranque o, sin él, lo leído (lo mismo que cuenta Logs). */
@@ -196,8 +228,8 @@ export default {
 
     function pintar({ lab, panorama, eventos, desde, fallos }) {
       const red = estadoRed(lab);
-      const av = avisosDe(panorama, eventos);
       const global = store.get().global;
+      const av = avisosDe(panorama, eventos, global);
       const t = titular({ red, lab, avisos: av, global, ejemplo: store.get().mock });
 
       poner(banda,
@@ -220,9 +252,7 @@ export default {
     async function leer() {
       const panorama = getJSON("/api/seguridad_ue/panorama");
       const [lab] = await Promise.allSettled([getJSON("/api/laboratorio/estado")]);
-      // Los logs guardan días de historia y el arranque deja errores normales (N2 reintentando hasta que el
-      // core está listo): con el laboratorio en marcha solo se cuenta lo escrito desde que terminó de arrancar
-      const desde = desdeArranque(valor(lab));
+      const desde = desdeSegunVentana(store.get().window) ?? desdeArranque(valor(lab));
       const [pan, ev] = await Promise.allSettled([panorama,
         getJSON(`/api/logs/eventos?nivel=warning&limite=20${desde ? `&desde=${encodeURIComponent(desde)}` : ""}`, { timeoutMs: 15000 })]);
       if (parado) return;
@@ -237,12 +267,20 @@ export default {
       temporizador = setTimeout(leer, CADA_MS);
     }
 
+    const dejarDeEscuchar = store.subscribe((_s, changed) => {
+      if ("window" in changed || "global" in changed) {
+        clearTimeout(temporizador);
+        leer();
+      }
+    });
+
     leer();
 
     return {
       unmount() {
         parado = true;
         clearTimeout(temporizador);
+        dejarDeEscuchar();
       },
     };
   },

@@ -3,10 +3,11 @@
 // El backend lee, interpreta, filtra y agrupa: aquí solo se eligen los parámetros y se pinta.
 // Se pide cada 3 s (6 s si se enseña el ruido de PHY, que es mucho más pesado) salvo en pausa.
 
-import { clear, h } from "../../core/dom.js";
+import { clear, h, poner } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { badge } from "../../core/status.js";
 import { Stream } from "../../core/stream.js";
+import { actualizarParametrosHash, desdeSegunVentana } from "../../core/url-state.js";
 import { stateMessage } from "../../shared/state-message.js";
 import {
   BLOQUE, NIVELES, bytes, copiar, entero, etiquetaFuente, fechaLarga, hora, iconoLocal, insigniaNivel, logsApi,
@@ -15,7 +16,7 @@ import {
 const INTERVALO = 3000;
 const INTERVALO_RUIDO = 6000;
 
-export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
+export function vistaRegistros({ estado, store, toast, alVerCaptura, alVerUE }) {
   // estado compartido con index.js: { filtro (objeto rápido o null), fuentes (respuesta /fuentes) }
   const local = {
     nivel: null, // nivel mínimo elegido en los botones
@@ -142,7 +143,19 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
     if (local.nivel) p.nivel = local.nivel;
     if (local.capa) p.capas = local.capa;
     if (local.q) p.q = local.q;
+    const desde = desdeSegunVentana(store?.get?.().window);
+    if (desde) p.desde = desde;
     return p;
+  }
+
+  function sincronizarUrl() {
+    if (estado.vista !== "registros") return;
+    actualizarParametrosHash({
+      fuente: local.fuente || null,
+      nivel: local.nivel || null,
+      capa: local.capa || null,
+      q: local.q || null,
+    });
   }
 
   const stream = new Stream(() => logsApi.eventos(parametros()), { intervalMs: INTERVALO });
@@ -156,6 +169,7 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
 
   // Solo al cambiar algo la persona: el refresco automático no anuncia «Actualizando…»
   function refrescar() {
+    sincronizarUrl();
     decir("Actualizando…");
     lista.dataset.key = "";
     stream.refreshNow();
@@ -197,13 +211,16 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
     for (const n of ["critical", "serious", "warning", "info"]) contadores[n].textContent = entero(recuento[n] ?? 0);
   }
 
-  /** El resumen que lee el lector de pantalla: cuántos eventos o grupos y con qué filtro. */
+  /** El resumen que lee el lector de pantalla: cuántos eventos o grupos y con qué filtro/ventana. */
   function textoResumen(datos) {
     const filtro = estado.filtro?.logs ? ` · filtro «${estado.filtro.nombre}»` : "";
+    const w = store?.get?.().window;
+    const etiquetaW = { "15m": "últimos 15 min", "1h": "última 1 h", "24h": "últimas 24 h" }[w];
+    const ambito = etiquetaW ? ` · ${etiquetaW}` : "";
     const agrup = local.agrupar ? " grupos" : " eventos";
     return datos.truncado
-      ? `${entero(datos.eventos.length)} de ${entero(datos.coincidencias)}${agrup}${filtro} · los más recientes`
-      : `${entero(datos.coincidencias)}${agrup}${filtro}`;
+      ? `${entero(datos.eventos.length)} de ${entero(datos.coincidencias)}${agrup}${filtro}${ambito} · los más recientes`
+      : `${entero(datos.coincidencias)}${agrup}${filtro}${ambito}`;
   }
 
   /** Sin cambios, no se repinta: el foco, la posición del scroll y el lector de pantalla no se alteran. */
@@ -300,25 +317,29 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
   }
 
   function pintarDetalle(ev) {
-    clear(detalle);
     const n = nombres();
+    const origen = n[ev.fuente] ?? ev.fuente;
     const veces = ev.repeticiones > 1
-      ? `${entero(ev.repeticiones)} veces · primera ${hora(ev.primera)} · última ${hora(ev.ts)}`
-      : fechaLarga(ev.ts);
-    detalle.append(
+      ? `${entero(ev.repeticiones)} veces · primera ${hora(ev.primera)} · última ${hora(ev.ts)} (hora local)`
+      : `${fechaLarga(ev.ts)} (hora local)`;
+    const evidenciaCompleta = `${origen} | ${veces}\n${ev.crudo}`;
+    poner(
+      detalle,
       h(
         "header",
         { class: "lg-detalle__cab" },
         h("div", { class: "lg-detalle__chips" }, insigniaNivel(ev.nivel), etiquetaFuente(ev, n), ev.capa && h("span", { class: "chip" }, ev.capa)),
-        h("h2", { id: "lg-detalle-titulo", class: "lg-detalle__titulo", tabindex: "-1" }, ev.mensaje),
-        h("p", { class: "panel__sub mono" }, `${n[ev.fuente] ?? ev.fuente} · ${veces}`),
+        h("h3", { id: "lg-detalle-titulo", class: "lg-detalle__titulo", tabindex: "-1" }, ev.mensaje),
+        h("p", { class: "panel__sub mono" }, `${origen} · ${veces}`),
       ),
       h(
         "div",
         { class: "lg-detalle__traza" },
         h("div", { class: "lg-detalle__trazacab" },
-          h("span", { class: "label-caps" }, "Línea original"),
-          h("button", { type: "button", class: "btn", onClick: () => copiar(ev.crudo, toast, "Línea copiada") }, iconoLocal("copy", { size: 14 }), "Copiar")),
+          h("span", { class: "label-caps" }, "Línea original (UTC en log)"),
+          h("div", { class: "lg-acciones" },
+            h("button", { type: "button", class: "btn", onClick: () => copiar(ev.crudo, toast, "Línea copiada") }, iconoLocal("copy", { size: 14 }), "Copiar"),
+            ev.repeticiones > 1 && h("button", { type: "button", class: "btn", onClick: () => copiar(evidenciaCompleta, toast, "Evidencia copiada") }, iconoLocal("copy", { size: 14 }), "Copiar evidencia"))),
         h("pre", { class: "lg-pre", tabindex: "0", role: "region", "aria-label": "Línea original del registro" }, ev.crudo),
       ),
       pistas(ev),
@@ -361,14 +382,18 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
   }
 
   function pintarError(error) {
-    decir("Sin conexión con la API");
-    if (local.datos) return;
-    lista.dataset.key = ""; // se queda lo último que llegó; la cabecera avisa de la reconexión
+    const esValidacion = error?.status === 422 || error?.status === 404;
+    decir(esValidacion ? `Consulta no válida: ${error.detail || error.message}` : "Sin conexión con la API");
+    if (local.datos && !esValidacion) return;
+    lista.dataset.key = "";
     clear(lista);
     lista.append(h("li", { class: "lg-vacio" }, stateMessage({
-      icon: "x-circle",
-      title: "No se pudieron leer los registros",
-      detail: `${error.detail || error.message}. Comprueba que el backend está en marcha; se reintenta solo.`,
+      icon: esValidacion ? "alert-triangle" : "x-circle",
+      title: esValidacion ? "No se pudo aplicar el filtro" : "No se pudieron leer los registros",
+      detail: esValidacion
+        ? `${error.detail || error.message}. Revisa los filtros o la búsqueda.`
+        : `${error.detail || error.message}. Comprueba que el backend está en marcha; se reintenta solo.`,
+      action: esValidacion ? { label: "Quitar filtros", onClick: quitarFiltros } : null,
       compact: true,
     })));
   }
@@ -435,13 +460,27 @@ export function vistaRegistros({ estado, toast, alVerCaptura, alVerUE }) {
     filtroCambiado() { local.seleccion = null; refrescar(); },
     fuentesCambiadas() { pintarFuentes(); pintarUEs(); },
     enfocarBusqueda() { buscador.focus(); buscador.select(); },
-    // Llega desde un enlace (#logs?fuente=…&q=…), por ejemplo desde una evidencia de otra pestaña
-    ir({ fuente, q }) {
+    // Llega desde un enlace (#logs?fuente=…&nivel=…&capa=…&q=…), por ejemplo al recargar o desde una evidencia
+    ir({ fuente, nivel, capa, q }) {
       if (fuente) {
-        local.fuente = fuente;
-        if (![...selFuente.options].some((o) => o.value === fuente)) selFuente.append(h("option", { value: fuente }, nombres()[fuente] ?? fuente));
-        selFuente.value = fuente;
+        const esLogUe = (f) => {
+          if (f.bloque !== "ue") return false;
+          return f.tipo === "log";
+        };
+        const primerUe = (estado.fuentes?.registros ?? []).find(esLogUe)?.id;
+        const normalizada = fuente === "ue" && primerUe ? primerUe : fuente;
+        local.fuente = normalizada;
+        if (![...selFuente.options].some((o) => o.value === normalizada)) {
+          selFuente.append(h("option", { value: normalizada }, nombres()[normalizada] ?? normalizada));
+        }
+        selFuente.value = normalizada;
       }
+      if (nivel) {
+        local.nivel = nivel;
+        const idx = ["critical", "serious", "warning", "info"].indexOf(nivel);
+        botonesNivel.forEach((x, i) => x.setAttribute("aria-pressed", String(i === (idx >= 0 ? idx + 1 : 0))));
+      }
+      if (capa) { local.capa = capa; selCapa.value = capa; }
       if (q != null) { buscador.value = q; local.q = q; }
       local.seleccion = null;
       refrescar();

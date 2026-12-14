@@ -10,7 +10,7 @@ import { getJSON } from "../../core/api.js";
 import { clear, h, svgEl } from "../../core/dom.js";
 import { fmt1, withUnit } from "../../core/format.js";
 import { icon } from "../../core/icons.js";
-import { panelHead } from "../../shared/panel.js";
+import { panelHead, pageHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
 
 const API = "/api/mapa";
@@ -86,16 +86,26 @@ function dibujarPlano(esc) {
     vistos.add(clave);
     svg.append(svgEl("circle", { class: "mapa-punto", cx: p.x, cy: p.y, r: 0.15 }, svgEl("title", {}, p.nombre)));
   }
-  // gNB: antena con ondas
+  // gNB: antena con ondas (clicable → Salud)
+  const gnbGrupo = svgEl(
+    "g",
+    {
+      class: "mapa-gnb mapa-interactivo",
+      transform: `translate(${gnb.x} ${gnb.y})`,
+      role: "button",
+      tabindex: "0",
+      "aria-label": `${gnb.nombre}: abrir Salud`,
+    },
+    svgEl("title", {}, `${gnb.nombre}${gnb.detalle ? ` · ${gnb.detalle}` : ""} (clic para abrir Salud)`),
+    svgEl("circle", { r: 0.55, class: "mapa-gnb__fondo" }),
+    svgEl("path", { class: "mapa-gnb__antena", d: "M 0 -0.35 L -0.25 0.3 M 0 -0.35 L 0.25 0.3 M -0.17 0.1 L 0.17 0.1" }),
+    svgEl("path", { class: "mapa-gnb__onda", d: "M -0.32 -0.55 A 0.45 0.45 0 0 0 -0.32 -0.15 M 0.32 -0.55 A 0.45 0.45 0 0 1 0.32 -0.15" }),
+  );
+  const irSalud = () => { location.hash = "salud/estado"; };
+  gnbGrupo.addEventListener("click", irSalud);
+  gnbGrupo.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); irSalud(); } });
   svg.append(
-    svgEl(
-      "g",
-      { class: "mapa-gnb", transform: `translate(${gnb.x} ${gnb.y})` },
-      svgEl("title", {}, `${gnb.nombre}${gnb.detalle ? ` · ${gnb.detalle}` : ""}`),
-      svgEl("circle", { r: 0.55, class: "mapa-gnb__fondo" }),
-      svgEl("path", { class: "mapa-gnb__antena", d: "M 0 -0.35 L -0.25 0.3 M 0 -0.35 L 0.25 0.3 M -0.17 0.1 L 0.17 0.1" }),
-      svgEl("path", { class: "mapa-gnb__onda", d: "M -0.32 -0.55 A 0.45 0.45 0 0 0 -0.32 -0.15 M 0.32 -0.55 A 0.45 0.45 0 0 1 0.32 -0.15" }),
-    ),
+    gnbGrupo,
     svgEl("text", { class: "mapa-etiqueta mapa-etiqueta--gnb", x: gnb.x + 0.8, y: gnb.y + 0.2 }, gnb.nombre),
   );
   // Escala de 5 m
@@ -104,10 +114,19 @@ function dibujarPlano(esc) {
     svgEl("line", { class: "mapa-escala", x1: plano.ancho_m - 5.5, y1: y, x2: plano.ancho_m - 0.5, y2: y }),
     svgEl("text", { class: "mapa-escala__texto", x: plano.ancho_m - 3, y: y - 0.25, "text-anchor": "middle" }, "5 m"),
   );
-  // Capa del UE (se mueve)
+  // Capa del UE (se mueve; clicable → Seguridad UE)
   const linea = svgEl("line", { class: "mapa-distancia" });
   const estela = svgEl("polyline", { class: "mapa-estela" });
-  const ueCirculo = svgEl("circle", { class: "mapa-ue", r: 0.42 });
+  const ueCirculo = svgEl("circle", {
+    class: "mapa-ue mapa-interactivo",
+    r: 0.42,
+    role: "button",
+    tabindex: "0",
+    "aria-label": `${ue.nombre}: abrir Seguridad UE`,
+  }, svgEl("title", {}, `${ue.nombre} (clic para abrir Seguridad UE)`));
+  const irUe = () => { location.hash = "seguridad-ue/ues"; };
+  ueCirculo.addEventListener("click", irUe);
+  ueCirculo.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); irUe(); } });
   const ueTexto = svgEl("text", { class: "mapa-etiqueta mapa-etiqueta--ue" }, ue.nombre);
   const distTexto = svgEl("text", { class: "mapa-distancia__texto", "text-anchor": "middle" });
   svg.append(linea, estela, ueCirculo, ueTexto, distTexto);
@@ -118,8 +137,20 @@ export default {
   styles: ["css/mapa.css"],
 
   mount(container) {
-    const panel = h("section", { class: "panel", "aria-labelledby": "mapa-titulo" });
-    container.append(h("div", { class: "mapa" }, panel));
+    const panel = h("section", { class: "panel", "aria-labelledby": "mapa-panel-titulo" });
+    container.append(
+      h(
+        "div",
+        { class: "mapa" },
+        pageHead({
+          id: "mapa-titulo",
+          title: "Mapa",
+          description: "Plano ilustrativo del laboratorio: gNB fijo y recorrido simulado del UE.",
+          right: h("span", { class: "chip chip--info" }, "Movimiento simulado"),
+        }),
+        panel,
+      ),
+    );
     panel.append(h("div", { class: "skeleton", "aria-hidden": "true" }));
 
     const estado = { esc: null, partes: null, velocidad: 1, pausado: false, tSim: Date.now() / 1000, tReal: performance.now(), frame: null, estela: [], ultimaEstela: 0 };
@@ -166,12 +197,13 @@ export default {
       estado.frame = requestAnimationFrame(pintar);
     }
 
-    const pausa = h("button", { type: "button", class: "btn", onClick: () => alternarPausa() }, icon("pause", { size: 14 }), h("span", {}, "Pausar"));
+    const pausa = h("button", { type: "button", class: "btn", "aria-label": "Pausar movimiento", onClick: () => alternarPausa() }, icon("pause", { size: 14 }), h("span", {}, "Pausar"));
     function alternarPausa() {
       fijarReferencia();
       estado.pausado = !estado.pausado;
       clear(pausa);
       pausa.append(icon(estado.pausado ? "play" : "pause", { size: 14 }), h("span", {}, estado.pausado ? "Seguir" : "Pausar"));
+      pausa.setAttribute("aria-label", estado.pausado ? "Seguir movimiento" : "Pausar movimiento");
       pausa.classList.toggle("btn--active", estado.pausado);
     }
     const velocidades = VELOCIDADES.map((v) =>
@@ -196,9 +228,9 @@ export default {
       clear(panel);
       panel.append(
         panelHead({
-          id: "mapa-titulo",
-          title: "Mapa",
-          subtitle: `${esc.titulo} · gNB fijo y UE con movimiento simulado`,
+          id: "mapa-panel-titulo",
+          title: esc.titulo,
+          subtitle: "gNB fijo y UE con movimiento simulado · pulsa sobre el gNB o el UE para ver su detalle",
           iconName: "network",
           right: h("div", { class: "mapa-controles" }, h("div", { class: "seg", role: "group", "aria-label": "Velocidad de la simulación" }, velocidades), pausa),
         }),
@@ -225,12 +257,12 @@ export default {
             h(
               "ul",
               { class: "mapa-leyenda" },
-              h("li", {}, h("span", { class: "mapa-leyenda__gnb", "aria-hidden": "true" }), h("span", {}, esc.gnb.nombre, esc.gnb.detalle && h("span", { class: "cell-sub" }, esc.gnb.detalle))),
-              h("li", {}, h("span", { class: "mapa-leyenda__ue", "aria-hidden": "true" }), h("span", {}, esc.ue.nombre, esc.ue.detalle && h("span", { class: "cell-sub" }, esc.ue.detalle))),
+              h("li", {}, h("span", { class: "mapa-leyenda__gnb", "aria-hidden": "true" }), h("span", {}, h("a", { href: "#salud/estado" }, esc.gnb.nombre), esc.gnb.detalle && h("span", { class: "cell-sub" }, esc.gnb.detalle))),
+              h("li", {}, h("span", { class: "mapa-leyenda__ue", "aria-hidden": "true" }), h("span", {}, h("a", { href: "#seguridad-ue/ues" }, esc.ue.nombre), esc.ue.detalle && h("span", { class: "cell-sub" }, esc.ue.detalle))),
               h("li", {}, h("span", { class: "mapa-leyenda__ruta", "aria-hidden": "true" }), h("span", {}, "Ruta simulada")),
             ),
             h("p", { class: "mapa-nota" }, icon("info", { size: 16 }), h("span", {}, esc.nota)),
-            h("p", { class: "cell-sub mono mapa-fichero" }, `Escenario: ${esc.fichero ?? "—"}`),
+            h("p", { class: "cell-sub mono mapa-fichero" }, `Escenario: ${esc.fichero ? esc.fichero.split("/").pop() : "—"}`),
           ),
         ),
       );

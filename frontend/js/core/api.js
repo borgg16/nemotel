@@ -54,6 +54,39 @@ export function getJSON(path, opciones) {
   return requestJSON(path, { ...opciones, method: "GET" });
 }
 
+/** GET con caché ETag en memoria: si el servidor responde 304, reutiliza el último JSON sin transferir el cuerpo. */
+export async function getJSONConEtag(path, cache, { timeoutMs = CONFIG.requestTimeoutMs } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const previo = cache.get(path);
+  try {
+    const headers = { Accept: "application/json" };
+    if (previo?.etag) headers["If-None-Match"] = previo.etag;
+    const response = await fetch(CONFIG.apiBase + path, { method: "GET", headers, signal: controller.signal });
+    if (response.status === 304 && previo) return previo.datos;
+    if (!response.ok) {
+      let detail = "";
+      try { detail = (await response.json()).detail ?? ""; } catch { /* no JSON */ }
+      throw new ApiError(`HTTP ${response.status}${detail ? `: ${detail}` : ""}`, {
+        status: response.status,
+        detail: Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : String(detail),
+      });
+    }
+    const datos = await response.json();
+    const etag = response.headers.get("ETag");
+    if (etag) {
+      if (cache.size > 16) cache.clear();
+      cache.set(path, { etag, datos });
+    }
+    return datos;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(error?.name === "AbortError" ? "La API no respondió a tiempo" : "No se puede contactar con la API", { cause: error });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** POST sin cuerpo que devuelve JSON (acciones como "sincronizar"). */
 export function postJSON(path, opciones) {
   return requestJSON(path, { ...opciones, method: "POST" });

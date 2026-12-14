@@ -8,6 +8,7 @@
 import { clear, h } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { badge } from "../../core/status.js";
+import { actualizarParametrosHash } from "../../core/url-state.js";
 import { stateMessage } from "../../shared/state-message.js";
 import { bytes, copiar, entero, fechaLarga, hora, iconoLocal, logsApi } from "./comun.js";
 
@@ -37,8 +38,16 @@ export function vistaCapturas({ estado, toast }) {
   const resumen = h("p", { class: "lg-resumen mono", "aria-live": "polite" });
   const tabla = h("div", { class: "table-wrap lg-tablawrap" });
   const arbol = h("aside", { class: "panel lg-detalle", "aria-labelledby": "lg-arbol-titulo" });
-  const ordenBtn = h("button", { type: "button", class: "btn", disabled: true, onClick: () => local.datos?.orden_wireshark && copiar(local.datos.orden_wireshark, toast, "Orden de Wireshark copiada") },
-    iconoLocal("copy", { size: 14 }), "Copiar orden de Wireshark");
+  const ordenBtn = h("button", {
+    type: "button",
+    class: "btn",
+    disabled: true,
+    onClick: () => {
+      if (!local.datos?.orden_wireshark) return;
+      const vacia = local.datos.captura?.tamano_bytes === 0;
+      copiar(local.datos.orden_wireshark, toast, vacia ? "Orden copiada (aviso: captura vacía)" : "Orden de Wireshark copiada");
+    },
+  }, iconoLocal("copy", { size: 14 }), "Copiar orden de Wireshark");
 
   const el = h(
     "div",
@@ -243,8 +252,9 @@ export function vistaCapturas({ estado, toast }) {
     local.seleccion = numero;
     marcar();
     clear(arbol);
-    arbol.append(h("header", { class: "lg-detalle__cab" }, h("h2", { id: "lg-arbol-titulo", class: "lg-detalle__titulo", tabindex: "-1" }, `Paquete ${numero}`),
+    arbol.append(h("header", { class: "lg-detalle__cab" }, h("h3", { id: "lg-arbol-titulo", class: "lg-detalle__titulo", tabindex: "-1" }, `Paquete ${numero}`),
       h("p", { class: "panel__sub mono" }, "Decodificando…")));
+    if (local.visible) actualizarParametrosHash({ captura: local.captura, ws: local.manual || null, paq: numero });
     try {
       const d = await logsApi.paquete(local.captura, numero);
       if (local.seleccion !== numero) return;
@@ -256,7 +266,7 @@ export function vistaCapturas({ estado, toast }) {
             p?.direccion && h("span", { class: `lg-dir lg-dir--${p.direccion}` }, p.direccion),
             p && h("span", { class: "chip" }, p.protocolo),
             p?.aviso && badge(p.aviso, { compact: true, label: p.aviso === "serious" ? "Malformado" : "Aviso experto" })),
-          h("h2", { id: "lg-arbol-titulo", class: "lg-detalle__titulo", tabindex: "-1" }, p ? `${numero} · ${p.info}` : `Paquete ${numero}`),
+          h("h3", { id: "lg-arbol-titulo", class: "lg-detalle__titulo", tabindex: "-1" }, p ? `${numero} · ${p.info}` : `Paquete ${numero}`),
           h("p", { class: "panel__sub mono" }, p ? `${fechaLarga(p.ts)} · ${p.longitud ?? "?"} bytes` : "")),
         h("div", { class: "lg-detalle__traza" },
           h("div", { class: "lg-detalle__trazacab" },
@@ -279,6 +289,7 @@ export function vistaCapturas({ estado, toast }) {
   function aplicarManual() {
     local.manual = filtroInput.value.trim();
     local.seleccion = null;
+    if (local.visible) actualizarParametrosHash({ captura: local.captura, ws: local.manual || null, paq: null });
     cargar();
   }
 
@@ -289,6 +300,7 @@ export function vistaCapturas({ estado, toast }) {
     if (local.manual) {
       local.manual = "";
       local.seleccion = null;
+      if (local.visible) actualizarParametrosHash({ captura: local.captura, ws: null, paq: null });
       cargar();
     }
   }
@@ -297,6 +309,7 @@ export function vistaCapturas({ estado, toast }) {
     local.captura = id;
     local.seleccion = null;
     selCaptura.value = id;
+    if (local.visible) actualizarParametrosHash({ captura: id, ws: local.manual || null, paq: null });
     cargar();
   }
 
@@ -337,6 +350,12 @@ export function vistaCapturas({ estado, toast }) {
     },
     enfocarBusqueda() { filtroInput.focus(); filtroInput.select(); },
     enfocarTitulo() { el.querySelector("#lg-paquetes-titulo")?.focus(); },
+    ir({ captura, ws, paq }) {
+      if (captura) { local.captura = captura; selCaptura.value = captura; }
+      if (ws != null) { local.manual = ws; filtroInput.value = ws; }
+      if (paq && Number.isFinite(Number(paq))) local.seleccion = Number(paq);
+      if (local.visible) cargar();
+    },
     destruir() { clearTimeout(local.timer); local.visible = false; },
   };
 }

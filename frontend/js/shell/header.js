@@ -91,6 +91,7 @@ export function mountHeader(root) {
     h("a", { class: "tab", href: `#${m.id}`, dataset: { id: m.id }, "aria-keyshortcuts": `g ${m.shortcut}` }, m.title),
   );
 
+  const windowScope = h("span", { class: "hint topbar__window-scope", hidden: true }, "Aplica a Salud, Resumen y Logs");
   const select = gnbSelect(store);
   const windowButtons = WINDOWS.map((w) =>
     h(
@@ -137,6 +138,7 @@ export function mountHeader(root) {
           { class: "filters__group" },
           h("span", { class: "label-caps muted", id: "filtro-ventana" }, "Ventana:"),
           h("div", { class: "seg", role: "group", "aria-labelledby": "filtro-ventana" }, windowButtons),
+          windowScope,
         ),
       ),
     ),
@@ -159,7 +161,14 @@ export function mountHeader(root) {
     const key = `${st}|${text}`;
     if (key === pillKey) return; // no se repinta (ni se anuncia) si no ha cambiado
     pillKey = key;
-    pill.replaceChildren(badge(st, { label: text, large: true }));
+    const insignia = badge(st, { label: text, large: true });
+    const offline = state.connection === "offline";
+    const clicable = Boolean(state.global) && st !== "ok" && !offline;
+    pill.replaceChildren(
+      clicable
+        ? h("a", { class: "global-pill__link", href: "#salud/estado", title: "Ver detalle del aviso en Salud" }, insignia)
+        : insignia,
+    );
   }
 
   function renderUpdated(state) {
@@ -186,6 +195,7 @@ export function mountHeader(root) {
     }
 
     windowButtons.forEach((button, i) => button.setAttribute("aria-pressed", String(WINDOWS[i].id === state.window)));
+    windowScope.hidden = ["salud", "resumen", "logs"].includes(state.activeModule);
 
     const dark = state.theme === "dark";
     themeButton.replaceChildren(icon(dark ? "sun" : "moon", { size: 18 }));

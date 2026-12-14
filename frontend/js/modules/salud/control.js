@@ -252,10 +252,10 @@ export function createControl({ toast, getUes = () => 0, alCambiarDisponible = (
   const filas = new Map(); // id de pieza → { insignia, nota, motivos }
 
   // --- Diálogo de confirmación ---------------------------------------------------------------
-  const dTitulo = h("h2", { id: "ctl-dialogo-titulo" });
+  const dTitulo = h("h2", { id: "ctl-dialogo-titulo" }, "Confirmar acción");
   const dTexto = h("p", { id: "ctl-dialogo-texto" });
   const dClave = h("p", { class: "ctl__clave" }, icon("terminal", { size: 16 }), h("span", {}, "Se abrirá una terminal en el equipo del laboratorio y te pedirá tu contraseña de sudo."));
-  const dConfirmar = h("button", { type: "button", class: "btn btn--peligro" });
+  const dConfirmar = h("button", { type: "button", class: "btn btn--peligro" }, "Confirmar");
   const dCancelar = h("button", { type: "button", class: "btn", autofocus: true }, "Cancelar");
   const dialogo = h(
     "dialog",

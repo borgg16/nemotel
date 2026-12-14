@@ -23,11 +23,14 @@ const state = {
 
 const subscribers = new Set();
 
+const VALID_WINDOWS = new Set(["live", "15m", "1h", "24h"]);
+
 function load() {
   try {
     const prefs = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     if (prefs.theme === "light" || prefs.theme === "dark") state.theme = prefs.theme;
     if (typeof prefs.gnb === "string") state.gnb = prefs.gnb;
+    if (VALID_WINDOWS.has(prefs.window)) state.window = prefs.window;
   } catch {
     // sin almacenamiento o contenido ilegible: se usan los valores por defecto
   }
@@ -35,7 +38,7 @@ function load() {
 
 function save() {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ theme: state.theme, gnb: state.gnb }));
+    localStorage.setItem(KEY, JSON.stringify({ theme: state.theme, gnb: state.gnb, window: state.window }));
   } catch {
     // modo privado o almacenamiento bloqueado: no pasa nada
   }
@@ -55,7 +58,7 @@ export const store = {
     }
     if (Object.keys(changed).length === 0) return;
     Object.assign(state, changed);
-    if ("theme" in changed || "gnb" in changed) save();
+    if ("theme" in changed || "gnb" in changed || "window" in changed) save();
     subscribers.forEach((fn) => fn(state, changed));
   },
 

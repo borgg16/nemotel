@@ -75,7 +75,7 @@ export default {
     const checksEl = h("section", { class: "panel", "aria-labelledby": "chk-titulo" });
     const uesEl = h("section", { class: "panel", "aria-labelledby": "ues-titulo" });
 
-    const stream = new Stream(() => load(store.get().window), { intervalMs: 1000 });
+    const stream = new Stream(() => load(store.get().window), { intervalMs: 2500 });
     const footer = createFooter({
       getNextAt: () => stream.nextAt,
       isPaused: () => store.get().paused,
@@ -164,7 +164,7 @@ export default {
       }
 
       const meta = data.meta ?? store.get().meta;
-      if (data.meta) stream.setInterval(data.meta.telemetry_interval_ms);
+      if (data.meta) stream.setInterval(Math.max(2000, data.meta.telemetry_interval_ms));
       telemetryText.textContent = meta ? `Telemetría: ${meta.telemetry_interval_ms} ms` : "Telemetría: —";
 
       store.set({

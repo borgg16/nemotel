@@ -5,7 +5,7 @@
 import { clear, h } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { stateMessage } from "../../shared/state-message.js";
-import { bytes, entero, fechaLarga, logsApi } from "./comun.js";
+import { bytes, copiar, entero, fechaLarga, iconoLocal, logsApi } from "./comun.js";
 
 export function vistaSesiones({ toast }) {
   const local = { sesiones: [], sesion: null, fichero: null, q: "", problemas: false, cargada: false };
@@ -14,6 +14,13 @@ export function vistaSesiones({ toast }) {
   const selFichero = h("select", { class: "select", "aria-label": "Fichero de la sesión" });
   const buscador = h("input", { class: "input mono", type: "search", placeholder: "Buscar en el fichero…", "aria-label": "Buscar en el fichero" });
   const casilla = h("input", { type: "checkbox", id: "lg-ses-problemas" });
+  const btnCopiar = h("button", {
+    type: "button",
+    class: "btn",
+    disabled: true,
+    onClick: () => local.ultimoTexto && copiar(local.ultimoTexto, toast, "Líneas copiadas"),
+  }, iconoLocal("copy", { size: 14 }), "Copiar visibles");
+  const enlaceDescarga = h("a", { class: "btn", href: "#", download: "", hidden: true }, icon("arrow-right", { size: 14 }), "Descargar");
   const resumen = h("p", { class: "muted mono", "aria-live": "polite" });
   const lineas = h("pre", { class: "lg-ses__lineas mono", tabindex: "0", "aria-label": "Líneas del fichero" });
   const carpeta = h("p", { class: "panel__sub mono" });
@@ -35,7 +42,8 @@ export function vistaSesiones({ toast }) {
       h("nav", { class: "lg-ses__nav" }, lista),
       h("div", { class: "lg-ses__visor" },
         h("div", { class: "lg-ses__barra" }, selFichero, buscador,
-          h("label", { class: "lg-casilla", for: "lg-ses-problemas" }, casilla, h("span", {}, "Solo errores y avisos"))),
+          h("label", { class: "lg-casilla", for: "lg-ses-problemas" }, casilla, h("span", {}, "Solo errores y avisos")),
+          btnCopiar, enlaceDescarga),
         resumen,
         lineas)),
   );
@@ -57,7 +65,7 @@ export function vistaSesiones({ toast }) {
       },
       h("span", { class: "mono" }, fechaLarga(s.fin)),
       h("span", { class: "muted mono" }, `${s.ficheros.length} ficheros`),
-      s.problemas ? h("span", { class: "chip chip--warning" }, icon("alert-triangle", { size: 12 }), `${entero(s.problemas)} avisos`) : null)));
+      s.problemas ? h("span", { class: "chip chip--warning", title: "Total de avisos y errores en los registros de la sesión" }, icon("alert-triangle", { size: 12 }), `${entero(s.problemas)} avisos`) : null)));
     }
   }
 
@@ -74,17 +82,31 @@ export function vistaSesiones({ toast }) {
   }
 
   async function leerFichero() {
-    if (!local.sesion || !local.fichero) { clear(lineas); resumen.textContent = ""; return; }
+    if (!local.sesion || !local.fichero) {
+      clear(lineas);
+      resumen.textContent = "";
+      local.ultimoTexto = "";
+      btnCopiar.disabled = true;
+      enlaceDescarga.hidden = true;
+      return;
+    }
     resumen.textContent = "Leyendo…";
+    enlaceDescarga.href = logsApi.urlDescargaSesion(local.sesion, local.fichero);
+    enlaceDescarga.download = `${local.sesion}_${local.fichero}`;
+    enlaceDescarga.hidden = false;
     try {
       const datos = await logsApi.lineasSesion(local.sesion, local.fichero, { buscar: local.q, problemas: local.problemas, limite: 2000 });
+      local.ultimoTexto = datos.lineas.map((l) => `${l.n}: ${l.texto}`).join("\n");
+      btnCopiar.disabled = datos.lineas.length === 0;
       clear(lineas).append(...datos.lineas.map((l) =>
         h("span", { class: "ev__linea" }, h("span", { class: "ev__n", "aria-hidden": "true" }, String(l.n)), l.texto, "\n")));
       resumen.textContent = datos.total > datos.lineas.length
-        ? `${entero(datos.total)} líneas cumplen el filtro: se ven las últimas ${entero(datos.lineas.length)}`
-        : `${entero(datos.total)} líneas`;
+        ? `${entero(datos.total)} líneas en este fichero cumplen el filtro: se ven las últimas ${entero(datos.lineas.length)}`
+        : `${entero(datos.total)} líneas en este fichero`;
     } catch (error) {
       clear(lineas);
+      local.ultimoTexto = "";
+      btnCopiar.disabled = true;
       resumen.textContent = `No se pudo leer: ${error.detail || error.message}`;
     }
   }
@@ -93,7 +115,8 @@ export function vistaSesiones({ toast }) {
     try {
       const datos = await logsApi.sesiones();
       local.sesiones = datos.sesiones;
-      carpeta.textContent = datos.existe ? datos.carpeta : `${datos.carpeta} (todavía no existe)`;
+      const etiquetaCarpeta = datos.carpeta ? datos.carpeta.split("/").slice(-2).join("/") : "Logs/old";
+      carpeta.textContent = datos.existe ? etiquetaCarpeta : `${etiquetaCarpeta} (todavía no existe)`;
       if (!local.sesion && local.sesiones.length) elegirSesion(local.sesiones[0].id);
       else pintarLista();
     } catch (error) {

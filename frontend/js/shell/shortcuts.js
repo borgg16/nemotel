@@ -10,9 +10,22 @@ import { h } from "../core/dom.js";
 import { store } from "../core/store.js";
 
 let dialog = null;
+let ultimoFoco = null;
+
+const GLOSARIO = [
+  ["UE", "Dispositivo móvil conectado a la red 5G (aquí simulado con srsUE)."],
+  ["gNB", "Estación base 5G (aquí OCUDU) que conecta los UEs con el core."],
+  ["Core (AMF/SMF/UPF)", "Núcleo Open5GS: AMF gestiona registros, SMF sesiones PDU y UPF el tráfico de datos."],
+  ["N2 / N3 / N6", "N2: control gNB↔AMF (SCTP); N3: datos gNB↔UPF (GTP-U/UDP); N6: salida del UPF hacia la red."],
+  ["PLMN / IMSI / RNTI", "PLMN: código de red (00101); IMSI: identificador fijo de la SIM; C-RNTI: id temporal en radio."],
+  ["BLER / SoC / ZMQ", "BLER: tasa de bloques con error en radio; SoC: temperatura del procesador del servidor; ZMQ: radio simulada por red local."],
+];
 
 export function openShortcuts() {
-  if (dialog && !dialog.open) dialog.showModal();
+  if (dialog && !dialog.open) {
+    ultimoFoco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog.showModal();
+  }
 }
 
 function buildDialog(modules) {
@@ -41,8 +54,22 @@ function buildDialog(modules) {
         ),
       ),
     ),
+    h(
+      "details",
+      { class: "glosario" },
+      h("summary", {}, "Glosario rápido 5G (siglas)"),
+      h(
+        "dl",
+        { class: "glosario__lista" },
+        GLOSARIO.flatMap(([sigla, desc]) => [h("dt", { class: "mono" }, sigla), h("dd", { class: "muted" }, desc)]),
+      ),
+    ),
     h("button", { class: "btn", type: "button", onClick: () => el.close() }, "Cerrar"),
   );
+  el.addEventListener("close", () => {
+    ultimoFoco?.focus?.();
+    ultimoFoco = null;
+  });
   return el;
 }
 

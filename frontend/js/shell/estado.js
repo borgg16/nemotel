@@ -5,7 +5,7 @@
 
 import { getJSON } from "../core/api.js";
 
-const CADA_MS = 5000;
+const CADA_MS = 8000;
 
 export function vigilarEstado(store) {
   let temporizador = 0;
@@ -15,7 +15,7 @@ export function vigilarEstado(store) {
     if (s.activeModule !== "salud" && !s.paused) {
       try {
         const meta = s.meta ?? (await getJSON("/api/salud/meta"));
-        const o = await getJSON("/api/salud/overview");
+        const o = await getJSON(`/api/salud/overview?ventana=${encodeURIComponent(s.window || "15m")}`);
         store.set({
           meta,
           global: o.global_status,

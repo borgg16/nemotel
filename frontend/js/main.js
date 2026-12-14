@@ -26,16 +26,28 @@ function go(id) {
 
 // El hash es «#<pestaña>», «#<pestaña>/<subpestaña>» y, detrás, «?a=1&b=2»: la subpestaña y los
 // parámetros llegan al módulo (p. ej. #salud/laboratorio o #logs/registros?fuente=gnb&q=…)
+const ALIAS_MODULO = { seguridad: "seguridad-ue" };
+
 function leerHash() {
   const [ruta, consulta = ""] = location.hash.slice(1).split("?");
   // «#/salud» o «#SALUD» también valen: se quitan las barras del principio y se pasa a minúsculas
-  const [id, sub = null] = ruta.replace(/^\/+/, "").toLowerCase().split("/");
-  return { id: id || MODULES[0].id, sub: sub || null, params: new URLSearchParams(consulta) };
+  const [crudo, sub = null] = ruta.replace(/^\/+/, "").toLowerCase().split("/");
+  const id = ALIAS_MODULO[crudo] ?? crudo;
+  return { id: id || MODULES[0].id, sub: sub || null, params: new URLSearchParams(consulta), eraAlias: crudo in ALIAS_MODULO };
 }
 
 async function navigate() {
+  if (location.hash === "#contenido") {
+    history.replaceState(null, "", `#${montado || MODULES[0].id}`);
+    outlet?.focus();
+    return;
+  }
   const token = ++navigationToken;
-  const { id, sub, params } = leerHash();
+  const { id, sub, params, eraAlias } = leerHash();
+  if (eraAlias) {
+    const q = params.toString();
+    history.replaceState(null, "", `#${id}${sub ? `/${sub}` : ""}${q ? `?${q}` : ""}`);
+  }
   let entry = MODULES.find((m) => m.id === id);
   if (!entry) {
     // Dirección que no es de ninguna pestaña: se avisa y se corrige la barra de direcciones (sin dejar
@@ -84,5 +96,9 @@ mountSidebar(document.getElementById("sidebar"));
 initShortcuts({ modules: MODULES, go });
 mountHeader(document.getElementById("header"));
 vigilarEstado(store); // la cabecera y la barra lateral, al día en todas las pestañas
+document.querySelector(".skip-link")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  outlet?.focus();
+});
 window.addEventListener("hashchange", navigate);
 navigate();

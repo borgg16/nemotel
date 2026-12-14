@@ -40,7 +40,7 @@ export default {
     // Al saltar a la captura desde un botón, el foco va al título «Paquetes»: si se quedara en el botón (ya
     // oculto) el teclado y el lector de pantalla se perderían
     const irACaptura = (ue) => { capturas.verCapturaDe(ue); location.hash = "logs/capturas"; capturas.enfocarTitulo(); };
-    const registros = vistaRegistros({ estado, toast, alVerCaptura: irACaptura, alVerUE: irACaptura });
+    const registros = vistaRegistros({ estado, store, toast, alVerCaptura: irACaptura, alVerUE: irACaptura });
     const capturas = vistaCapturas({ estado, toast });
     const sesiones = vistaSesiones({ toast });
     estado.quitarFiltroRapido = () => elegirFiltro(null, { silencioso: true });
@@ -176,8 +176,13 @@ export default {
       }
       pintarFiltros();
       await cargarFuentes();
-      // #logs?fuente=…&q=… (desde una evidencia)
-      if (params?.has("fuente") || params?.has("q")) registros.ir({ fuente: params.get("fuente"), q: params.get("q") });
+      // Restaura filtros desde la URL (#logs/registros?fuente=…&nivel=…&capa=…&q=… o #logs/capturas?captura=…&ws=…&paq=…)
+      if (params && ["fuente", "nivel", "capa", "q"].some((k) => params.has(k))) {
+        registros.ir({ fuente: params.get("fuente"), nivel: params.get("nivel"), capa: params.get("capa"), q: params.get("q") });
+      }
+      if (params && ["captura", "ws", "paq"].some((k) => params.has(k))) {
+        capturas.ir?.({ captura: params.get("captura"), ws: params.get("ws"), paq: params.get("paq") });
+      }
       registros.iniciar();
       registros.pausar(store.get().paused);
       capturas.pausar(store.get().paused);
@@ -192,6 +197,7 @@ export default {
         registros.pausar(s.paused);
         capturas.pausar(s.paused);
       }
+      if ("window" in changed) registros.filtroCambiado();
     }));
 
     // «/» enfoca el buscador de la vista activa (si no se está escribiendo ya)

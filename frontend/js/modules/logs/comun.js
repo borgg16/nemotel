@@ -1,11 +1,12 @@
 // Piezas comunes de la pantalla de Logs: API, iconos propios, formato de horas y textos.
 
-import { getJSON } from "../../core/api.js";
+import { getJSON, getJSONConEtag } from "../../core/api.js";
 import { h, svgEl } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { locale } from "../../core/i18n.js";
 
 export const API = "/api/logs";
+const _cacheEventos = new Map();
 
 export const logsApi = {
   fuentes: () => getJSON(`${API}/fuentes`),
@@ -13,7 +14,9 @@ export const logsApi = {
   sesiones: () => getJSON(`${API}/sesiones`),
   lineasSesion: (sesion, fichero, params) =>
     getJSON(`${API}/sesiones/${encodeURIComponent(sesion)}/${encodeURIComponent(fichero)}?${new URLSearchParams(params)}`, { timeoutMs: 15000 }),
-  eventos: (params) => getJSON(`${API}/eventos?${new URLSearchParams(params)}`, { timeoutMs: 15000 }),
+  urlDescargaSesion: (sesion, fichero) =>
+    `${API}/sesiones/${encodeURIComponent(sesion)}/${encodeURIComponent(fichero)}/descargar`,
+  eventos: (params) => getJSONConEtag(`${API}/eventos?${new URLSearchParams(params)}`, _cacheEventos, { timeoutMs: 15000 }),
   paquetes: (params) => getJSON(`${API}/paquetes?${new URLSearchParams(params)}`, { timeoutMs: 25000 }),
   paquete: (captura, numero) =>
     getJSON(`${API}/paquetes/${encodeURIComponent(captura)}/${encodeURIComponent(numero)}`, { timeoutMs: 25000 }),
@@ -90,8 +93,9 @@ export function fechaLarga(ts) {
 export function bytes(n) {
   if (n == null) return "—";
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1).replace(".", ",")} KB`;
-  return `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
+  const fmtDec = (v) => v.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (n < 1024 * 1024) return `${fmtDec(n / 1024)} KB`;
+  return `${fmtDec(n / 1024 / 1024)} MB`;
 }
 
 export const entero = (n) => (typeof n === "number" ? n.toLocaleString(locale()) : "—");

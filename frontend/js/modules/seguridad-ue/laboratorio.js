@@ -235,7 +235,9 @@ export function panelSimulador({ api, toast, refrescar }) {
     parar.setAttribute("aria-disabled", String(!control.habilitado));
     iniciar.title = parar.title = control.habilitado ? "" : control.motivo ?? "";
     clear(aviso);
-    if (!control.habilitado) aviso.append(nota(control.motivo ?? "Control desactivado.", "slash-circle"));
+    if (!control.habilitado) {
+      aviso.append(nota("Simulador inactivo en este modo (solo disponible con laboratorio real y control activado).", "slash-circle"));
+    }
     estado.textContent = control.simulador_mensaje ?? "";
     estado.hidden = !control.simulador_mensaje;
     pintarFormulario();
@@ -320,6 +322,13 @@ function tablaRegistros(registros) {
   );
 }
 
+const ORIGEN_EVENTO = {
+  estado: "Motor de reglas",
+  accion: "Operador / Política",
+  simulador: "Simulador",
+  control: "Operador",
+};
+
 function tablaEventos(eventos) {
   if (eventos.length === 0) {
     return stateMessage({
@@ -343,6 +352,7 @@ function tablaEventos(eventos) {
           {},
           h("th", { scope: "col" }, "Hora"),
           h("th", { scope: "col" }, "Tipo"),
+          h("th", { scope: "col" }, "Origen"),
           h("th", { scope: "col" }, "UE"),
           h("th", { scope: "col" }, "Detalle"),
           h("th", { scope: "col" }, "Resultado"),
@@ -358,6 +368,7 @@ function tablaEventos(eventos) {
             {},
             h("td", { class: "mono" }, hora(e.ts)),
             h("td", {}, TIPO[e.tipo] ?? e.tipo),
+            h("td", { class: "cell-sub" }, ORIGEN_EVENTO[e.tipo] ?? "Sistema"),
             h("td", { class: "mono" }, e.ue ?? "—"),
             h("td", { class: "su-hist__detalle" }, e.detalle),
             h("td", {}, (RESULTADO[e.resultado] ?? RESULTADO.info)()),

@@ -99,7 +99,7 @@ export default {
 
     // --- Esqueleto ---------------------------------------------------------------------------
 
-    const subtitulo = h("span", {}, "Ollama local");
+    const subtitulo = h("span", {}, "Comprobando disponibilidad…");
     // Indicador del continuo: un chip por nivel configurado (activo, disponible o no disponible)
     const continuo = h("div", { class: "as-continuo", role: "group", "aria-label": "Continuo Edge-Cloud" });
     let niveles = []; // último estado de los niveles (GET /estado)
@@ -128,6 +128,8 @@ export default {
       icon("arrow-right", { size: 14 }),
       "Enviar",
     );
+    const notaDesactivado = h("p", { class: "muted as-desactivado", hidden: true },
+      "Chat desactivado hasta que haya un modelo configurado en el servidor.");
     const formulario = h("form", { class: "as-form" }, entrada, enviar);
     const sugerencias = h(
       "div",
@@ -184,6 +186,7 @@ export default {
           log,
           pensando,
           sugerencias,
+          notaDesactivado,
           formulario,
         ),
     );
@@ -210,8 +213,10 @@ export default {
       for (const b of sugerencias.querySelectorAll("button")) b.disabled = bloqueado;
       nueva.disabled = ocupado;
       pensando.hidden = !ocupado;
-      entrada.placeholder =
-        pendienteId !== null
+      notaDesactivado.hidden = disponible;
+      entrada.placeholder = !disponible
+        ? "Asistente no disponible en este servidor…"
+        : pendienteId !== null
           ? "Aprueba o rechaza la acción propuesta para seguir…"
           : "Pregunta por el estado de la red o pide una acción…";
     }
@@ -526,7 +531,7 @@ export default {
 
     // --- Estado del asistente -------------------------------------------------------------------
 
-    async function comprobarEstado() {
+    async function comprobarEstado({ manual = false } = {}) {
       let estado;
       try {
         estado = await asistenteApi.estado();
@@ -536,20 +541,28 @@ export default {
       disponible = estado.disponible;
       niveles = estado.niveles ?? [];
       extremos = { superior: estado.superior ?? null, inferior: estado.inferior ?? null };
-      if (estado.nivel) usarNivel(estado.nivel, estado.modelo, estado.perfil);
-      else if (estado.modelo) subtitulo.textContent = `Ollama · ${estado.modelo}`;
+      if (disponible && estado.nivel) usarNivel(estado.nivel, estado.modelo, estado.perfil);
+      else if (disponible && estado.modelo) subtitulo.textContent = `Ollama · ${estado.modelo}`;
+      else subtitulo.textContent = "Sin modelo disponible";
       pintarContinuo();
       clear(aviso);
       if (!disponible) {
-        aviso.append(
-          stateMessage({
-            icon: "alert-triangle",
-            title: "El asistente no está disponible",
-            detail: estado.motivo ?? "Motivo desconocido.",
-            action: { label: "Reintentar", onClick: () => comprobarEstado() },
-            compact: true,
-          }),
-        );
+        const msg = stateMessage({
+          icon: "alert-triangle",
+          title: "El asistente no está disponible",
+          detail: "No hay ningún modelo de IA activado en este servidor. Puedes consultar la red desde Resumen, Salud, Seguridad UE y Logs.",
+          action: { label: "Reintentar", onClick: () => comprobarEstado({ manual: true }) },
+          compact: true,
+        });
+        if (estado.motivo) {
+          msg.append(h("details", { class: "as-detalle-tecnico" },
+            h("summary", {}, "Detalle técnico para quien administra el servidor"),
+            h("p", { class: "state-msg__detail mono" }, estado.motivo)));
+        }
+        aviso.append(msg);
+        if (manual) toast("El asistente sigue sin modelo disponible");
+      } else if (manual) {
+        toast("Asistente conectado");
       }
       clearTimeout(reintento);
       reintento = setTimeout(comprobarEstado, disponible ? REFRESCO_MS : REINTENTO_MS);
@@ -580,7 +593,7 @@ export default {
           stateMessage({
             icon: "info",
             title: "Todavía no hay propuestas",
-            detail: "Cada acción que proponga el asistente quedará aquí con su decisión y su resultado.",
+            detail: "Aquí se registran las acciones propuestas desde el chat del asistente con su aprobación y resultado. Las acciones manuales sobre UEs quedan en Seguridad UE › Historial.",
             compact: true,
           }),
         );

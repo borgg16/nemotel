@@ -28,6 +28,11 @@ function guardado() {
   }
 }
 
+/** Devuelve true si este navegador tiene guardado un token de acciones. */
+export function tieneToken() {
+  return Boolean(guardado());
+}
+
 /** Cabeceras de una petición con efecto: X-Nemotel y, si lo hay, el token. */
 export function cabecerasAccion(extra = {}) {
   const t = guardado();
