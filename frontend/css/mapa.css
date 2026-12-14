@@ -1,4 +1,19 @@
 /* Pestaña Mapa (T23, T35). El SVG está en metros: grosores y textos van en metros. */
+.mapa {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mapa-interactivo {
+  cursor: pointer;
+}
+.mapa-interactivo:hover {
+  opacity: 0.85;
+}
+.mapa-leyenda a {
+  color: inherit;
+  font-weight: 600;
+}
 .mapa-controles {
   display: flex;
   align-items: center;

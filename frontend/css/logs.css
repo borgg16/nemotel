@@ -245,7 +245,14 @@
 }
 
 .lg-input::placeholder {
-  color: var(--text-3);
+  color: var(--text-2);
+  opacity: 0.85;
+}
+
+.lg-pnum {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .lg-input[aria-invalid="true"] {

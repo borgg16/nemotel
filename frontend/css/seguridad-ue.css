@@ -129,8 +129,12 @@
 }
 
 .su-chart__axis {
-  fill: var(--text-3);
+  fill: var(--text-2);
   font: 400 var(--fs-xs) var(--font-mono);
+}
+
+.su-mode__comp {
+  margin: 12px 0;
 }
 
 .su-chart__base {

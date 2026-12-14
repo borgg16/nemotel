@@ -13,6 +13,9 @@
 }
 
 #contenido {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
   padding: 16px 24px 32px;
   outline: none;
 }
@@ -251,6 +254,13 @@
 .global-pill {
   display: inline-flex;
   min-width: 0;
+}
+
+.global-pill__link {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  text-decoration: none;
 }
 
 .global-pill .badge {
