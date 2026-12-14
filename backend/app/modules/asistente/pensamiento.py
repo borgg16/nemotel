@@ -1,8 +1,8 @@
 """Quita el razonamiento («<think>…</think>») del texto que ve el operador.
 
 Con el razonamiento activado (NEMOTEL_ASISTENTE_RAZONAR=1), Ollama lo separa de la respuesta, y
-qwen3.5 tampoco lo escribe si está desactivado. Pero algunos modelos (p. ej. lfm2.5 con el razonamiento desactivado) lo escriben
-dentro del texto. Este filtro lo elimina, también en streaming, donde una etiqueta puede llegar
+qwen3.5 tampoco lo escribe si está desactivado. Pero algunos modelos (p. ej. lfm2.5 con el razonamiento
+desactivado) lo escriben dentro del texto. Este filtro lo elimina, también en streaming, donde una etiqueta puede llegar
 partida entre dos trozos («<thi» + «nk>»).
 """
 

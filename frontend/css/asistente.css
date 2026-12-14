@@ -248,6 +248,11 @@
   gap: 6px;
 }
 
+.as-sugerencia--avanzada {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
 .as-sugerencia {
   cursor: pointer;
   /* Una sugerencia larga se parte en varias líneas en lugar de salirse en móvil */
@@ -482,6 +487,75 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
+}
+
+.as-prop__diff {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--tile);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre;
+}
+
+.as-diff--fichero,
+.as-diff--zona {
+  color: var(--text-2);
+}
+
+.as-diff--mas {
+  color: var(--st-ok);
+}
+
+.as-diff--menos {
+  color: var(--st-serious);
+}
+
+.as-prop__pasos {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.as-paso {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.as-paso__num {
+  color: var(--text-2);
+  text-align: right;
+}
+
+.as-paso__detalle {
+  grid-column: 2 / -1;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.as-paso--omitido .as-paso__titulo {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.as-prop__verificacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .as-prop__resultado {

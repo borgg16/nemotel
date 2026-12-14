@@ -12,7 +12,6 @@ dist/
 # Entorno y secretos
 .env
 .env.*
-!.env.example
 nemotel.env
 
 # Editor / sistema

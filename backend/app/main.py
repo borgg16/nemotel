@@ -11,8 +11,14 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
-from . import modules
-from .core.config import APP_VERSION
+from .core.entorno import cargar_env
+
+# nemotel.env (NEMOTEL_*) se carga antes que nada, con las mismas reglas que scripts/nemotel-env.sh: así vale
+# igual con scripts/arrancar.sh, con uvicorn directamente y con sudo. Lo que ya está en el entorno manda.
+cargar_env()
+
+from . import modules  # noqa: E402
+from .core.config import APP_VERSION  # noqa: E402
 
 # Carpeta de la interfaz (nemotel/frontend). Se sirve desde la raíz, así que la
 # interfaz y la API comparten origen y no hace falta configurar CORS.

@@ -95,7 +95,9 @@ def test_la_terminal_se_lanza_con_una_lista_de_argumentos_sin_shell(script):
     assert kw["start_new_session"] is True
 
 
-@pytest.mark.parametrize("nombre, esperado", [("konsole", ["-e"]), ("xterm", ["-e"]), ("xfce4-terminal", ["-x"])])
+@pytest.mark.parametrize(
+    "nombre, esperado", [("konsole", ["-e"]), ("xterm", ["-e"]), ("xfce4-terminal", ["-x"]), ("ptyxis", ["--"])]
+)
 def test_cada_emulador_recibe_el_comando_a_su_manera(script, nombre, esperado):
     llamadas = []
     terminal.abrir_terminal(Accion.iniciar_core, script, buscar=buscar_solo(nombre),

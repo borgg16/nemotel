@@ -3118,3 +3118,120 @@ Se hizo el commit `8b4be7a` con el kit, que ya consta como subido a GitHub.
 - Encontrado solo con el laboratorio real: **las pruebas escribían en el log real del portal** (y con una hora de más) y la portada contaba días de errores antiguos y los normales del arranque. Ahora las pruebas usan un log temporal, el log del portal va en UTC y Resumen cuenta desde el último arranque (`GET /api/logs/eventos?desde=`).
 - **Pruebas:** 781 correctas (dos nuevas) y pruebas de JavaScript correctas; Archify sin hallazgos; todas las vistas sin errores de consola con datos reales (sección 4.55).
 
+### 2026-12-13 · Fichero .env y niveles del continuo opcionales
+
+- **Configuración en `.env`:** el backend carga el `.env` de la raíz al arrancar (`app/core/entorno.py`, sin dependencias), así que vale igual con `scripts/arrancar.sh`, con `uvicorn` y con `sudo`; lo que se pasa en la línea de comandos tiene prioridad. `.env.example` (en el repositorio) recoge todas las variables `NEMOTEL_*` con sus valores por defecto y deja Edge como el Ollama local. El `.env` no se sube (puede llevar tokens). Las pruebas no lo leen (`tests/conftest.py`). `scripts/arrancar.sh` avisa si falta.
+- **Niveles opcionales:** Cloud, Fog y Edge existen solo si tienen URL; cualquiera puede faltar. El orden es siempre Cloud → Fog → Edge: el primero configurado es el nivel superior y el último, el inferior (con uno solo, el mismo). `/estado` los informa y la pantalla lo indica en los chips. Sin ningún nivel, el asistente no está disponible y explica cómo configurarlo. `NEMOTEL_OLLAMA_URL` y `_TOKEN` siguen valiendo para Edge.
+- Comprobado: sin variables en el entorno, el backend toma Edge del `.env`; con `NEMOTEL_FOG_OLLAMA_URL` en la línea de comandos, Fog pasa a ser el superior y Edge el inferior.
+- **Pruebas:** 486 pasan.
+
+### 2026-12-13 · Niveles con API compatible con OpenAI (llama-swap)
+
+- El nivel Cloud configurado es un **llama-swap** (`https://ia.vega-cloud.eu`, modelo Qwen4-35B): no tiene la API de Ollama (`/api/tags` da 404), sino la compatible con OpenAI (`/v1/models`, `/v1/chat/completions`). Hace llamadas a herramientas y devuelve el razonamiento aparte.
+- Nueva variable por nivel `NEMOTEL_<NIVEL>_OLLAMA_API` = `ollama` (por defecto) u `openai`. Con `openai`, la disponibilidad se comprueba en `/v1/models` y el modelo es `ChatOpenAI` (`langchain-openai`, nueva dependencia), sin reintentos para que el continuo pase rápido al siguiente nivel. Si un nivel `ollama` responde en `/v1/models`, `/estado` sugiere poner `API=openai`.
+- Con `NEMOTEL_ASISTENTE_RAZONAR=0` se envía `chat_template_kwargs: {enable_thinking: false}`: con el razonamiento, el filtro de alcance (8 tokens) recibía una respuesta vacía; sin él, responde «NO» en 0,6 s.
+- **Verificado con el `.env` real:** Cloud (superior) y Edge (inferior, Ollama local) disponibles. «¿Cómo está el sistema?» lo respondió Cloud consultando Salud (9,6 s); «simula un ataque UDP…» creó la tarjeta (1,7 s); «¿cuál es la capital de España?», rechazada (0,5 s). Con Cloud caído, respondió Edge (69 s la primera vez, por la carga del modelo en Ollama).
+- **Pruebas:** 490 pasan.
+
+### 2026-12-13 · Precarga del modelo de Edge local
+
+- Si Edge es local, su modelo se carga al arrancar el backend (tarea en segundo plano del ciclo de vida del router del asistente) con el mismo `num_ctx` que el chat y `keep_alive` (por defecto -1, sin límite), que también llevan las llamadas del chat para que Ollama no lo descargue a los 5 minutos. Se reintenta cada 30 s si Ollama no responde y se vigila cada minuto (`/api/ps`) para recargarlo si se pierde. Variables: `NEMOTEL_EDGE_OLLAMA_PRECARGA` y `NEMOTEL_EDGE_OLLAMA_KEEP_ALIVE`. `/estado` y el chip de Edge indican si está precargado.
+- **Verificado:** con el modelo descargado, a los 4 s de arrancar el backend `qwen3.5:9b` estaba en Ollama con contexto 16384, sin caducidad y entero en la GPU (5,6 GB). Con Cloud caído, Edge respondió en 4,6 s (antes, 69 s con la carga); tras el chat, el modelo siguió cargado con el mismo contexto.
+- **Pruebas:** 502 pasan (las pruebas no precargan nada: `tests/conftest.py`).
+
+### 2026-12-13 · Perfiles del continuo e informe de turno
+
+- **Perfil por nivel** (`NEMOTEL_<NIVEL>_OLLAMA_PERFIL`): `avanzado` por defecto en Cloud y Fog, `basico` en Edge. Cada herramienta declara su perfil mínimo y el continuo da a cada nivel solo las suyas (Edge no ve las avanzadas); si aun así se pide una, el código la rechaza. Los niveles básicos llevan en el prompt una nota de lo que no pueden hacer.
+- **Razonamiento por nivel** (`NEMOTEL_<NIVEL>_OLLAMA_RAZONAR`; por defecto, el general). El filtro de alcance nunca razona.
+- **Aviso al cambiar de nivel** en mitad de una conversación, con el perfil y qué funciones dejan de estar (o vuelven a estar) disponibles.
+- **Informe de turno** (`informe_turno`, avanzada): reúne Salud, Seguridad UE, historial de registros y eventos y la auditoría del asistente de las últimas 1-24 h (unos 5.000 tokens) y trae la tarjeta de estado. Con Cloud real (Qwen4-35B): informe completo en 19 s. Con Cloud caído, Edge explica en 2 s que necesita un nivel avanzado.
+- En la pantalla, la sugerencia «Genera el informe del turno» solo aparece con un nivel avanzado activo, y los chips indican el perfil.
+- Ajuste: las cifras de las descripciones de las herramientas («15m, 1h, 24h») ya no hacen saltar la corrección de datos sin consultar cuando el modelo explica lo que puede hacer.
+- Contexto de Cloud: llama-swap acepta 512K y NEMOTEL usa 262K; basta con que NEMOTEL no supere al servidor.
+- **Pruebas:** 508 pasan.
+
+### 2026-12-13 · Evaluación del asistente por nivel
+
+- `scripts/evaluar_asistente.sh` (lógica en `backend/app/modules/asistente/evaluacion.py`) pasa 13 casos fijos contra cada nivel del continuo por separado, con el agente completo, datos de ejemplo y un laboratorio simulado con el control activado. Comprueba herramientas consultadas, acciones propuestas y sus valores, rechazos del filtro y contenido de la respuesta; los casos dependen del perfil (informe de turno en los avanzados; en los básicos, que expliquen que necesitan uno avanzado). Opciones `--niveles`, `--casos` y `--salida` (informe en Markdown). Termina con error si falla algún caso.
+- **Resultados:** Cloud (Qwen4-35B) 12/12, 5,2 s de media; Edge (`qwen3.5:9b`) 12/12, 3,5 s. Como comprobación de que detecta fallos, Edge con `lfm2.5:8b`: 9/12.
+- Las comprobaciones se prueban sin modelos (`tests/test_asistente_evaluacion.py`). **Pruebas:** 522 pasan.
+
+### 2026-12-13 · Verificación del efecto de las acciones
+
+- Las acciones del laboratorio se ejecutan en segundo plano y la ruta respondía «… en curso»: el asistente daba por hecha una acción que aún no había terminado (y que podía fallar). Ahora, tras aprobarla, espera a que el laboratorio termine, comprueba si fue con error y verifica el efecto (gNB con enlace N2, UE parado, limitado o bloqueado, simulador activo…) en `verificacion.py`.
+- La tarjeta muestra «Comprobando…» y después Verificada / No verificada / Error / Sin verificar con el detalle; si el laboratorio terminó con error, la propuesta queda Fallida. El modelo recibe el resultado para explicarlo y queda en la auditoría (columnas nuevas, con migración).
+- Si se corta la conexión durante la verificación, aprobar de nuevo no repite la acción: se usa el resultado de la auditoría.
+- Sin laboratorio, probado con un Seguridad UE simulado (acción en curso que termina después) y el aspecto de la tarjeta con capturas. **Pruebas:** 537 pasan.
+
+### 2026-12-13 · Fusión de origin/logs y diagnóstico con los logs
+
+- **Fusión:** `origin/logs` (módulos Logs y Laboratorio) en `feat/asistente`. Conflictos en `agente.py` resueltos sobre la estructura del refactor de la complejidad, añadiendo lo hecho después aquí (perfiles, artefactos, tarjeta de estado, nivel y recorte). Las pruebas de `test_laboratorio.py` necesitan una terminal gráfica conocida (`gnome-terminal`, `konsole`, `xfce4-terminal` o `xterm`): en Fedora con solo `ptyxis` fallan 12, igual que en `origin/logs`.
+- **Diagnóstico:** herramienta `diagnosticar_logs` (perfil básico) sobre `/api/logs/fuentes` y `/eventos`: avisos y errores agrupados o la secuencia de un procedimiento, el resumen de los UEs y las posibles causas de los problemas conocidos, que reconoce el código (`diagnostico.py`, `PISTAS`).
+- **Evaluación:** casos `logs` y `autenticacion`; Cloud y Edge, 2/2 cada uno, en unos 4-8 s.
+- **Pruebas:** 736 pasan (con una terminal disponible).
+
+### 2026-12-13 · Planes de varias acciones
+
+- **Función avanzada** `plan_de_acciones`: «levanta todo el laboratorio» o «detén todo el laboratorio» se proponen en una sola tarjeta con los pasos en orden. Cada paso se valida y se revisa como una acción suelta y se guarda normalizado (lo que se aprueba es lo que se ejecuta).
+- **Ejecución** (`plan.py`): en orden, verificando cada paso; si uno falla o no se ve su efecto, el plan se detiene y el resto queda omitido. Corre en una tarea aparte (no se queda a medias si se corta la conexión). La tarjeta muestra el estado de cada paso y queda en la auditoría.
+- **Arreglos de paso:** el perfil del nivel ahora también se comprueba en las acciones (antes solo en las lecturas), y los esquemas de las herramientas se envían sin `$defs`/`$ref`.
+- **Con los modelos:** Cloud propone el plan en el orden correcto (levantar: core → gNB → UE; detener: UE → gNB → core); Edge propone las acciones de una en una. «Para todo el laboratorio» es ambiguo («para» como preposición) y Cloud respondió con el estado.
+- **Pruebas:** 745 pasan (con una terminal disponible).
+
+### 2026-12-13 · Cambios de configuración con diff y revertir
+
+- **Decisiones del usuario:** el servicio va dentro del Asistente (con los campos y estados de `docs/MODULOS.md` §10, para llevarlo a `core/` cuando se acuerde), lista cerrada de parámetros y el reinicio se ofrece aparte.
+- **Hecho:** `configuracion_laboratorio` (lectura, básica) y `cambiar_configuracion` (acción, avanzada) sobre `gnb_zmq.yaml` y `ue_zmq*.conf`. Se cambia solo la línea del parámetro conservando su comentario; la tarjeta muestra el diff exacto; al aprobar se recalcula y, si el fichero ha cambiado, no se aplica. Copia previa y botón **Revertir** (solo si nadie ha tocado el fichero después). Se verifica releyendo el fichero.
+- **Probado con los ficheros de ejemplo de OCUDU/srsRAN** que facilitó el usuario: el editor no toca claves homónimas anidadas (`cu_cp.amf.*`) y respeta la columna de los comentarios. El core queda fuera (configuración dentro de la imagen Docker).
+- **Evaluación:** casos `config` (Cloud) y `config_lectura` (Cloud y Edge), correctos.
+- **Pruebas:** 757 pasan (con una terminal disponible).
+
+### 2026-12-13 · Configuración del core desde el asistente
+
+- **Análisis** (con los ficheros del docker de OCUDU que facilitó el usuario): `lab.sh` arranca el core con `docker compose up -d 5gc`, que recrea el contenedor si cambia su configuración, incluido `open5gs.env` (`env_file`); `open5gs-5gc.yml` va dentro de la imagen. Por eso se puede cambiar `open5gs.env` y aplicarlo reiniciando el core, sin reconstruir. Pendiente de confirmar en el laboratorio que Compose lo recrea.
+- **Hecho:** el core como elemento de `cambiar_configuracion`: `DEBUG`, `NETWORK_NAME_FULL`, `NETWORK_NAME_SHORT` y `TZ`. Excluidos `MCC`/`MNC`, `UE_IP_BASE`, las IP y `SUBSCRIBER_DB`, que rompen el laboratorio o llevan claves.
+- **Pendiente de reiniciar:** `configuracion_laboratorio` compara el fichero con el entorno del contenedor (`docker inspect`) y dice qué cambios faltan por aplicar.
+- **Secretos:** el diff oculta los valores de `SUBSCRIBER_DB`, `k`, `opc` y `op` (salían como contexto junto a `DEBUG`).
+- **Evaluación:** caso `config_core` en Cloud, correcto. **Pruebas:** 762 pasan (con una terminal disponible).
+
+### 2026-12-13 · ptyxis en el control del laboratorio
+
+- El módulo Laboratorio abre una terminal gráfica para pedir la contraseña de `sudo`, y solo buscaba `gnome-terminal`, `konsole`, `xfce4-terminal`, `xterm` y `x-terminal-emulator`. En Fedora 41 o posterior la terminal por defecto es `ptyxis`, a veces la única: el control quedaba desactivado («No se encuentra ninguna terminal gráfica») y fallaban 12 pruebas de `test_laboratorio.py`.
+- Añadido `ptyxis --new-window -T <título> -- <orden>`, detrás de `gnome-terminal`. Probado en este equipo: abre la ventana y la orden recibe sus argumentos (también con espacios); con `abrir_terminal` y un `lab.sh` falso, el script recibe la acción.
+- **Pruebas:** 763 pasan sin terminal simulada.
+
+### 2026-12-13 · Preparación de la demo: salto Cloud → Edge y arreglos
+
+- **Salto del continuo probado de verdad:** un proxy local hacia el Cloud real que se «apaga» a mitad de conversación. Con Cloud devolviendo 502 (llama-swap parado detrás de un proxy inverso) o con la conexión rechazada, la siguiente pregunta la responde Edge en unos 5 s, con el aviso «Cambio de nivel: Cloud → Edge…» y el mismo contexto. Al volver Cloud, regresa solo en menos de 30 s (caducidad de la disponibilidad), con su aviso. En una conversación nueva no hay aviso de cambio: no hay nivel anterior.
+- **Arreglos encontrados al ensayarlo:**
+  - El aviso de cambio a Edge no mencionaba los cambios de configuración entre las funciones avanzadas.
+  - Edge se disculpaba ante la corrección de datos sin consultar («Tienes razón, disculpa la confusión»): la corrección le pide que no la mencione al consultar los datos.
+  - Edge ofrecía «¿Quieres que proponga…?» un cambio de configuración que no puede hacer, en bucle: la nota del nivel básico pone ejemplos y le pide no ofrecerlo.
+  - La cabecera del continuo no marcaba Cloud como caído hasta el siguiente refresco (hasta 60 s): ahora se refresca al cambiar de nivel.
+  - Con el backend arrancado con `sudo`, los cambios de configuración buscaban `~/Config` en `/root`: ahora usan la carpeta de quien lanzó `sudo`.
+  - Regresión del commit del core: Cloud rechazaba «¿Qué es el BLER?» como fuera de alcance. El filtro previo lo dejaba pasar, pero la regla del prompt principal no mencionaba los conceptos ni las peticiones de funciones que el nivel no tiene. Ahora sí.
+- **Evaluación:** Cloud 18/18, Edge 15/16. El que falla (`informe_basico`) contesta correctamente que no puede hacer el informe de turno, pero sin decir que necesita un nivel avanzado.
+- **Pruebas:** 764 pasan.
+
+### 2026-12-13 · Ensayo automático de la demo y arreglos
+
+- **Ensayo del guion con capturas** (fuera del repositorio): NEMOTEL con datos de ejemplo y un laboratorio simulado que acepta las acciones, un proxy para «apagar» Cloud y Firefox manejado por WebDriver BiDi, con una captura y el texto de cada paso. Cinco pasadas del guion completo (unos 2 min cada una).
+- **Fallo grave encontrado:** tras caer Cloud, Edge respondía «He cambiado el nivel de log del gNB a debug» (o «El cambio se ha aplicado…») sin haber ejecutado nada: repetía la respuesta que Cloud dio antes a la misma pregunta. Ahora:
+  - una corrección nueva (`CORRECCION_HECHO`) salta si el modelo afirma una acción («he cambiado», «se ha aplicado»…) y en esa pregunta no se ha ejecutado ninguna; esa respuesta no se muestra;
+  - si tras la corrección lo sigue afirmando, su respuesta se sustituye por un texto fijo y cierto (`accion_no_hecha`).
+- **Revertir:** la tarjeta y la auditoría seguían mostrando la verificación del cambio deshecho («…= debug»). Ahora se comprueba que el fichero vuelve al valor anterior y se muestra eso.
+- **Resultado estable** en los pasos ①-④ y en el salto a Edge: mismas tarjetas, textos fijos, verificaciones y tiempos parecidos (respuestas de 2 a 10 s).
+- **Pruebas:** 766 pasan.
+
+### 2026-12-13 · Integración de feat/asistente en proyecto-unificado (rama local)
+
+- **Qué faltaba:** `proyecto-unificado` había fusionado `feat/asistente` solo hasta el continuo del 9 de diciembre (`4034534`); faltaban los 15 commits posteriores (`.env`, API OpenAI, precarga, perfiles e informe de turno, evaluación, verificación, diagnóstico con logs, planes, cambios de configuración, core, ptyxis, arreglos de la demo y revisión de documentación).
+- **Rama local `integracion/asistente-unificado`** desde `proyecto-unificado` (`3dc6b4f`), con `feat/asistente` fusionado. Sin subir.
+- **Conflictos resueltos** en `agente.py`, `herramientas.py`, `router.py`, `conftest.py`, `arrancar.sh`, `README.md` e `informe.md`: se adopta la refactorización de `proyecto-unificado` (`_estado_nivel`, `_impedimento`, `_a_hilo`…) y se añaden encima las funciones del asistente.
+- **Adaptaciones a `proyecto-unificado`:**
+  - **Una sola configuración, `nemotel.env`:** las variables del asistente pasan a `nemotel.env.example` (se borra `.env.example`). `app/core/entorno.py` carga `nemotel.env` con las mismas reglas que `scripts/nemotel-env.sh` (mismos sitios, solo `NEMOTEL_*`, `NEMOTEL_ENV=ninguno`), y lee el `.env` antiguo solo si no hay ningún `nemotel.env`.
+  - **Arrancar y parar el laboratorio** va por el módulo Laboratorio (`/api/laboratorio/acciones`, con la contraseña de `sudo` en una terminal): la verificación espera en `/api/laboratorio/estado` (también mientras se escribe la contraseña) y cubre las acciones nuevas (`reiniciar_core`, `iniciar_todo`, `parar_todo`…). Ya no existe `preparar_red`.
+  - **Token de acciones:** la pantalla envía el token también al revertir (`cabecerasAccion`); las pruebas usan `PANTALLA`.
+  - **Doble aprobación:** se adopta la regla de `proyecto-unificado` (una propuesta decidida responde 409), también para los planes; se quita el «reutilizar el resultado» del asistente.
+  - **Planes:** para levantar o parar todo hay acciones únicas; el plan queda para combinaciones (p. ej. reiniciar el gNB y después simular).
+- **Verificación:** 876 pruebas correctas; evaluación Cloud 19/19 y Edge 16/17 (el `informe_basico` de siempre); ensayo de la demo con capturas igual que en `feat/asistente`, ya con las subpestañas Conversación y Auditoría.

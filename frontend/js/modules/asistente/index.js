@@ -23,7 +23,7 @@ import { asistenteApi } from "./api.js";
 import { marcarDesactualizada, mismoEstado, tarjetaEstado } from "./estado.js";
 import { saludApi } from "../../core/api.js";
 import { markdown } from "./markdown.js";
-import { insigniaEstado, tarjetaPropuesta } from "./propuesta.js";
+import { insigniaEstado, insigniaVerificacion, tarjetaPropuesta } from "./propuesta.js";
 
 const CLAVE_HILO = "nemotel.asistente.hilo";
 const REINTENTO_MS = 15000; // sin ningún nivel disponible
@@ -32,15 +32,28 @@ const REFRESCO_MS = 60000; // con alguno: para ver si vuelve un nivel superior
 // Niveles del continuo Edge-Cloud (backend: continuum.py), del más potente al básico
 const NIVELES = { cloud: "Cloud", fog: "Fog", edge: "Edge" };
 
+// Precarga del modelo de Edge local (backend: continuum.mantener_precargado)
+const PRECARGA = {
+  lista: "modelo precargado en memoria",
+  cargando: "cargando el modelo…",
+  error: "no se pudo precargar el modelo",
+  pendiente: "precarga pendiente",
+};
+
+// Las «avanzadas» solo aparecen cuando responde un nivel de perfil avanzado (Cloud, Fog…)
 const SUGERENCIAS = [
-  "¿Cómo está el sistema?",
-  "¿Hay algún UE sospechoso?",
-  "¿Qué está en marcha en el laboratorio?",
-  "Simula un ataque UDP de subida a 30 Mb/s durante 30 s",
+  { texto: "¿Cómo está el sistema?" },
+  { texto: "¿Hay algún UE sospechoso?" },
+  { texto: "¿Qué está en marcha en el laboratorio?" },
+  { texto: "¿Hay errores en los logs?" },
+  { texto: "Simula un ataque UDP de subida a 30 Mb/s durante 30 s" },
+  { texto: "Genera el informe del turno (últimas 8 horas)", avanzada: true },
 ];
 
 const ETIQUETAS = {
   salud: "Salud de la red",
+  informe_turno: "Informe de turno",
+  diagnosticar_logs: "Logs del laboratorio",
   panorama_seguridad: "Panorama de seguridad",
   detalle_ue: "Ficha de seguridad del UE",
   reglas_seguridad: "Reglas de seguridad",
@@ -50,6 +63,9 @@ const ETIQUETAS = {
   simular_trafico: "Propuesta de simulación",
   parar_simulacion: "Propuesta de parar la simulación",
   actuar_sobre_ue: "Propuesta de acción sobre un UE",
+  configuracion_laboratorio: "Configuración del laboratorio",
+  cambiar_configuracion: "Propuesta de cambio de configuración",
+  plan_de_acciones: "Propuesta de plan",
 };
 
 function leerHilo() {
@@ -88,6 +104,8 @@ export default {
     const continuo = h("div", { class: "as-continuo", role: "group", "aria-label": "Continuo Edge-Cloud" });
     let niveles = []; // último estado de los niveles (GET /estado)
     let nivelActivo = null;
+    let perfilActivo = null; // basico | avanzado: qué funciones ofrece el nivel activo
+    let extremos = { superior: null, inferior: null }; // primer y último nivel configurados
     const nueva = h(
       "button",
       { class: "btn", type: "button", onClick: () => nuevaConversacion() },
@@ -114,12 +132,14 @@ export default {
     const sugerencias = h(
       "div",
       { class: "as-sugerencias" },
-      SUGERENCIAS.map((texto) =>
+      SUGERENCIAS.map(({ texto, avanzada }) =>
         h(
           "button",
           {
-            class: "chip as-sugerencia",
+            class: `chip as-sugerencia${avanzada ? " as-sugerencia--avanzada" : ""}`,
             type: "button",
+            hidden: avanzada,
+            title: avanzada ? "Función avanzada: disponible con un nivel de perfil avanzado (Cloud, Fog…)" : null,
             onClick: () => {
               entrada.value = texto;
               entrada.focus();
@@ -210,12 +230,20 @@ export default {
       for (const n of niveles) {
         const activo = n.nombre === nivelActivo;
         const clase = activo ? "activo" : n.disponible ? "disponible" : "caido";
+        const papel = [
+          n.nombre === extremos.superior ? "nivel superior" : null,
+          n.nombre === extremos.inferior ? "nivel inferior" : null,
+          n.perfil === "avanzado" ? "perfil avanzado" : "perfil básico",
+        ].filter(Boolean);
         continuo.append(
           h(
             "span",
             {
               class: `as-nivel as-nivel--${clase}`,
-              title: n.disponible ? `${n.etiqueta}: ${n.modelo} en ${n.url}` : `${n.etiqueta}: ${n.motivo ?? "no disponible"}`,
+              title:
+                (n.disponible ? `${n.etiqueta}: ${n.modelo} en ${n.url}` : `${n.etiqueta}: ${n.motivo ?? "no disponible"}`) +
+                (papel.length ? ` (${papel.join(", ")})` : "") +
+                (PRECARGA[n.precarga] ? ` · ${PRECARGA[n.precarga]}` : ""),
             },
             icon(activo ? "check-circle" : n.disponible ? "network" : "slash-circle", { size: 12 }),
             n.etiqueta,
@@ -227,9 +255,12 @@ export default {
       }
     }
 
-    function usarNivel(nombre, modelo) {
+    function usarNivel(nombre, modelo, perfil) {
       nivelActivo = nombre;
+      if (perfil) perfilActivo = perfil;
       if (nombre) subtitulo.textContent = `${NIVELES[nombre] ?? nombre}${modelo ? ` · ${modelo}` : ""}`;
+      // Las funciones avanzadas solo se ofrecen si el nivel activo puede hacerlas
+      for (const b of sugerencias.querySelectorAll(".as-sugerencia--avanzada")) b.hidden = perfilActivo !== "avanzado";
       pintarContinuo();
     }
 
@@ -298,6 +329,16 @@ export default {
       const tarjeta = tarjetaPropuesta(propuesta, {
         onAprobar: () => decidir("aprobar", propuesta),
         onRechazar: () => decidir("rechazar", propuesta),
+        onRevertir: async (actual) => {
+          try {
+            const revertida = await asistenteApi.revertir(actual.id);
+            tarjeta.actualizar({ ...actual, ...revertida });
+            toast(`${actual.titulo}: revertido`);
+            cargarAuditoria();
+          } catch (error) {
+            toast(`No se pudo revertir: ${error.message}`);
+          }
+        },
       });
       tarjetas.set(propuesta.id, tarjeta);
       if (propuesta.estado === "propuesta") pendienteId = propuesta.id;
@@ -329,6 +370,18 @@ export default {
             actual = null;
             anadirTarjeta(ev.propuesta);
             break;
+          case "plan":
+            // Un plan en ejecución: el estado de cada paso según avanza
+            tarjetas.get(ev.propuesta.id)?.actualizar(ev.propuesta);
+            break;
+          case "verificacion":
+            // Comprobación del efecto de la acción aprobada: «comprobando…» y después el resultado
+            tarjetas.get(ev.propuesta.id)?.actualizar(ev.propuesta);
+            if (ev.propuesta.verificacion !== "verificando") {
+              toast(`${ev.propuesta.titulo}: ${insigniaVerificacion(ev.propuesta.verificacion)?.textContent ?? ""}`);
+              cargarAuditoria();
+            }
+            break;
           case "resultado":
             tarjetas.get(ev.propuesta.id)?.actualizar(ev.propuesta);
             if (pendienteId === ev.propuesta.id) pendienteId = null;
@@ -339,7 +392,8 @@ export default {
             // El nivel del continuo que ha respondido (puede cambiar en mitad de la conversación)
             nivelEnCurso = ev.nivel;
             actual?.etiquetar(ev.nivel);
-            usarNivel(ev.nivel, ev.modelo);
+            if (nivelActivo && ev.nivel !== nivelActivo) comprobarEstado(); // la cabecera: qué nivel ha caído o ha vuelto
+            usarNivel(ev.nivel, ev.modelo, ev.perfil);
             break;
           case "estado":
             // Tarjeta con el estado de Salud, antes de la respuesta del modelo
@@ -406,8 +460,8 @@ export default {
           h(
             "p",
             { class: "as-msg__texto" },
-            "Puedo consultar la salud de la red y la seguridad de los UEs, y proponer acciones sobre el " +
-              "laboratorio. Ninguna acción se ejecuta sin tu aprobación.",
+            "Puedo consultar la salud de la red, la seguridad de los UEs, los logs y la configuración del " +
+              "laboratorio, y proponer acciones sobre él. Ninguna acción se ejecuta sin tu aprobación.",
           ),
         ),
       );
@@ -481,7 +535,8 @@ export default {
       }
       disponible = estado.disponible;
       niveles = estado.niveles ?? [];
-      if (estado.nivel) usarNivel(estado.nivel, estado.modelo);
+      extremos = { superior: estado.superior ?? null, inferior: estado.inferior ?? null };
+      if (estado.nivel) usarNivel(estado.nivel, estado.modelo, estado.perfil);
       else if (estado.modelo) subtitulo.textContent = `Ollama · ${estado.modelo}`;
       pintarContinuo();
       clear(aviso);
@@ -542,7 +597,8 @@ export default {
               h("span", { class: "as-aud__hora mono" }, utc(p.ts).slice(11, 16) + " UTC"),
               h("span", { class: "as-aud__titulo" }, p.titulo),
               h("span", { class: "as-aud__insignias" }, insigniaEstado(p.estado),
-                p.aviso ? h("span", { class: "chip as-chip--forzada" }, "Forzada") : null),
+                p.aviso ? h("span", { class: "chip as-chip--forzada" }, "Forzada") : null,
+                insigniaVerificacion(p.verificacion)),
               p.resultado && h("span", { class: "as-aud__resultado" }, p.resultado),
             ),
           ),

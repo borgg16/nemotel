@@ -15,6 +15,15 @@ export const asistenteApi = {
   chat: (texto, hiloId, opciones) => eventos("/api/asistente/chat", { texto, hilo_id: hiloId ?? null }, opciones),
   aprobar: (hiloId, propuestaId, opciones) =>
     eventos(`/api/asistente/hilos/${encodeURIComponent(hiloId)}/aprobar`, { propuesta_id: propuestaId }, opciones),
+  revertir: async (propuestaId) => {
+    const r = await fetch(`${CONFIG.apiBase}/api/asistente/propuestas/${encodeURIComponent(propuestaId)}/revertir`, {
+      method: "POST",
+      headers: cabecerasAccion({ Accept: "application/json" }),
+    });
+    const cuerpo = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(cuerpo.detail ? String(cuerpo.detail) : `HTTP ${r.status}`);
+    return cuerpo;
+  },
   rechazar: (hiloId, propuestaId, opciones) =>
     eventos(`/api/asistente/hilos/${encodeURIComponent(hiloId)}/rechazar`, { propuesta_id: propuestaId }, opciones),
 };
