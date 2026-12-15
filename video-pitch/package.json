@@ -5,10 +5,14 @@
   "description": "Vídeo pitch estilo Apple Keynote para inversores de NEMOTEL (Remotion + capturas reales)",
   "scripts": {
     "capture": "node scripts/capture_app.mjs",
+    "capture:en": "node scripts/capture_app.mjs --lang=en",
     "demos": "node scripts/record_demos.mjs",
+    "demos:en": "node scripts/record_demos.mjs --lang=en",
     "audio": ".venv/bin/python scripts/generate_audio.py",
+    "audio:en": ".venv/bin/python scripts/generate_audio.py --lang en",
     "studio": "npx remotion studio src/index.ts",
-    "build": "npx remotion render src/index.ts NemotelPitch out/nemotel-investor-pitch.mp4 --codec=h264 --crf=18 --concurrency=6"
+    "build": "npx remotion render src/index.ts NemotelPitch out/nemotel-investor-pitch.mp4 --codec=h264 --crf=18 --concurrency=6",
+    "build:en": "npx remotion render src/index.ts NemotelPitchEn out/nemotel-investor-pitch-en.mp4 --codec=h264 --crf=18 --concurrency=6"
   },
   "dependencies": {
     "@remotion/cli": "4.0.298",

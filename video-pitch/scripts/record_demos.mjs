@@ -9,9 +9,11 @@ import puppeteer from "puppeteer-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PITCH_DIR = path.resolve(__dirname, "..");
 const REPO_DIR = path.resolve(PITCH_DIR, "..");
-const CAPTURES_DIR = path.join(PITCH_DIR, "public", "captures");
-const DEMOS_DIR = path.join(PITCH_DIR, "public", "demos");
-const PREVIEW_DIR = path.join(PITCH_DIR, "out", "preview");
+const LANG = process.argv.find((a) => a.startsWith("--lang="))?.split("=")[1] === "en" ? "en" : "es";
+const IS_EN = LANG === "en";
+const CAPTURES_DIR = path.join(PITCH_DIR, "public", IS_EN ? "captures-en" : "captures");
+const DEMOS_DIR = path.join(PITCH_DIR, "public", IS_EN ? "demos-en" : "demos");
+const PREVIEW_DIR = path.join(PITCH_DIR, "out", IS_EN ? "preview-en" : "preview");
 const PORT = 8096;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const CHROME_PATH = "/usr/bin/google-chrome";
@@ -71,6 +73,7 @@ function startBackend() {
 
 const HIDE_MOCK_PILLS_CSS = `
   .topbar [title*="fuente de ejemplo"],
+  .topbar [title*="sample source"],
   .su-chips .chip--info,
   .lg .pagina__der .chip:first-child {
     display: none !important;
@@ -288,14 +291,17 @@ async function recordClip(page, outName, fn, minDurationSec = 10) {
   console.log(`✓ ${outName} · ${s.width}x${s.height} ${s.codec_name} · ${dur}s (grabación ${Math.round(recordedMs / 1000)}s) · ${kb} KB`);
 }
 
-function mockAssistantPayload() {
+function mockAssistantPayload(lang = "es") {
   const nowIso = new Date().toISOString();
+  const isEn = lang === "en";
   const propuesta = {
     id: "prop-demo-4603",
     hilo_id: "demo-continuo",
     modulo: "asistente",
     herramienta: "actuar_sobre_ue",
-    titulo: "Bloquear UE ue-4603 (tormenta de señalización · riesgo 90/100)",
+    titulo: isEn
+      ? "Block UE ue-4603 (signaling storm · risk 90/100)"
+      : "Bloquear UE ue-4603 (tormenta de señalización · riesgo 90/100)",
     parametros: { accion: "bloquear", ue: "ue-4603", forzar: false },
     riesgo: "alto",
     revertible: true,
@@ -325,7 +331,7 @@ function mockAssistantPayload() {
           modelo: "qwen3.5:32b",
           token: true,
           disponible: false,
-          motivo: "Sin enlace exterior (timeout 3 s)",
+          motivo: isEn ? "No external link (3 s timeout)" : "Sin enlace exterior (timeout 3 s)",
           perfil: "avanzado",
           razonar: false,
           precarga: null,
@@ -361,18 +367,24 @@ function mockAssistantPayload() {
       mensajes: [
         {
           rol: "usuario",
-          texto: "Se ha caído el enlace Cloud. ¿Qué UE está atacando la celda y qué acción recomiendas?",
+          texto: isEn
+            ? "The Cloud link just dropped. Which UE is flooding the cell and what action do you recommend?"
+            : "Se ha caído el enlace Cloud. ¿Qué UE está atacando la celda y qué acción recomiendas?",
         },
         { rol: "herramienta", nombre: "panorama_seguridad", texto: "" },
         { rol: "herramienta", nombre: "diagnosticar_logs", texto: "" },
         {
           rol: "asistente",
           nivel: "edge",
-          texto:
-            "He conmutado automáticamente al modelo local **Edge (`qwen3.5:9b`)** tras la caída de Cloud.\n\n" +
-            "- El terminal **UE 4603 (`imsi-001010123456782`)** presenta **riesgo 90/100** (Sospechoso): 14 intentos de registro y 9 `Registration Reject` en el último minuto.\n" +
-            "- El resto de la celda (`gNB`, `Open5GS` y los demás UEs) opera dentro de parámetros normales.\n\n" +
-            "Propongo contener el terminal bloqueándolo de forma temporal:",
+          texto: isEn
+            ? "I automatically failed over to the local **Edge model (`qwen3.5:9b`)** after Cloud went offline.\n\n" +
+              "- Device **UE 4603 (`imsi-001010123456782`)** shows **risk score 90/100** (Suspicious): 14 registration attempts and 9 `Registration Reject` events in the last minute.\n" +
+              "- The rest of the cell (`gNB`, `Open5GS`, and remaining UEs) is operating within normal thresholds.\n\n" +
+              "I propose containing this device with a temporary block:"
+            : "He conmutado automáticamente al modelo local **Edge (`qwen3.5:9b`)** tras la caída de Cloud.\n\n" +
+              "- El terminal **UE 4603 (`imsi-001010123456782`)** presenta **riesgo 90/100** (Sospechoso): 14 intentos de registro y 9 `Registration Reject` en el último minuto.\n" +
+              "- El resto de la celda (`gNB`, `Open5GS` y los demás UEs) opera dentro de parámetros normales.\n\n" +
+              "Propongo contener el terminal bloqueándolo de forma temporal:",
         },
       ],
       pendiente: propuesta,
@@ -401,19 +413,24 @@ async function main() {
 
     const page = await browser.newPage();
     await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
+    if (IS_EN) {
+      await page.evaluateOnNewDocument(() => {
+        localStorage.setItem("nemotel.idioma", "en");
+      });
+    }
 
     // Demo 01: Navegación fluida Resumen -> Salud -> Conexión y red -> Laboratorio
     await page.goto(`${BASE_URL}/#resumen`, { waitUntil: "networkidle2" });
     await waitReady(page, 500);
     await recordClip(page, "demo-01-navegacion.mp4", async () => {
       await sleep(1600);
-      const saludTab = await findByTextPoint(page, ".tabs a", "Salud");
+      const saludTab = await findByTextPoint(page, ".tabs a", IS_EN ? "Health" : "Salud");
       await moveAndClick(page, saludTab, 520);
       await waitReady(page, 1800);
-      const conexionTab = await findByTextPoint(page, "button, a", "Conexión y red");
+      const conexionTab = await findByTextPoint(page, "button, a", IS_EN ? "Connection and network" : "Conexión y red");
       await moveAndClick(page, conexionTab, 480);
       await waitReady(page, 1700);
-      const labTab = await findByTextPoint(page, "button, a", "Laboratorio");
+      const labTab = await findByTextPoint(page, "button, a", IS_EN ? "Lab" : "Laboratorio");
       await moveAndClick(page, labTab, 480);
       await waitReady(page, 900);
       await smoothScrollBy(page, 380, 900);
@@ -429,7 +446,7 @@ async function main() {
       await sleep(1200);
       await smoothScrollBy(page, 280, 800);
       await sleep(1300);
-      const evBtn = await findByTextPoint(page, "button", "Evidencia");
+      const evBtn = await findByTextPoint(page, "button", IS_EN ? "Evidence" : "Evidencia");
       await moveAndClick(page, evBtn, 480);
       await sleep(2900);
       await page.keyboard.press("Escape");
@@ -462,10 +479,19 @@ async function main() {
       });
       await page.type("#lg-wireshark", "nas-5gs || mac-nr", { delay: 55 });
       await sleep(300);
-      const aplicarBtn = await findByTextPoint(page, "button", "Aplicar");
+      const aplicarPt = await page.evaluate(() => {
+        const inp = document.querySelector("#lg-wireshark");
+        const nextBtn = inp?.nextElementSibling;
+        if (nextBtn instanceof HTMLElement && nextBtn.tagName === "BUTTON") {
+          const r = nextBtn.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        }
+        return null;
+      });
+      const aplicarBtn = aplicarPt ?? (await findByTextPoint(page, "button", IS_EN ? "Apply" : "Aplicar"));
       await moveAndClick(page, aplicarBtn, 380);
       await sleep(1500);
-      const copiarBtn = await findByTextPoint(page, "button", "Copiar orden de Wireshark");
+      const copiarBtn = await findByTextPoint(page, "button", IS_EN ? "Copy Wireshark command" : "Copiar orden de Wireshark");
       await moveAndClick(page, copiarBtn, 460);
       await sleep(1800);
     });
@@ -499,7 +525,7 @@ async function main() {
     await page.close();
 
     // Demo 05: Asistente Edge-Cloud + doble clic de confirmación + SSE verificada
-    const mock = mockAssistantPayload();
+    const mock = mockAssistantPayload(LANG);
     const assistantPage = await browser.newPage();
     await assistantPage.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
     await assistantPage.setRequestInterception(true);
@@ -512,19 +538,25 @@ async function main() {
         const pAplicada = {
           ...mock.propuesta,
           estado: "aplicada",
-          resultado: "UE ue-4603 bloqueado temporalmente en Open5GS/AMF.",
+          resultado: IS_EN
+            ? "UE ue-4603 temporarily blocked in Open5GS/AMF."
+            : "UE ue-4603 bloqueado temporalmente en Open5GS/AMF.",
         };
         const pVerificada = {
           ...pAplicada,
           verificacion: "verificada",
-          verificacion_detalle: "Confirmado: 0 nuevos intentos de registro en la celda tras el bloqueo.",
+          verificacion_detalle: IS_EN
+            ? "Confirmed: 0 new registration attempts in the cell after blocking."
+            : "Confirmado: 0 nuevos intentos de registro en la celda tras el bloqueo.",
         };
         const sse = [
           `data: ${JSON.stringify({ tipo: "resultado", propuesta: pAplicada })}\n\n`,
           `data: ${JSON.stringify({ tipo: "verificacion", propuesta: pVerificada })}\n\n`,
           `data: ${JSON.stringify({
             tipo: "texto",
-            texto: "\n\nAcción aplicada y verificada en el Edge. La celda vuelve a operar sin tormenta de señalización.",
+            texto: IS_EN
+              ? "\n\nAction applied and verified on the Edge. The cell is back to normal with no signaling storm."
+              : "\n\nAcción aplicada y verificada en el Edge. La celda vuelve a operar sin tormenta de señalización.",
           })}\n\n`,
           `data: ${JSON.stringify({ tipo: "fin", hilo_id: "demo-continuo" })}\n\n`,
         ].join("");
@@ -543,9 +575,10 @@ async function main() {
       }
       return req.continue();
     });
-    await assistantPage.evaluateOnNewDocument(() => {
+    await assistantPage.evaluateOnNewDocument((lang) => {
+      if (lang === "en") localStorage.setItem("nemotel.idioma", "en");
       sessionStorage.setItem("nemotel.asistente.hilo", "demo-continuo");
-    });
+    }, LANG);
     await assistantPage.goto(`${BASE_URL}/#asistente/conversacion`, { waitUntil: "networkidle2" });
     await assistantPage.waitForSelector(".as-prop", { timeout: 6000 });
     await waitReady(assistantPage, 650);
@@ -568,7 +601,7 @@ async function main() {
         });
         await sleep(3600);
       },
-      13.5,
+      IS_EN ? 14 : 13.5,
     );
     await assistantPage.close();
 

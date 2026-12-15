@@ -1,12 +1,15 @@
 import React from "react";
 import { AbsoluteFill, Audio, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { NemotelLockupAnimated } from "../components/NemoLogo";
+import { COPY, Locale } from "../copy";
 import { THEME } from "../theme";
 
-export const Act6Close: React.FC<{ audioFile: string; durationFrames: number }> = ({
+export const Act6Close: React.FC<{ audioFile: string; durationFrames: number; locale?: Locale }> = ({
   audioFile,
   durationFrames,
+  locale = "es",
 }) => {
+  const copy = COPY[locale].act6;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -49,7 +52,7 @@ export const Act6Close: React.FC<{ audioFile: string; durationFrames: number }> 
             textAlign: "center",
           }}
         >
-          El sistema operativo visual para las redes 5G privadas.
+          {copy.headline}
         </h2>
         <div
           style={{
@@ -60,7 +63,7 @@ export const Act6Close: React.FC<{ audioFile: string; durationFrames: number }> 
             textTransform: "uppercase",
           }}
         >
-          Open5GS · OCUDU gNB · ZeroMQ / RF · Edge–Cloud AI
+          {copy.stack}
         </div>
       </div>
     </AbsoluteFill>

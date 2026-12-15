@@ -3,12 +3,15 @@ import { AbsoluteFill, Audio, Sequence, staticFile } from "remotion";
 import { AppShowcaseFrame } from "../components/AppShowcaseFrame";
 import { CaptionPill } from "../components/CaptionPill";
 import { KineticTitle } from "../components/KineticTitle";
+import { COPY, Locale } from "../copy";
 import { THEME } from "../theme";
 
-export const Act3Security: React.FC<{ audioFile: string; durationFrames: number }> = ({
+export const Act3Security: React.FC<{ audioFile: string; durationFrames: number; locale?: Locale }> = ({
   audioFile,
   durationFrames,
+  locale = "es",
 }) => {
+  const copy = COPY[locale].act3;
   const s1End = Math.round(durationFrames * 0.36);
   const s2End = Math.round(durationFrames * 0.68);
 
@@ -20,21 +23,21 @@ export const Act3Security: React.FC<{ audioFile: string; durationFrames: number 
         <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingTop: 66 }}>
           <div style={{ position: "absolute", top: 34, left: 96, right: 96 }}>
             <KineticTitle
-              eyebrow="Detección explicable · Reglas con umbrales"
-              title="Seguridad explicable. Cero cajas negras."
+              eyebrow={copy.seg1.eyebrow}
+              title={copy.seg1.title}
               fontSize={46}
               align="left"
             />
           </div>
           <AppShowcaseFrame
-            videoSrc="demos/demo-02-seguridad.mp4"
+            videoSrc={copy.seg1.videoSrc}
             width={1540}
             height={840}
             fromFocus={{ scale: 1.0, panX: 0, panY: 0 }}
             toFocus={{ scale: 1.06, panX: 0, panY: 0 }}
             zoomStart={20}
             zoomDuration={140}
-            badgeText="UE 4603 · Riesgo 90/100"
+            badgeText={copy.seg1.badgeText}
           />
         </AbsoluteFill>
       </Sequence>
@@ -43,21 +46,21 @@ export const Act3Security: React.FC<{ audioFile: string; durationFrames: number 
         <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingTop: 66 }}>
           <div style={{ position: "absolute", top: 34, left: 96, right: 96 }}>
             <KineticTitle
-              eyebrow="Trazabilidad total"
-              title="De la anomalía al paquete Wireshark en dos clics."
+              eyebrow={copy.seg2.eyebrow}
+              title={copy.seg2.title}
               fontSize={44}
               align="left"
             />
           </div>
           <AppShowcaseFrame
-            videoSrc="demos/demo-03-wireshark.mp4"
+            videoSrc={copy.seg2.videoSrc}
             width={1540}
             height={840}
             fromFocus={{ scale: 1.0, panX: 0, panY: 0 }}
             toFocus={{ scale: 1.06, panX: 0, panY: 0 }}
             zoomStart={15}
             zoomDuration={130}
-            badgeText="tshark -V + orden Wireshark"
+            badgeText={copy.seg2.badgeText}
           />
         </AbsoluteFill>
       </Sequence>
@@ -66,14 +69,14 @@ export const Act3Security: React.FC<{ audioFile: string; durationFrames: number 
         <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingTop: 66 }}>
           <div style={{ position: "absolute", top: 34, left: 96, right: 96 }}>
             <KineticTitle
-              eyebrow="Gobernanza graduable"
-              title="Tú decides: avisar, aprobar o contener al instante."
+              eyebrow={copy.seg3.eyebrow}
+              title={copy.seg3.title}
               fontSize={44}
               align="left"
             />
           </div>
           <AppShowcaseFrame
-            src="captures/07-seguridad-politicas-2560.jpg"
+            src={copy.seg3.src}
             width={1540}
             height={840}
             fromFocus={{ scale: 1.02, panX: 0, panY: -4 }}
@@ -86,9 +89,9 @@ export const Act3Security: React.FC<{ audioFile: string; durationFrames: number 
 
       <CaptionPill
         cues={[
-          { from: 10, to: s1End, text: "Riesgo calculado en tiempo real con reglas, puntos y línea exacta de log." },
-          { from: s1End + 10, to: s2End, text: "Salto directo al árbol tshark y a la orden de Wireshark ya filtrada." },
-          { from: s2End + 10, to: durationFrames - 10, text: "Políticas graduables: Solo avisar, Semiautomático o Automático." },
+          { from: 10, to: s1End, text: copy.cues[0] },
+          { from: s1End + 10, to: s2End, text: copy.cues[1] },
+          { from: s2End + 10, to: durationFrames - 10, text: copy.cues[2] },
         ]}
       />
     </AbsoluteFill>

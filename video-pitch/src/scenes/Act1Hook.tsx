@@ -3,6 +3,7 @@ import { AbsoluteFill, Audio, interpolate, spring, staticFile, useCurrentFrame, 
 import { CaptionPill } from "../components/CaptionPill";
 import { KineticTitle } from "../components/KineticTitle";
 import { NemotelLockupAnimated } from "../components/NemoLogo";
+import { COPY, Locale } from "../copy";
 import { THEME } from "../theme";
 
 const TERMINAL_SAMPLES = [
@@ -48,10 +49,12 @@ const TERMINAL_SAMPLES = [
   },
 ];
 
-export const Act1Hook: React.FC<{ audioFile: string; durationFrames: number }> = ({
+export const Act1Hook: React.FC<{ audioFile: string; durationFrames: number; locale?: Locale }> = ({
   audioFile,
   durationFrames,
+  locale = "es",
 }) => {
+  const copy = COPY[locale].act1;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -157,9 +160,9 @@ export const Act1Hook: React.FC<{ audioFile: string; durationFrames: number }> =
           }}
         >
           <KineticTitle
-            eyebrow="El punto ciego del 5G privado"
-            title="Demasiado crítico para ir a ciegas."
-            subtitle="Ocho terminales abiertas. Gigabytes de ruido radioeléctrico. Cero correlación."
+            eyebrow={copy.eyebrow}
+            title={copy.title}
+            subtitle={copy.subtitle}
             startFrame={110}
             fontSize={64}
           />
@@ -197,16 +200,16 @@ export const Act1Hook: React.FC<{ audioFile: string; durationFrames: number }> =
               letterSpacing: "-0.01em",
             }}
           >
-            Consola unificada para redes 5G privadas.
+            {copy.logoSubtitle}
           </div>
         </div>
       ) : null}
 
       <CaptionPill
         cues={[
-          { from: 15, to: 170, text: "Las redes 5G privadas crecen, pero operarlas sigue viéndose así." },
-          { from: 185, to: 440, text: "8 terminales, ruido radioeléctrico y cero puente entre radio, core y seguridad." },
-          { from: collapseStart + 15, to: durationFrames - 5, text: "Hasta hoy. Esto es NEMOTEL." },
+          { from: 15, to: 170, text: copy.cues[0] },
+          { from: 185, to: 440, text: copy.cues[1] },
+          { from: collapseStart + 15, to: durationFrames - 5, text: copy.cues[2] },
         ]}
       />
     </AbsoluteFill>

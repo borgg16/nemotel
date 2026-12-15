@@ -3,9 +3,11 @@ import { AbsoluteFill, Audio, Sequence, interpolate, spring, staticFile, useCurr
 import { AppShowcaseFrame } from "../components/AppShowcaseFrame";
 import { CaptionPill } from "../components/CaptionPill";
 import { KineticTitle } from "../components/KineticTitle";
+import { COPY, Locale } from "../copy";
 import { THEME } from "../theme";
 
-const ContinuumDiagram: React.FC = () => {
+const ContinuumDiagram: React.FC<{ locale: Locale }> = ({ locale }) => {
+  const copy = COPY[locale].act4.diagram;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -21,22 +23,22 @@ const ContinuumDiagram: React.FC = () => {
   const nodes = [
     {
       name: "CLOUD",
-      model: "qwen3.5:32b · Remoto",
-      status: cloudDead ? "SIN ENLACE" : "ACTIVO",
+      model: copy.nodes.cloudModel,
+      status: cloudDead ? copy.nodes.cloudDead : copy.nodes.cloudAlive,
       color: cloudDead ? THEME.critical : THEME.gnb,
       active: !cloudDead,
     },
     {
       name: "FOG",
-      model: "qwen3.5:14b · Campus",
-      status: "DISPONIBLE",
+      model: copy.nodes.fogModel,
+      status: copy.nodes.fogAvailable,
       color: THEME.warning,
       active: false,
     },
     {
-      name: "EDGE LOCAL",
-      model: "qwen3.5:9b · Ollama en el rack",
-      status: cloudDead ? "CONMUTADO · EN USO" : "PRECARGADO",
+      name: copy.nodes.edgeLabel,
+      model: copy.nodes.edgeModel,
+      status: cloudDead ? copy.nodes.edgeFailover : copy.nodes.edgePreloaded,
       color: THEME.ue,
       active: cloudDead,
     },
@@ -53,9 +55,9 @@ const ContinuumDiagram: React.FC = () => {
     >
       <div style={{ marginBottom: 56 }}>
         <KineticTitle
-          eyebrow="Continuo Edge · Fog · Cloud"
-          title={cloudDead ? "Cae la nube. El Edge toma el relevo al instante." : "Resiliencia total ante cortes externos."}
-          subtitle="La misma conversación continúa sin pérdida de contexto en tu servidor local."
+          eyebrow={copy.eyebrow}
+          title={cloudDead ? copy.titleFailover : copy.titleNormal}
+          subtitle={copy.subtitle}
           fontSize={52}
         />
       </div>
@@ -126,11 +128,13 @@ const ContinuumDiagram: React.FC = () => {
   );
 };
 
-export const Act4Continuum: React.FC<{ audioFile: string; durationFrames: number }> = ({
+export const Act4Continuum: React.FC<{ audioFile: string; durationFrames: number; locale?: Locale }> = ({
   audioFile,
   durationFrames,
+  locale = "es",
 }) => {
-  const pauseEnd = 66; // ~2.2 s pausa "Pero aún falta algo."
+  const copy = COPY[locale].act4;
+  const pauseEnd = 66;
   const diagramEnd = Math.round(durationFrames * 0.56);
 
   return (
@@ -140,46 +144,46 @@ export const Act4Continuum: React.FC<{ audioFile: string; durationFrames: number
       <Sequence from={0} durationInFrames={pauseEnd}>
         <AbsoluteFill style={{ justifyContent: "center", alignItems: "center" }}>
           <KineticTitle
-            eyebrow="One more thing…"
-            title="Pero aún falta algo."
-            subtitle="¿Qué ocurre cuando cae la nube en mitad de una incidencia?"
+            eyebrow={copy.pause.eyebrow}
+            title={copy.pause.title}
+            subtitle={copy.pause.subtitle}
             fontSize={72}
           />
         </AbsoluteFill>
       </Sequence>
 
       <Sequence from={pauseEnd} durationInFrames={diagramEnd - pauseEnd}>
-        <ContinuumDiagram />
+        <ContinuumDiagram locale={locale} />
       </Sequence>
 
       <Sequence from={diagramEnd} durationInFrames={durationFrames - diagramEnd}>
         <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingTop: 66 }}>
           <div style={{ position: "absolute", top: 34, left: 96, right: 96 }}>
             <KineticTitle
-              eyebrow="Asistente con aprobación humana obligatoria"
-              title="Ninguna IA toca tu red sin tu clic de aprobación."
+              eyebrow={copy.demo.eyebrow}
+              title={copy.demo.title}
               fontSize={44}
               align="left"
             />
           </div>
           <AppShowcaseFrame
-            videoSrc="demos/demo-05-asistente.mp4"
+            videoSrc={copy.demo.videoSrc}
             width={1540}
             height={840}
             fromFocus={{ scale: 1.0, panX: 0, panY: 0 }}
             toFocus={{ scale: 1.05, panX: 0, panY: 0 }}
             zoomStart={15}
             zoomDuration={140}
-            badgeText="Edge local · Aprobación humana verificada"
+            badgeText={copy.demo.badgeText}
           />
         </AbsoluteFill>
       </Sequence>
 
       <CaptionPill
         cues={[
-          { from: 5, to: pauseEnd, text: "Pero aún falta algo…" },
-          { from: pauseEnd + 10, to: diagramEnd, text: "Si cae Cloud, conmuta automáticamente a Ollama local en el Edge." },
-          { from: diagramEnd + 10, to: durationFrames - 10, text: "Propone acciones auditadas, siempre bajo aprobación humana explícita." },
+          { from: 5, to: pauseEnd, text: copy.cues[0] },
+          { from: pauseEnd + 10, to: diagramEnd, text: copy.cues[1] },
+          { from: diagramEnd + 10, to: durationFrames - 10, text: copy.cues[2] },
         ]}
       />
     </AbsoluteFill>

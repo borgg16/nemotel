@@ -2,52 +2,15 @@ import React from "react";
 import { AbsoluteFill, Audio, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { CaptionPill } from "../components/CaptionPill";
 import { KineticTitle } from "../components/KineticTitle";
+import { COPY, Locale } from "../copy";
 import { THEME } from "../theme";
 
-const CARDS = [
-  {
-    kpi: "~250 ms",
-    label: "Carga inicial nativa",
-    detail: "HTML/ES Modules sin bloat · Bilingüe ES / EN",
-    color: THEME.gnb,
-  },
-  {
-    kpi: "899",
-    label: "Pruebas automatizadas",
-    detail: "Arquitectura modular SOLID y regresión continua",
-    color: THEME.ue,
-  },
-  {
-    kpi: "WCAG 2.2",
-    label: "Accesibilidad AA",
-    detail: "Teclado, lector de pantalla, móvil y tema claro/oscuro",
-    color: THEME.accent,
-  },
-  {
-    kpi: "50",
-    label: "Perfiles de beta testers",
-    detail: "Validado con perfiles RAN, Core, SecOps, QA y NOC",
-    color: THEME.warning,
-  },
-  {
-    kpi: "< 2 min",
-    label: "Modo Demo instantáneo",
-    detail: "Evalúa y vende el producto con --mock sin hardware 5G",
-    color: THEME.core,
-    thumb: "demos/demo-04-mapa.mp4",
-  },
-  {
-    kpi: "Edge–Cloud",
-    label: "Soberanía total de IA",
-    detail: "Continuo Cloud → Fog → Edge con auditoría inalterable",
-    color: THEME.accent,
-  },
-];
-
-export const Act5Bento: React.FC<{ audioFile: string; durationFrames: number }> = ({
+export const Act5Bento: React.FC<{ audioFile: string; durationFrames: number; locale?: Locale }> = ({
   audioFile,
   durationFrames,
+  locale = "es",
 }) => {
+  const copy = COPY[locale].act5;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -56,8 +19,8 @@ export const Act5Bento: React.FC<{ audioFile: string; durationFrames: number }> 
       <Audio src={staticFile(audioFile)} volume={1.0} />
 
       <KineticTitle
-        eyebrow="Ingeniería lista para producción y escala"
-        title="Construido con rigor. Listo para enseñar hoy."
+        eyebrow={copy.eyebrow}
+        title={copy.title}
         fontSize={52}
         align="left"
       />
@@ -72,7 +35,7 @@ export const Act5Bento: React.FC<{ audioFile: string; durationFrames: number }> 
           marginBottom: 42,
         }}
       >
-        {CARDS.map((card, i) => {
+        {copy.cards.map((card, i) => {
           const pop = spring({
             frame: Math.max(0, frame - (10 + i * 14)),
             fps,
@@ -158,8 +121,8 @@ export const Act5Bento: React.FC<{ audioFile: string; durationFrames: number }> 
 
       <CaptionPill
         cues={[
-          { from: 10, to: 250, text: "250 ms de carga, 899 pruebas en verde y accesibilidad WCAG 2.2 AA." },
-          { from: 255, to: durationFrames - 10, text: "Validado por 50 perfiles y demostrable en 2 minutos con --mock." },
+          { from: 10, to: 250, text: copy.cues[0] },
+          { from: 255, to: durationFrames - 10, text: copy.cues[1] },
         ]}
       />
     </AbsoluteFill>

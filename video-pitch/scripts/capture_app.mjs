@@ -7,7 +7,8 @@ import puppeteer from "puppeteer-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PITCH_DIR = path.resolve(__dirname, "..");
 const REPO_DIR = path.resolve(PITCH_DIR, "..");
-const OUT_DIR = path.join(PITCH_DIR, "public", "captures");
+const LANG = process.argv.find((a) => a.startsWith("--lang="))?.split("=")[1] === "en" ? "en" : "es";
+const OUT_DIR = path.join(PITCH_DIR, "public", LANG === "en" ? "captures-en" : "captures");
 const PORT = 8095;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const CHROME_PATH = "/usr/bin/google-chrome";
@@ -40,6 +41,7 @@ function startBackend() {
 
 const HIDE_MOCK_PILLS_CSS = `
   .topbar [title*="fuente de ejemplo"],
+  .topbar [title*="sample source"],
   .su-chips .chip--info,
   .lg .pagina__der .chip:first-child {
     display: none !important;
@@ -72,8 +74,9 @@ async function gotoAndCapture(page, hash, filename, beforeShot) {
   console.log(`✓ ${filename} (${sizeKb} KB)`);
 }
 
-function mockAssistantPayload() {
+function mockAssistantPayload(lang = "es") {
   const nowIso = new Date().toISOString();
+  const isEn = lang === "en";
   return {
     estado: {
       disponible: true,
@@ -96,7 +99,7 @@ function mockAssistantPayload() {
           modelo: "qwen3.5:32b",
           token: true,
           disponible: false,
-          motivo: "Sin enlace exterior (timeout 3 s)",
+          motivo: isEn ? "No external link (3 s timeout)" : "Sin enlace exterior (timeout 3 s)",
           perfil: "avanzado",
           razonar: false,
           precarga: null,
@@ -132,7 +135,9 @@ function mockAssistantPayload() {
       mensajes: [
         {
           rol: "usuario",
-          texto: "Se ha caído el enlace Cloud. ¿Qué UE está atacando la celda y qué acción recomiendas?",
+          texto: isEn
+            ? "The Cloud link just dropped. Which UE is flooding the cell and what action do you recommend?"
+            : "Se ha caído el enlace Cloud. ¿Qué UE está atacando la celda y qué acción recomiendas?",
         },
         {
           rol: "herramienta",
@@ -147,11 +152,15 @@ function mockAssistantPayload() {
         {
           rol: "asistente",
           nivel: "edge",
-          texto:
-            "He conmutado automáticamente al modelo local **Edge (`qwen3.5:9b`)** tras la caída de Cloud.\n\n" +
-            "- El terminal **UE 4603 (`imsi-001010123456782`)** presenta **riesgo 90/100** (Sospechoso): 14 intentos de registro y 9 `Registration Reject` en el último minuto.\n" +
-            "- El resto de la celda (`gNB`, `Open5GS` y los demás UEs) opera dentro de parámetros normales.\n\n" +
-            "Propongo contener el terminal bloqueándolo de forma temporal:",
+          texto: isEn
+            ? "I automatically failed over to the local **Edge model (`qwen3.5:9b`)** after Cloud went offline.\n\n" +
+              "- Device **UE 4603 (`imsi-001010123456782`)** shows **risk score 90/100** (Suspicious): 14 registration attempts and 9 `Registration Reject` events in the last minute.\n" +
+              "- The rest of the cell (`gNB`, `Open5GS`, and remaining UEs) is operating within normal thresholds.\n\n" +
+              "I propose containing this device with a temporary block:"
+            : "He conmutado automáticamente al modelo local **Edge (`qwen3.5:9b`)** tras la caída de Cloud.\n\n" +
+              "- El terminal **UE 4603 (`imsi-001010123456782`)** presenta **riesgo 90/100** (Sospechoso): 14 intentos de registro y 9 `Registration Reject` en el último minuto.\n" +
+              "- El resto de la celda (`gNB`, `Open5GS` y los demás UEs) opera dentro de parámetros normales.\n\n" +
+              "Propongo contener el terminal bloqueándolo de forma temporal:",
         },
       ],
       pendiente: {
@@ -159,7 +168,9 @@ function mockAssistantPayload() {
         hilo_id: "demo-continuo",
         modulo: "asistente",
         herramienta: "actuar_sobre_ue",
-        titulo: "Bloquear UE ue-4603 (tormenta de señalización · riesgo 90/100)",
+        titulo: isEn
+          ? "Block UE ue-4603 (signaling storm · risk 90/100)"
+          : "Bloquear UE ue-4603 (tormenta de señalización · riesgo 90/100)",
         parametros: { accion: "bloquear", ue: "ue-4603", forzar: false },
         riesgo: "alto",
         revertible: true,
@@ -186,6 +197,11 @@ async function main() {
     });
     const page = await browser.newPage();
     await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 2 });
+    if (LANG === "en") {
+      await page.evaluateOnNewDocument(() => {
+        localStorage.setItem("nemotel.idioma", "en");
+      });
+    }
 
     await gotoAndCapture(page, "resumen", "01-resumen.png");
     await gotoAndCapture(page, "salud/estado", "02-salud-estado.png");
@@ -206,10 +222,10 @@ async function main() {
         btn?.click();
       });
       await new Promise((r) => setTimeout(r, 350));
-      await p.evaluate(() => {
-        const evBtn = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.includes("Evidencia"));
+      await p.evaluate((label) => {
+        const evBtn = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.includes(label));
         evBtn?.click();
-      });
+      }, LANG === "en" ? "Evidence" : "Evidencia");
       await new Promise((r) => setTimeout(r, 500));
     });
     // Cerrar cualquier diálogo modal antes de las siguientes capturas
@@ -227,7 +243,7 @@ async function main() {
     });
 
     // Asistente con estado continuo Edge-Cloud + propuesta pendiente real en una pestaña limpia
-    const assistantMock = mockAssistantPayload();
+    const assistantMock = mockAssistantPayload(LANG);
     const assistantPage = await browser.newPage();
     await assistantPage.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 2 });
     await assistantPage.setRequestInterception(true);
@@ -244,9 +260,10 @@ async function main() {
       }
       return req.continue();
     });
-    await assistantPage.evaluateOnNewDocument(() => {
+    await assistantPage.evaluateOnNewDocument((lang) => {
+      if (lang === "en") localStorage.setItem("nemotel.idioma", "en");
       sessionStorage.setItem("nemotel.asistente.hilo", "demo-continuo");
-    });
+    }, LANG);
     await gotoAndCapture(assistantPage, "asistente/conversacion", "11-asistente-propuesta.png", async (p) => {
       await p.waitForSelector(".as-prop", { timeout: 5000 }).catch(() => {});
       await new Promise((r) => setTimeout(r, 700));
