@@ -175,6 +175,7 @@ class EstadoControl(BaseModel):
 
     habilitado: bool
     motivo: str | None = None           # por qué está desactivado
+    terminal: bool = False              # cada acción pide la contraseña de sudo en una terminal del equipo
     ocupado: bool = False
     accion_en_curso: str | None = None
     mensaje: str | None = None          # resultado o progreso de la última acción

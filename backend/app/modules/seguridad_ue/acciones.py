@@ -5,11 +5,13 @@ Arrancar y parar el laboratorio NO es de este módulo: lo hace el módulo Labora
 apunta su secuencia y su auditoría. Cuando una acción tiene que parar o volver a iniciar el UE (bloquear,
 liberar), llama a ese mismo script, así que solo hay una forma de arrancar el UE y queda en el mismo sitio.
 
-El simulador no necesita que el portal tenga sudo: si no lo tiene, abre una terminal con scripts/simular.sh, que
-pide la contraseña (simulador_terminal.py), como hace el módulo Laboratorio. Lo demás sí lo necesita.
+Nada de esto necesita que el portal tenga sudo: si no lo tiene, cada acción abre una terminal que pide la
+contraseña, como hace el módulo Laboratorio: scripts/lab.sh para el UE (lab_terminal.py) y scripts/simular.sh
+para el simulador (simulador_terminal.py). Si el portal corre con sudo y NEMOTEL_SEGURIDAD_CONTROL=1, se
+ejecutan directamente.
 
-Todo esto tiene efecto real (para procesos, cambia colas y rutas), así que las acciones sobre el UE:
-  - solo funciona con datos reales, NEMOTEL_SEGURIDAD_CONTROL=1 y el backend como root (sudo);
+Todo esto tiene efecto real (para procesos, cambia colas y rutas), así que:
+  - solo funciona con datos reales, y con la contraseña de sudo o el portal ya con sudo y el control activado;
   - se ejecuta una acción cada vez, en segundo plano; el progreso se consulta con estado();
   - cada acción queda en el historial (auditoría) con su resultado y, como evidencias, cada orden
     que se ejecutó y lo que respondió, más las evidencias de lo que la motivó (los factores del UE).
@@ -34,16 +36,13 @@ from pathlib import Path
 from ...core.evidencia import Evidencia
 from .ajustes import AjustesSeguridad
 from .historial import Historial
+from .lab_terminal import LabTerminal
 from .schemas import Direccion, EstadoControl, Protocolo
 from .simulador_terminal import PENDIENTES, SimuladorTerminal
 
 
-# La orden completa que activa el control: tc, ip netns e iperf3 en el espacio del UE exigen sudo
-ORDEN_CONTROL = "sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh"
-
-
 class NoPermitido(Exception):
-    """El control está desactivado (datos de ejemplo, falta NEMOTEL_SEGURIDAD_CONTROL=1 o root)."""
+    """No se puede actuar (datos de ejemplo, sin terminal, o con sudo pero sin NEMOTEL_SEGURIDAD_CONTROL=1)."""
 
 
 class Ocupado(Exception):
@@ -95,6 +94,7 @@ class Acciones:
         en_segundo_plano: bool = True,
         lab_sh: Path | None = None,
         terminal: SimuladorTerminal | None = None,
+        lab_terminal: LabTerminal | None = None,
     ):
         self._a = ajustes
         self._historial = historial
@@ -114,16 +114,17 @@ class Acciones:
         self._simulador_activo = False
         self._simulador_mensaje: str | None = None
         self._terminal = terminal or SimuladorTerminal()
+        self._lab_terminal = lab_terminal or LabTerminal()
 
     # --- permisos y estado (solo lectura) --------------------------------------------------------
 
     def motivo_desactivado(self) -> str | None:
         if not self._reales:
             return "Estás viendo datos de ejemplo, así que no se actúa sobre ningún UE. Para usar el laboratorio real, arranca el portal con scripts/arrancar.sh (sin --mock)."
+        if self._con_terminal:  # quien autoriza es la contraseña que se escribe en la terminal
+            return self._lab_terminal.motivo()
         if not self._a.control:
-            return f"Limitar, bloquear o liberar un UE exige el portal con sudo. Ciérralo (Ctrl+C) y arráncalo con: {ORDEN_CONTROL}"
-        if not self._es_root():
-            return f"Al portal le falta sudo para actuar sobre el UE. Ciérralo (Ctrl+C) y arráncalo con: {ORDEN_CONTROL}"
+            return "El portal corre con sudo, pero sin el control activado. Ciérralo (Ctrl+C) y arráncalo sin sudo: scripts/arrancar.sh (la contraseña se pide al actuar)."
         return None
 
     @property
@@ -132,12 +133,11 @@ class Acciones:
 
     @property
     def _con_terminal(self) -> bool:
-        """¿El simulador pide la contraseña en una terminal? Sí, salvo que el portal ya tenga sudo."""
+        """¿La contraseña se pide en una terminal? Sí, salvo que el portal ya tenga sudo."""
         return self._reales and not self._es_root()
 
     def motivo_simulador(self) -> str | None:
-        """Por qué no se puede simular, o None si se puede. Sin sudo en el portal no hace falta
-        NEMOTEL_SEGURIDAD_CONTROL: quien autoriza es la contraseña que se escribe en la terminal."""
+        """Por qué no se puede simular, o None si se puede."""
         return self._terminal.motivo() if self._con_terminal else self.motivo_desactivado()
 
     def _estado_simulador(self) -> dict:
@@ -168,9 +168,9 @@ class Acciones:
         return m.group(1) if m else None
 
     def limitado(self) -> bool:
-        """¿Tiene el UE del laboratorio la subida limitada? Se mira en la propia interfaz."""
+        """¿Tiene el UE del laboratorio la subida limitada? Con sudo se mira en la propia interfaz."""
         if not self._es_root():
-            return False
+            return self._lab_terminal.limitado(self._a.netns, lambda: self._sh(f"pgrep -x {self._ue}", 10)[1].split())
         _rc, salida = self._sh(f"ip netns exec {self._a.netns} tc qdisc show dev tun_srsue", 10)
         return " tbf " in f" {salida} "
 
@@ -182,6 +182,7 @@ class Acciones:
         return EstadoControl(
             habilitado=motivo is None,
             motivo=motivo,
+            terminal=self._con_terminal,
             ocupado=self._ocupado.locked(),
             accion_en_curso=self._accion,
             mensaje=self._mensaje,
@@ -209,7 +210,17 @@ class Acciones:
         return salida
 
     def _lab(self, accion: str, nota: str) -> str:
-        """scripts/lab.sh <acción> <ue>: como root, sudo no pide contraseña. Deja su secuencia y su auditoría."""
+        """scripts/lab.sh <acción> <ue>, que deja su secuencia y su auditoría. Como root, sudo no pide
+        contraseña; sin sudo en el portal, se abre en una terminal y se espera a que termine."""
+        if self._con_terminal:
+            def avisar(mensaje: str) -> None:
+                self._mensaje = f"{self._accion}: {mensaje}"
+
+            bien, mensaje, evidencias = self._lab_terminal.ejecutar(accion, self._a.netns, avisar, self._dormir)
+            self._ordenes.extend(evidencias)
+            if not bien:
+                raise RuntimeError(mensaje)
+            return mensaje
         return self._comprobar(f"{shlex.quote(str(self._lab_sh))} {accion} {shlex.quote(self._a.netns)} < /dev/null",
                                300, nota)
 
@@ -221,8 +232,11 @@ class Acciones:
             raise NoPermitido(motivo)
         if not self._ocupado.acquire(blocking=False):
             raise Ocupado(f"Hay otra acción en curso ({self._accion}); espera a que termine.")
+        if self._con_terminal and self._lab_terminal.ocupado():
+            self._ocupado.release()
+            raise Ocupado("Hay una acción del laboratorio en curso; espera a que termine.")
         self._accion = nombre
-        self._mensaje = f"{nombre}: en curso…"
+        self._mensaje = f"{nombre}: {'abriendo la terminal…' if self._con_terminal else 'en curso…'}"
         self._ordenes = []
 
         def correr():
@@ -240,6 +254,8 @@ class Acciones:
 
         if self._fondo:
             threading.Thread(target=correr, name=f"seguridad-{nombre}", daemon=True).start()
+            if self._con_terminal:
+                return "Se abre una terminal en el equipo: introduce tu contraseña de sudo para continuar."
             return f"{nombre}: en curso"
         correr()
         return self._mensaje
@@ -268,6 +284,9 @@ class Acciones:
         a = self._a
 
         def trabajo() -> str:
+            if self._con_terminal:
+                self._lab("limitar_ue", "limitar la subida con scripts/lab.sh")
+                return f"subida del UE {imsi} limitada a {a.limite_ul.replace('mbit', ' Mb/s')}"
             self._comprobar(
                 f"ip netns exec {a.netns} tc qdisc replace dev tun_srsue root tbf rate {a.limite_ul} burst 32kbit latency 400ms",
                 nota="cola tbf en la subida del UE",
@@ -284,7 +303,8 @@ class Acciones:
         self._exigir_ue_lab(imsi)
 
         def trabajo() -> str:
-            self._mensaje = "bloquear: parando el UE…"
+            if not self._con_terminal:
+                self._mensaje = "bloquear: parando el UE…"
             self._lab("parar_ue", "parar el UE con scripts/lab.sh")
             self._historial.bloquear(imsi, rnti, motivo)
             return f"UE {imsi} bloqueado ({motivo})"
@@ -301,14 +321,19 @@ class Acciones:
                 raise NoPosible("ese UE no está bloqueado ni limitado")
 
         def trabajo() -> str:
+            if not bloqueado and self._con_terminal:
+                self._lab("quitar_limite_ue", "quitar el límite con scripts/lab.sh")
+                return f"límite de subida del UE {imsi} quitado"
             if not bloqueado:
                 self._comprobar(f"ip netns exec {self._a.netns} tc qdisc del dev tun_srsue root", nota="quitar la cola tbf")
                 return f"límite de subida del UE {imsi} quitado"
-            self._historial.liberar(imsi)
             if imsi != self._imsi_lab():
+                self._historial.liberar(imsi)
                 return f"UE {imsi} liberado"
-            self._mensaje = "liberar: iniciando el UE (reinicia el gNB si hace falta)…"
+            if not self._con_terminal:
+                self._mensaje = "liberar: iniciando el UE (reinicia el gNB si hace falta)…"
             self._lab("iniciar_ue", "volver a iniciar el UE con scripts/lab.sh (su secuencia queda en Laboratorio)")
+            self._historial.liberar(imsi)  # después: si se cancela la contraseña, sigue bloqueado
             return f"UE {imsi} liberado y vuelto a iniciar"
 
         return self._ejecutar("liberar", ue_id, trabajo, motivos)

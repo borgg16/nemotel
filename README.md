@@ -146,7 +146,7 @@ la subpestaña **UEs** aparece cuántos hay que vigilar.
     habitual; la proporción dice cuántas veces lo supera.
   - **¿Por qué se marcó?**: los factores que dispararon la alerta, cada uno con su **Evidencia**.
   - **Recomendación**: **Bloquear**, **Volver a comprobar** o **Ir al control**. Las acciones con
-    efecto real necesitan datos reales, el portal con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`; si
+    efecto real necesitan datos reales y abren una terminal que pide la contraseña de `sudo`; si
     falta algo, el botón explica qué.
 - **Simulador**: para practicar. Elige dirección (subida/bajada), protocolo (UDP/TCP), caudal y
   duración, y pulsa **Iniciar simulación** (usa iperf3). En unos segundos el UE debería aparecer
@@ -225,13 +225,8 @@ Para comprobar cómo responde cada nivel con los modelos reales: `scripts/evalua
    scripts/arrancar.sh
    ```
 
-   El simulador de ataques no necesita nada más: al pulsar «Iniciar simulación» se abre una terminal que
-   pide la contraseña de sudo, igual que al arrancar y parar el laboratorio. Para permitir también las
-   acciones de Seguridad UE sobre los UEs (limitar, bloquear, liberar):
-
-   ```bash
-   sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh
-   ```
+   No hace falta `sudo`: arrancar y parar el laboratorio, el simulador de ataques y las acciones sobre
+   los UEs (limitar, bloquear, liberar) abren cada uno una terminal que pide la contraseña.
 
 3. **Abre el enlace con el token** que el portal escribe en la terminal al arrancar
    (`http://127.0.0.1:8000/#token=…`). La interfaz guarda el token en el navegador y lo envía en

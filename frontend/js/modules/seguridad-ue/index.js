@@ -5,7 +5,7 @@
 //   2. El backend evalúa cada UE con sus reglas (riesgo, estado, recomendación): aquí solo se pinta.
 //   3. El operador elige la política de mitigación (POST /modo) y selecciona un UE para ver
 //      por qué se marcó y su tráfico frente a lo habitual.
-//   4. Con datos reales y el control activado (backend con sudo y NEMOTEL_SEGURIDAD_CONTROL=1),
+//   4. Con datos reales (cada acción pide la contraseña de sudo en una terminal del equipo),
 //      la acción recomendada (limitar, bloquear, liberar) se ejecuta al pulsar su botón y el simulador
 //      lanza el ataque de prueba. Arrancar y parar el laboratorio es de Salud → «Control del laboratorio».
 //   5. Trazabilidad: cada factor, cada intento de registro y cada evento del historial lleva su botón

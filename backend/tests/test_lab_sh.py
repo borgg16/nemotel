@@ -363,6 +363,38 @@ def test_el_script_acepta_exactamente_las_acciones_de_la_api():
     import re
     del_script = set(re.findall(r"(?:iniciar|parar|reiniciar)_(?:core|gnb|ues?|todo)", bloque))
     assert del_script == {a.value for a in Accion}
+    # Las de Seguridad UE no se pueden pedir desde /api/laboratorio: tienen sus propias comprobaciones
+    assert set(re.findall(r"\b(?:quitar_)?limit\w+", bloque)) == {"limitar_ue", "quitar_limite_ue"}
+
+
+# --- limitar un UE (lo pide Seguridad UE) ----------------------------------------------------------------------
+
+def test_limitar_y_quitar_el_limite(e):
+    from app.modules.seguridad_ue.ajustes import AjustesSeguridad
+
+    e.poner("core", "vivo_gnb")
+    e.poner_ue("ue1")
+    assert e.lanzar("limitar_ue", ue="ue1").returncode == 0
+    e.indice(f"ip netns exec ue1 tc qdisc replace dev tun_srsue root tbf rate {AjustesSeguridad.limite_ul} ")
+    assert (e.run / "limite_ue1").exists()
+    assert e.estado()["mensaje"] == "subida del UE ue1 limitada a 1 Mb/s"
+    assert e.lanzar("quitar_limite_ue", ue="ue1").returncode == 0
+    e.indice("ip netns exec ue1 tc qdisc del dev tun_srsue root")
+    assert not (e.run / "limite_ue1").exists()
+
+
+def test_no_se_limita_un_ue_parado_ni_sin_contrasena(e):
+    assert e.lanzar("limitar_ue", ue="ue1").returncode == 1
+    e.poner_ue("ue1")
+    assert e.lanzar("limitar_ue", ue="ue1", clave_ok=False).returncode == 1
+    assert not any("tc qdisc" in o for o in e.ordenes) and not (e.run / "limite_ue1").exists()
+
+
+def test_parar_el_ue_olvida_su_limite(e):
+    e.poner_ue("ue1")
+    e.lanzar("limitar_ue", ue="ue1")
+    e.lanzar("parar_ue", ue="ue1")
+    assert not (e.run / "limite_ue1").exists()
 
 
 # --- varios UEs (varios srsue, cada uno con su configuración y su netns) -----------------------------------------

@@ -4,7 +4,7 @@ Junta cuatro fuentes por UE y devuelve los mismos `Observacion` que el mock:
   - tráfico: el WebSocket de métricas del gNB (gnb_ues.py), para todos los UEs de la celda;
   - registros e identidad: ue.log (cola + cabecera inicial) e historial SQLite (identidad.py);
   - bloqueos: los UEs bloqueados desde el módulo (historial.py), aunque ya no estén en la celda;
-  - límite: si el UE del laboratorio tiene la subida limitada (acciones.py, solo con sudo).
+  - límite: si el UE del laboratorio tiene la subida limitada (acciones.py).
 """
 
 from dataclasses import dataclass

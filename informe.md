@@ -2719,7 +2719,7 @@ Cada arranque apunta sus pasos con marca de tiempo: parar lo anterior, lanzar el
 
 ### 13.5 Simulador de ataques y acciones
 
-El simulador lanza iperf3 entre el UE y el equipo (UDP o TCP, subida o bajada, caudal y duración). No hace falta arrancar el portal con sudo: al iniciarlo se abre una terminal con `scripts/simular.sh`, que pide la contraseña, como al arrancar y parar el laboratorio. Una inundación UDP de subida activa la regla de exceso de subida en pocos segundos. Sobre el UE del laboratorio se puede limitar la subida a 1 Mb/s (cola `tbf` en `tun_srsue`), bloquearlo (se para y no se puede reiniciar hasta liberarlo) y liberarlo.
+El simulador lanza iperf3 entre el UE y el equipo (UDP o TCP, subida o bajada, caudal y duración). No hace falta arrancar el portal con sudo: al iniciarlo se abre una terminal con `scripts/simular.sh`, que pide la contraseña, como al arrancar y parar el laboratorio. Limitar, bloquear y liberar hacen lo mismo con `scripts/lab.sh`. Una inundación UDP de subida activa la regla de exceso de subida en pocos segundos. Sobre el UE del laboratorio se puede limitar la subida a 1 Mb/s (cola `tbf` en `tun_srsue`), bloquearlo (se para y no se puede reiniciar hasta liberarlo) y liberarlo.
 
 ### 13.6 Historial
 
@@ -2731,7 +2731,7 @@ Las rutas, el usuario, los ejecutables y los nombres de contenedores salen de `n
 
 ### 13.8 Seguridad de las acciones
 
-- Las acciones con efecto real solo funcionan con datos reales, `NEMOTEL_SEGURIDAD_CONTROL=1` y el backend con `sudo`.
+- Las acciones con efecto real solo funcionan con datos reales y con la contraseña de `sudo`, que se pide en una terminal (o con el backend ya con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`).
 - Solo se aceptan desde el propio equipo y con la cabecera `X-Nemotel`, que otra web no puede enviar.
 - Con el token de acciones (riesgo R7), tampoco puede pedirlas otro programa u otro usuario del equipo: el portal escribe al arrancar un enlace con el token y la interfaz lo envía en cada acción.
 - Solo se ejecuta la recomendación vigente al pulsar su botón; parar, bloquear y detener piden una segunda pulsación; todo queda en el historial.

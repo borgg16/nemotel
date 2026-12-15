@@ -20,7 +20,8 @@ laboratorio»), con su secuencia de arranque (T24). Las sesiones guardadas se le
 | `collectors/real.py` | Junta lo anterior en la fuente real (`NEMOTEL_SOURCE=real`) |
 | `historial.py` | SQLite: registros del UE, eventos (auditoría) y UEs bloqueados, con sus evidencias |
 | `archivo.py` | Sesiones guardadas por `scripts/lab.sh` (solo lectura): sus registros pasan al historial |
-| `acciones.py` | Limitar, bloquear y liberar el UE (solo con sudo y el control activado), y el simulador |
+| `acciones.py` | Limitar, bloquear y liberar el UE, y el simulador |
+| `lab_terminal.py` | Esas acciones sin sudo en el portal: abre `scripts/lab.sh` en una terminal y espera a que acabe |
 | `simulador_terminal.py` | El simulador sin sudo en el portal: abre `scripts/simular.sh` en una terminal y lee su progreso |
 | `ajustes.py` | Rutas y opciones (`NEMOTEL_*`): las busca en los sitios habituales y dice qué falta |
 | `datos/` | La base de datos del historial (no se sube al repositorio) |
@@ -52,7 +53,7 @@ ajuste, de dónde sale y, si falta, dónde se ha buscado y qué variable poner.
 | `NEMOTEL_UE_NETNS` | `ue1` | Espacio de nombres del UE |
 | `NEMOTEL_CORE_IP`, `NEMOTEL_HOST_IP`, `NEMOTEL_UE_SUBNET`, `NEMOTEL_UE_GATEWAY`, `NEMOTEL_METRICS_IP` | `10.53.1.2`, `10.53.1.1`, `10.45.0.0/16`, `10.45.1.1`, `172.19.1.1` | Direcciones del laboratorio |
 | `NEMOTEL_SEGURIDAD_DB` | `datos/seguridad_ue.db` | Base de datos del historial |
-| `NEMOTEL_SEGURIDAD_CONTROL` | `0` | `1` activa el control (con el portal lanzado con `sudo`) |
+| `NEMOTEL_SEGURIDAD_CONTROL` | `0` | Solo si el portal corre con `sudo`: `1` le deja actuar directamente, sin abrir terminales |
 
 ## Trazabilidad: la evidencia de cada dato
 
@@ -73,11 +74,13 @@ visor enseña además las de alrededor (`GET /api/logs/fragmento`) y un enlace a
 
 ## Seguridad de las acciones
 
-- Las acciones sobre un UE solo funcionan con datos reales, `NEMOTEL_SEGURIDAD_CONTROL=1` y el backend con
-  `sudo`. Sin eso, la pantalla explica por qué y el módulo solo detecta y recomienda.
-- El simulador no necesita que el portal tenga `sudo`: abre en el equipo una terminal con `scripts/simular.sh`,
-  que pide la contraseña siempre (nunca pasa por la API) y lanza iperf3 con lo elegido en la página. «Parar» la
-  detiene sin volver a pedirla. Si el portal ya corre con `sudo` y el control activado, lo lanza directamente.
+- Solo funcionan con datos reales, y el portal no necesita `sudo`: cada acción abre en el equipo una terminal que
+  pide la contraseña siempre (nunca pasa por la API). Limitar, bloquear y liberar usan `scripts/lab.sh`; el
+  simulador, `scripts/simular.sh`, y «Parar» lo detiene sin volver a pedirla.
+- Si se cancela la contraseña no cambia nada: el UE no queda marcado como bloqueado ni como liberado.
+- Sin `sudo` no se puede mirar la interfaz del UE, así que `lab.sh` apunta qué proceso srsue limitó
+  (`limite_<ue>` en la carpeta de control); el límite desaparece con ese proceso.
+- Si el portal ya corre con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1`, las ejecuta directamente.
 - Las rutas con efecto solo se aceptan desde el propio equipo (`127.0.0.1`, `localhost`), con la
   cabecera `X-Nemotel: 1`, que otra web abierta en el navegador no puede enviar, y con el token de
   acciones (`X-Nemotel-Token`, riesgo R7), que otro programa del equipo no conoce. Al arrancar, el

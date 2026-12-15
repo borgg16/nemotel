@@ -3,7 +3,8 @@
 #
 #   scripts/arrancar.sh          datos reales del laboratorio (Prometheus + gNB + core)
 #   scripts/arrancar.sh --mock   datos de ejemplo, sin laboratorio ni Docker
-#   sudo scripts/arrancar.sh     datos reales y, con NEMOTEL_SEGURIDAD_CONTROL=1, control del laboratorio
+#
+# No necesita sudo: cada acción sobre el laboratorio abre una terminal que pide la contraseña.
 #
 # La configuración sale de nemotel.env (copia de nemotel.env.example): se busca en $NEMOTEL_ENV, en
 # la raíz del repositorio y en ~/.config/nemotel/nemotel.env. Una variable ya definida al lanzar el
@@ -37,10 +38,6 @@ if [ ! -x "$RAIZ/backend/.venv/bin/uvicorn" ]; then
   echo "Falta el entorno virtual. Créalo con:" >&2
   echo "  cd $RAIZ/backend && python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt" >&2
   exit 1
-fi
-
-if [ "${NEMOTEL_SEGURIDAD_CONTROL:-0}" = 1 ] && [ "$(id -u)" -ne 0 ]; then
-  echo "→ Aviso: NEMOTEL_SEGURIDAD_CONTROL=1 necesita el portal con sudo (sudo $0). Sin él no se puede limitar ni bloquear un UE." >&2
 fi
 
 if [ "$FUENTE" = real ]; then

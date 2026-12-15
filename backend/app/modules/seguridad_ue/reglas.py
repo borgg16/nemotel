@@ -57,10 +57,7 @@ RIESGO_OBSERVACION = 25
 RIESGO_SOSPECHOSO = 50
 RIESGO_CRITICO = 75   # a partir de aquí se recomienda bloquear en vez de limitar
 
-NOTA_ACCIONES = (
-    "No se ejecuta: hacen falta datos reales del laboratorio y el control activado "
-    "(backend con sudo y NEMOTEL_SEGURIDAD_CONTROL=1)."
-)
+NOTA_ACCIONES = "No se ejecuta: hacen falta datos reales del laboratorio."
 NOTA_MODO_AVISAR = "Modo «solo avisar»: no se ejecutan acciones."
 NOTA_NO_DISPONIBLE = "Esta acción aún no se puede aplicar en este laboratorio."
 NOTA_NO_CONTROLABLE = (

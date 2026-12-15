@@ -19,6 +19,7 @@ from app.modules.seguridad_ue.collectors.real import FuenteReal, dnn_de_config, 
 from app.modules.seguridad_ue.historial import Historial
 from app.modules.seguridad_ue.acciones import Acciones, NoPermitido, NoPosible, Ocupado
 from app.modules.laboratorio.terminal import Lanzamiento
+from app.modules.seguridad_ue.lab_terminal import LabTerminal
 from app.modules.seguridad_ue.schemas import Direccion, Protocolo
 from app.modules.seguridad_ue.simulador_terminal import SimuladorTerminal
 
@@ -348,8 +349,8 @@ def acciones(ajustes, equipo, historial=None, reales=True, root=True):
     "reales, control, root, texto",
     [
         (False, True, True, "scripts/arrancar.sh (sin --mock)"),
-        (True, False, True, "NEMOTEL_SEGURIDAD_CONTROL=1"),
-        (True, True, False, "sudo"),
+        (True, False, True, "sin el control activado"),
+        (True, True, False, "sesión gráfica"),
     ],
 )
 def test_sin_permiso_no_se_ejecuta_nada(ajustes, reales, control, root, texto):
@@ -364,9 +365,7 @@ def test_sin_permiso_no_se_ejecuta_nada(ajustes, reales, control, root, texto):
         en_segundo_plano=False,
     )
     assert texto in lab.motivo_desactivado()
-    if reales:  # con el laboratorio real, el aviso da la orden completa: la variable y sudo
-        assert "sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh" in lab.motivo_desactivado()
-    with pytest.raises(NoPermitido):  # sin sudo el simulador usaría la terminal, y aquí no hay pantalla
+    with pytest.raises(NoPermitido):  # sin sudo se usa la terminal, y en las pruebas no hay pantalla
         lab.simular(Direccion.subida, Protocolo.udp, 20, 30)
     with pytest.raises(NoPermitido):
         lab.bloquear("imsi", IMSI, None, "prueba")
@@ -529,7 +528,6 @@ def test_sin_sudo_el_simulador_abre_la_terminal_con_lo_elegido_en_la_pagina(ajus
     equipo, historial = Equipo(), Historial(None)
     lab = con_terminal(ajustes, term, equipo, historial)
     antes = lab.estado()
-    assert antes.habilitado is False  # bloquear y limitar siguen necesitando el portal con sudo
     assert (antes.simulador_habilitado, antes.simulador_terminal) == (True, True)
 
     assert "contraseña" in lab.simular(Direccion.bajada, Protocolo.tcp, 35, 45)
@@ -584,6 +582,115 @@ def test_sin_terminal_o_sin_ue_no_se_simula(ajustes, tmp_path):
     with pytest.raises(NoPosible, match="UE"):
         con_terminal(ajustes, term, Equipo(ue_en_marcha=False)).simular(Direccion.subida, Protocolo.udp, 20, 30)
     assert term.abiertas == []
+
+
+# --- Limitar, bloquear y liberar sin sudo en el portal: scripts/lab.sh en una terminal -------------
+
+
+class TerminalLab:
+    """Hace de terminal con lab.sh: escribe esperando_clave y, después, el final que se le diga."""
+
+    def __init__(self, carpeta: Path, final: str = "ok", abre: bool = True, vivo: bool = True):
+        self.carpeta, self.final, self.abre, self.vivo = carpeta, final, abre, vivo
+        self.abiertas: list[list[str]] = []
+        self.mensajes: list[str] = []
+        self.lab = None
+        self.ahora = 0.0
+
+    def escribir(self, estado: str, mensaje: str) -> None:
+        accion, ue = self.abiertas[-1] if self.abiertas else ("iniciar_todo", "")
+        (self.carpeta / "estado.json").write_text(json.dumps({
+            "accion": accion, "ue": ue, "estado": estado, "mensaje": mensaje, "pid": 1,
+            "inicio": "2999-01-01T00:00:00Z", "fin": ""}), encoding="utf-8")
+
+    def abrir(self, script: Path, argumentos: list[str]):
+        assert script.name == "lab.sh"
+        self.abiertas.append(argumentos)
+        if self.final:
+            self.escribir("esperando_clave", "Esperando la contraseña")
+        return Lanzamiento(self.abre, "ok" if self.abre else "No se pudo abrir ninguna terminal")
+
+    def dormir(self, _s: float) -> None:
+        self.ahora += 1
+        self.mensajes.append(self.lab.estado().mensaje)
+        if not self.final:
+            return
+        if self.final == "ok" and self.abiertas[-1][0] == "limitar_ue":
+            (self.carpeta / "limite_ue1").write_text("123\n", encoding="utf-8")
+        if self.final == "ok" and self.abiertas[-1][0] == "quitar_limite_ue":
+            (self.carpeta / "limite_ue1").unlink()
+        (self.carpeta / "pasos.jsonl").write_text(
+            '{"n":1,"evento":"inicio","ts":"2999-01-01T00:00:00Z","texto":"paso"}\n'
+            '{"n":1,"evento":"evidencia","tipo":"orden","ts":"2999-01-01T00:00:01Z","orden":"sudo tc","texto":"hecho"}\n',
+            encoding="utf-8")
+        self.escribir(self.final, "hecho" if self.final == "ok" else "Contraseña incorrecta o cancelada: no se ha hecho nada")
+
+
+def sin_sudo(ajustes, term, historial, equipo=None):
+    equipo = equipo or Equipo()
+    lab = Acciones(AjustesSeguridad(**{**ajustes.__dict__, "control": False}), historial, datos_reales=True,
+                   sh=equipo.sh, lanzar_proceso=equipo.lanzar, dormir=term.dormir, es_root=lambda: False,
+                   en_segundo_plano=False, lab_sh=LAB_SH,
+                   lab_terminal=LabTerminal(term.carpeta, abrir=term.abrir, no_disponible=lambda _s: None,
+                                            vivo=lambda _pid: term.vivo, reloj=lambda: term.ahora))
+    term.lab = lab
+    return lab
+
+
+def test_sin_sudo_bloquear_y_liberar_piden_la_contrasena_en_la_terminal(ajustes, tmp_path):
+    term, historial, equipo = TerminalLab(tmp_path), Historial(None), Equipo()
+    lab = sin_sudo(ajustes, term, historial, equipo)
+    estado = lab.estado()
+    assert (estado.habilitado, estado.terminal) == (True, True)
+    assert "bloqueado" in lab.bloquear(f"imsi-{IMSI}", IMSI, None, "prueba")
+    assert historial.esta_bloqueado(IMSI)
+    assert "Esperando la contraseña" in term.mensajes[0]  # la página lo dice mientras tanto
+    assert "vuelto a iniciar" in lab.liberar(f"imsi-{IMSI}", IMSI)
+    assert not historial.esta_bloqueado(IMSI)
+    assert term.abiertas == [["parar_ue", "ue1"], ["iniciar_ue", "ue1"]]
+    assert not any("lab.sh" in o or "netns" in o for o in equipo.ordenes)  # el portal no ejecuta nada
+    assert historial.eventos()[0]["evidencias"][0]["orden"] == "sudo tc"
+
+
+def test_sin_sudo_limitar_y_quitar_el_limite(ajustes, tmp_path):
+    term = TerminalLab(tmp_path)
+    lab = sin_sudo(ajustes, term, Historial(None))
+    assert lab.limitado() is False
+    assert "limitada a 1 Mb/s" in lab.limitar(f"imsi-{IMSI}", IMSI)
+    assert lab.limitado() is True and lab.estado().limitado is True
+    (tmp_path / "limite_ue1").write_text("999\n", encoding="utf-8")  # otro srsue: el límite ya no existe
+    assert lab.limitado() is False
+    (tmp_path / "limite_ue1").write_text("123\n", encoding="utf-8")
+    assert "límite de subida" in lab.liberar(f"imsi-{IMSI}", IMSI)
+    assert lab.limitado() is False
+    assert term.abiertas == [["limitar_ue", "ue1"], ["quitar_limite_ue", "ue1"]]
+
+
+def test_si_se_cancela_la_contrasena_el_ue_no_cambia_de_estado(ajustes, tmp_path):
+    term, historial = TerminalLab(tmp_path, final="error"), Historial(None)
+    lab = sin_sudo(ajustes, term, historial)
+    assert ": error: Contraseña incorrecta" in lab.bloquear(f"imsi-{IMSI}", IMSI, None, "prueba")
+    assert not historial.esta_bloqueado(IMSI)
+    historial.bloquear(IMSI, None, "antes")
+    assert "error" in lab.liberar(f"imsi-{IMSI}", IMSI)
+    assert historial.esta_bloqueado(IMSI)
+    assert historial.eventos()[0]["resultado"] == "error" and lab.estado().ocupado is False
+
+
+def test_si_la_terminal_no_se_abre_o_no_empieza_se_dice(ajustes, tmp_path):
+    lab = sin_sudo(ajustes, TerminalLab(tmp_path, final="", abre=False), Historial(None))
+    assert "No se pudo abrir" in lab.limitar(f"imsi-{IMSI}", IMSI)
+    lab = sin_sudo(ajustes, TerminalLab(tmp_path, final=""), Historial(None))
+    assert "no llegó a empezar" in lab.limitar(f"imsi-{IMSI}", IMSI)
+
+
+def test_no_se_mezcla_con_una_accion_del_laboratorio_en_curso(ajustes, tmp_path):
+    term = TerminalLab(tmp_path)
+    term.escribir("en_curso", "Iniciando el gNB…")
+    lab = sin_sudo(ajustes, term, Historial(None))
+    with pytest.raises(Ocupado):
+        lab.limitar(f"imsi-{IMSI}", IMSI)
+    assert term.abiertas == [] and lab.estado().ocupado is False
 
 
 def test_con_sudo_la_virgulilla_es_la_carpeta_del_usuario(monkeypatch, tmp_path):

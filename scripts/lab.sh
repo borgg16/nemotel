@@ -6,6 +6,7 @@
 #   core:   iniciar_core  parar_core  reiniciar_core
 #   gNB:    iniciar_gnb   parar_gnb   reiniciar_gnb
 #   UE:     iniciar_ue    parar_ue    reiniciar_ue      (un UE: se indica cuál si hay varios)
+#   límite: limitar_ue    quitar_limite_ue              (la subida de un UE a 1 Mb/s; lo usa Seguridad UE)
 #   UEs:    iniciar_ues   parar_ues                     (todos los UEs)
 #   todo:   iniciar_todo  parar_todo  reiniciar_todo    (la arquitectura entera, en el orden correcto)
 #
@@ -41,9 +42,10 @@ set -uo pipefail
 ACCION="${1:-}"
 case "$ACCION" in
   iniciar_core | parar_core | reiniciar_core | iniciar_gnb | parar_gnb | reiniciar_gnb | \
+    limitar_ue | quitar_limite_ue | \
     iniciar_ue | parar_ue | reiniciar_ue | iniciar_ues | parar_ues | iniciar_todo | parar_todo | reiniciar_todo) ;;
   *)
-    echo "Uso: scripts/lab.sh <iniciar|parar|reiniciar>_<core|gnb|ue|todo> | <iniciar|parar>_ues  [ue]" >&2
+    echo "Uso: scripts/lab.sh <iniciar|parar|reiniciar>_<core|gnb|ue|todo> | <iniciar|parar>_ues | limitar_ue | quitar_limite_ue  [ue]" >&2
     exit 2
     ;;
 esac
@@ -77,6 +79,7 @@ HOST_IP="${NEMOTEL_HOST_IP:-10.53.1.1}"       # el puente del core en el equipo 
 METRICAS_IP="${NEMOTEL_METRICS_IP:-172.19.1.1}" # la red de métricas de Grafana, si el gNB la usa
 ARCHIVO="${NEMOTEL_LAB_ARCHIVO:-$LOGS/old}"    # sesiones guardadas
 GUARDAR="${NEMOTEL_LAB_KEEP:-50}"              # cuántas sesiones se conservan (las más antiguas se borran)
+LIMITE_UL="1mbit" # «limitar»: el mismo valor que ajustes.py (limite_ul), por debajo de la regla de exceso de subida
 ESPERA_ARRANQUE="${NEMOTEL_LAB_ESPERA:-90}" # segundos que se espera al gNB y al UE
 
 # Carpeta de estado. Como root (sudo suele quitar XDG_RUNTIME_DIR) va a /run y no a /tmp: en /tmp otro
@@ -364,7 +367,30 @@ ue_parar() { # <id>
   paso "Parando el UE $1…"
   parar_proceso_ue "$1"
   sudo tmux kill-session -t "nemotel-ue-$1" 2> /dev/null || true
+  rm -f "$RUN/limite_$1" # la cola desaparece con tun_srsue
   MENSAJE="UE $1 detenido"
+}
+
+# Limitar la subida de un UE (cola tbf en su interfaz). La API no puede mirar dentro del espacio de red sin sudo,
+# así que se apunta en $RUN/limite_<id> el PID de srsue: el límite vale mientras siga siendo ese proceso.
+ue_limitar() { # <id>
+  local ns="$1" dev="${UE_DEV[$1]}"
+  ue_vivo_id "$1" || die "El UE $1 no está en marcha"
+  paso "Limitando la subida del UE $1…"
+  evidencia_orden "cola tbf en la subida del UE" sudo ip netns exec "$ns" \
+    tc qdisc replace dev "$dev" root tbf rate "$LIMITE_UL" burst 32kbit latency 400ms || die "No se pudo limitar el UE $1"
+  pgrep -f -x "$UE_BIN ${UE_CONF[$1]}" > "$RUN/limite_$1"
+  evidencia_orden "la cola queda puesta" sudo ip netns exec "$ns" tc qdisc show dev "$dev"
+  MENSAJE="subida del UE $1 limitada a ${LIMITE_UL/mbit/ Mb\/s}"
+}
+
+ue_quitar_limite() { # <id>
+  ue_vivo_id "$1" || die "El UE $1 no está en marcha"
+  paso "Quitando el límite de subida del UE $1…"
+  evidencia_orden "quitar la cola tbf" sudo ip netns exec "$1" tc qdisc del dev "${UE_DEV[$1]}" root ||
+    die "No se pudo quitar el límite del UE $1"
+  rm -f "$RUN/limite_$1"
+  MENSAJE="límite de subida del UE $1 quitado"
 }
 
 ues_parar_todos() { local u; for u in $(ues_vivos); do ue_parar "$u"; done; }
@@ -466,6 +492,8 @@ case "$ACCION" in
   parar_gnb) gnb_vivo || ue_vivo && gnb_parar || MENSAJE="el gNB ya estaba parado" ;;
   iniciar_ue | reiniciar_ue) resolver_ue; ue_iniciar "$UE_OBJETIVO" ;;
   parar_ue) resolver_ue; ue_vivo_id "$UE_OBJETIVO" && ue_parar "$UE_OBJETIVO" || MENSAJE="el UE $UE_OBJETIVO ya estaba parado" ;;
+  limitar_ue) resolver_ue; ue_limitar "$UE_OBJETIVO" ;;
+  quitar_limite_ue) resolver_ue; ue_quitar_limite "$UE_OBJETIVO" ;;
   iniciar_ues) [ "${#UE_IDS[@]}" -gt 0 ] || die "No se encontró ninguna configuración de UE ($UE_GLOB)"
     ues_iniciar_todos; MENSAJE="UEs en marcha: ${UE_IDS[*]}" ;;
   parar_ues) if ue_vivo; then ues_parar_todos; MENSAJE="UEs detenidos"; else MENSAJE="no había ningún UE en marcha"; fi ;;

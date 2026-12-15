@@ -15,9 +15,9 @@ fichero y número de línea); los cambios de clasificación y las acciones las g
 con cada orden ejecutada y su salida.
 
 Las rutas con efecto real (simulador y acciones sobre un UE) además:
-  - solo funcionan con datos reales; si no, responden 403 con el motivo. Las acciones sobre un UE exigen
-    también NEMOTEL_SEGURIDAD_CONTROL=1 y el backend con sudo (acciones.py). El simulador no: sin sudo
-    abre una terminal en el equipo donde se escribe la contraseña (scripts/simular.sh);
+  - solo funcionan con datos reales; si no, responden 403 con el motivo. Cada una abre una
+    terminal en el equipo donde se escribe la contraseña de sudo (scripts/lab.sh y scripts/simular.sh),
+    salvo que el backend ya corra con sudo y NEMOTEL_SEGURIDAD_CONTROL=1 (acciones.py);
   - solo se aceptan desde este mismo equipo (127.0.0.1, localhost o ::1) y con la cabecera
     `X-Nemotel: 1`, que una web ajena no puede enviar sin permiso (CORS). Así ninguna página
     abierta en el navegador puede parar el gNB por su cuenta;

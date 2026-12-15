@@ -8,8 +8,8 @@ Las acciones se ejecutan en segundo plano y la ruta responde enseguida; el resul
 
 Por eso, tras aprobar una acción, el asistente no se fía de esa primera respuesta:
 
-  1. espera a que termine (`ocupado` vuelve a false), con un tiempo máximo por acción (en el laboratorio,
-     más el tiempo de escribir la contraseña);
+  1. espera a que termine (`ocupado` vuelve a false), con un tiempo máximo por acción (con el tiempo
+     de escribir la contraseña);
   2. mira si terminó con error;
   3. comprueba que se ve el efecto esperado: gNB en marcha y con enlace N2, UE limitado o bloqueado,
      simulador activo…
@@ -131,17 +131,17 @@ def comprobacion_para(herramienta: str, args: dict) -> Comprobacion | None:
         ue, accion = args.get("ue"), args.get("accion")
         if accion == "limitar":
             return Comprobacion("ue", lambda u: u.get("limitado") is True, f"{ue} tiene la subida limitada",
-                                f"{ue} no aparece limitado", 60)
+                                f"{ue} no aparece limitado", 60 + CLAVE)
         if accion == "bloquear":
             return Comprobacion("ue", lambda u: u.get("seguridad") == "bloqueado", f"{ue} está bloqueado",
-                                f"{ue} no aparece bloqueado", 60)
+                                f"{ue} no aparece bloqueado", 60 + CLAVE)
         if accion == "liberar":
             return Comprobacion(
                 "ue",
                 lambda u: u.get("seguridad") != "bloqueado" and u.get("limitado") is not True,
                 f"{ue} ya no está bloqueado ni limitado",
                 f"{ue} sigue bloqueado o limitado",
-                240,
+                240 + CLAVE,
             )
     return None
 

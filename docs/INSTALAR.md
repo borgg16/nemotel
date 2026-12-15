@@ -49,18 +49,11 @@ ln -sf ~/nemotel/backend/app/modules/seguridad_ue/lab.sh ~/ARM/lab.sh
 
 ### Arrancar el portal
 
-Con datos reales. Arrancar y parar el laboratorio (Salud) y el simulador de ataques (Seguridad UE) abren
-una terminal que pide la contraseña de sudo, así que el portal no la necesita:
+Con datos reales. El portal no necesita sudo: arrancar y parar el laboratorio (Salud), el simulador y las
+acciones sobre un UE (Seguridad UE) abren cada uno una terminal que pide la contraseña:
 
 ```bash
 ~/nemotel/scripts/arrancar.sh
-```
-
-Para permitir además las acciones sobre un UE (limitar, bloquear, liberar), pon antes
-`NEMOTEL_SEGURIDAD_CONTROL=1` en `nemotel.env`:
-
-```bash
-sudo ~/nemotel/scripts/arrancar.sh
 ```
 
 Con datos de ejemplo, sin laboratorio:
@@ -156,8 +149,7 @@ cd ~/nemotel/backend && python3 -m venv .venv && ./.venv/bin/pip install --no-in
 | `No encuentro gnb_zmq.yaml` / `ue_zmq.conf` | Pon la ruta en `NEMOTEL_GNB_CONFIG` / `NEMOTEL_UE_CONFIG`, o la carpeta en `NEMOTEL_LAB_DIR`. |
 | `No encuentro docker-compose.yml de OCUDU` | Pon la carpeta `docker` de OCUDU en `NEMOTEL_OCUDU_DOCKER`. |
 | `falta la red de métricas 172.19.1.1` | Levanta la monitorización: `lab.sh core`. |
-| `El control del laboratorio necesita el backend con sudo` | Arranca con `sudo ~/nemotel/scripts/arrancar.sh`. |
-| `NEMOTEL_SEGURIDAD_CONTROL=1` | Ponlo en `nemotel.env`; sin él no se puede limitar, bloquear ni liberar un UE. |
+| `NEMOTEL_SEGURIDAD_CONTROL=1` | Solo hace falta si arrancas el portal con `sudo`: le deja actuar sin abrir terminales. |
 
 La pestaña Seguridad UE tiene el panel «Configuración del laboratorio» con lo mismo que
 `lab.sh config`: cada ajuste, de dónde sale y, si falta, dónde se ha buscado.

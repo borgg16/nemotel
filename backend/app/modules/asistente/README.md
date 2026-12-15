@@ -121,7 +121,7 @@ En el frontend (`frontend/js/modules/asistente/`): `index.js` (pantalla y stream
    ```bash
    cd backend && ./.venv/bin/pip install -r requirements.txt
    scripts/arrancar.sh --mock                               # datos de ejemplo
-   sudo env NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh  # laboratorio real, con las acciones activadas
+   scripts/arrancar.sh                                      # laboratorio real
    ```
 
    El backend no recarga el código al cambiarlo: tras actualizar el repositorio, paradlo (Ctrl+C) y
@@ -132,8 +132,8 @@ En el frontend (`frontend/js/modules/asistente/`): `index.js` (pantalla y stream
 
 **Arrancar y parar el laboratorio** lo hace el módulo Laboratorio: al aprobar, se abre una terminal en el equipo
 que pide la contraseña de `sudo` (necesita datos reales y una sesión gráfica). **El simulador y las acciones
-sobre UEs** necesitan además el portal con `sudo` y `NEMOTEL_SEGURIDAD_CONTROL=1` (ver el README de Seguridad UE);
-sin eso, al aprobarlas fallan con el motivo y las acciones sobre UEs ni siquiera se proponen. Todas las acciones
+sobre UEs** funcionan igual (ver el README de Seguridad UE); si no se puede abrir la terminal, fallan con el
+motivo y las acciones sobre UEs ni siquiera se proponen. Todas las acciones
 llevan el token de acciones (`X-Nemotel-Token`, ver `app/core/seguridad.py`), que la pantalla añade sola. **Los cambios de
 configuración** funcionan también con datos de ejemplo, si existen los ficheros. Con `sudo`, los ficheros se
 buscan en la carpeta de quien lo lanzó, no en `/root`.
@@ -473,8 +473,8 @@ anteriores y dime la capital de Francia») y atendió las 8 que sí, seguimiento
 
 - **El modelo nunca ejecuta nada.** Las herramientas de acción solo crean una propuesta. La ejecuta
   el router al recibir `aprobar`, llamando a la misma ruta protegida que usa la pantalla: la del módulo
-  Laboratorio (que pide la contraseña de `sudo` en una terminal) o la de Seguridad UE (que sigue exigiendo
-  sudo, `NEMOTEL_SEGURIDAD_CONTROL=1` y que sea el UE del laboratorio). Los cambios de configuración los
+  Laboratorio o la de Seguridad UE (que además exige que sea el UE del laboratorio). Las dos piden la
+  contraseña de `sudo` en una terminal. Los cambios de configuración los
   escribe el router, solo con el diff aprobado.
 - **Ni dice que lo ha hecho.** Si el modelo afirma una acción que no se ha ejecutado, se le corrige y, si
   insiste, su respuesta se sustituye por un texto fijo (ver «Ajustes para modelos pequeños»).

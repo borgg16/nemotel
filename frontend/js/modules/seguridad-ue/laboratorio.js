@@ -83,6 +83,7 @@ export function panelEstadoLab() {
   function update(control) {
     clear(aviso);
     if (!control.habilitado) aviso.append(nota(control.motivo ?? "Las acciones sobre el UE están desactivadas.", "slash-circle"));
+    else if (control.terminal) aviso.append(nota("Limitar, bloquear o liberar un UE abre una terminal en el equipo para escribir la contraseña de sudo.", "terminal"));
     clear(estado);
     const hayDatos = [control.core, control.gnb, control.n2, control.ue].some((v) => v !== null && v !== undefined);
     if (hayDatos) {

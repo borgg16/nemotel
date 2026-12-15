@@ -13,7 +13,7 @@
 Seguridad:
   - El modelo nunca ejecuta nada: aprobar es la única forma de que una propuesta tenga efecto, y
     lo hace este router: llamando a la ruta protegida de Seguridad UE que ya existe (con sus
-    comprobaciones: sudo, NEMOTEL_SEGURIDAD_CONTROL=1, acción recomendada…) o, en un cambio de
+    comprobaciones: contraseña de sudo en una terminal, acción recomendada…) o, en un cambio de
     configuración, escribiendo exactamente el diff aprobado.
   - aprobar, rechazar y revertir usan proteger() (este equipo + cabecera X-Nemotel), igual que Seguridad UE.
   - /chat exige la cabecera X-Nemotel: obliga al navegador a pedir permiso (CORS) y así otra web no

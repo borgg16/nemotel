@@ -24,8 +24,8 @@ GET /api/seguridad_ue/configuracion dice qué se ha encontrado, de dónde ha sal
 buscado lo que falta; la pantalla lo muestra en «Configuración del laboratorio».
 
 Control del laboratorio (arrancar o parar el gNB y el UE, simular ataques, bloquear un UE):
-solo se activa con NEMOTEL_SEGURIDAD_CONTROL=1 y el backend ejecutado como root, porque gnb,
-srsue, ip netns, iptables y docker lo exigen. Sin eso, el módulo solo lee y recomienda.
+exige root, así que cada acción abre una terminal que pide la contraseña de sudo. Con el backend ya
+ejecutado como root, solo se actúa (directamente) si NEMOTEL_SEGURIDAD_CONTROL=1.
 """
 
 import getpass
