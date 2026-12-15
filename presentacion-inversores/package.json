@@ -1,0 +1,14 @@
+{
+  "name": "nemotel-presentacion-inversores",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pitch Deck para inversores de NEMOTEL generado con PptxGenJS",
+  "scripts": {
+    "logos": "node scripts/rasterize_logos.mjs && node scripts/generate_logo_gif.mjs",
+    "build": "node scripts/build_deck.mjs",
+    "preview": "rm -f preview/slide-*.png && libreoffice --headless --convert-to pdf NEMOTEL-Pitch-Inversores.pptx --outdir preview && pdftoppm -png -r 150 preview/NEMOTEL-Pitch-Inversores.pdf preview/slide && rm -f preview/NEMOTEL-Pitch-Inversores.pdf"
+  },
+  "dependencies": {
+    "pptxgenjs": "^3.12.0"
+  }
+}
