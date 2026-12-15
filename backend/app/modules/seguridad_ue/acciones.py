@@ -34,6 +34,10 @@ from .historial import Historial
 from .schemas import Direccion, EstadoControl, Protocolo
 
 
+# La orden completa que activa el control: tc, ip netns e iperf3 en el espacio del UE exigen sudo
+ORDEN_CONTROL = "sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh"
+
+
 class NoPermitido(Exception):
     """El control está desactivado (datos de ejemplo, falta NEMOTEL_SEGURIDAD_CONTROL=1 o root)."""
 
@@ -111,9 +115,9 @@ class Acciones:
         if not self._reales:
             return "Estás viendo datos de ejemplo, así que no se actúa sobre ningún UE. Para usar el laboratorio real, arranca el portal con scripts/arrancar.sh (sin --mock)."
         if not self._a.control:
-            return "Las acciones sobre el UE están desactivadas: arranca el backend con NEMOTEL_SEGURIDAD_CONTROL=1."
+            return f"El portal está en solo lectura y no puede actuar sobre el UE. Ciérralo (Ctrl+C) y arráncalo con: {ORDEN_CONTROL}"
         if not self._es_root():
-            return "Las acciones sobre el UE necesitan el backend con sudo (tc, ip netns e iperf3 en el espacio del UE lo exigen)."
+            return f"Al portal le falta sudo para actuar sobre el UE. Ciérralo (Ctrl+C) y arráncalo con: {ORDEN_CONTROL}"
         return None
 
     @property

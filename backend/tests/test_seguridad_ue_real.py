@@ -362,6 +362,8 @@ def test_sin_permiso_no_se_ejecuta_nada(ajustes, reales, control, root, texto):
         en_segundo_plano=False,
     )
     assert texto in lab.motivo_desactivado()
+    if reales:  # con el laboratorio real, el aviso da la orden completa: la variable y sudo
+        assert "sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh" in lab.motivo_desactivado()
     with pytest.raises(NoPermitido):
         lab.simular(Direccion.subida, Protocolo.udp, 20, 30)
     with pytest.raises(NoPermitido):

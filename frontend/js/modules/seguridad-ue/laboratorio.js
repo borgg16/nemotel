@@ -12,6 +12,7 @@ import { clear, h } from "../../core/dom.js";
 import { fmt, withUnit } from "../../core/format.js";
 import { icon } from "../../core/icons.js";
 import { badge } from "../../core/status.js";
+import { store } from "../../core/store.js";
 import { botonEvidencias } from "../../shared/evidencia.js";
 import { panelHead } from "../../shared/panel.js";
 import { stateMessage } from "../../shared/state-message.js";
@@ -236,7 +237,12 @@ export function panelSimulador({ api, toast, refrescar }) {
     iniciar.title = parar.title = control.habilitado ? "" : control.motivo ?? "";
     clear(aviso);
     if (!control.habilitado) {
-      aviso.append(nota("Simulador inactivo en este modo (solo disponible con laboratorio real y control activado).", "slash-circle"));
+      aviso.append(nota(
+        store.get().mock
+          ? "Simulador inactivo con datos de ejemplo: solo funciona con el laboratorio real."
+          : "El simulador necesita permiso para actuar sobre el UE. Cierra el portal (Ctrl+C) y arráncalo con: sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh",
+        "slash-circle",
+      ));
     }
     estado.textContent = control.simulador_mensaje ?? "";
     estado.hidden = !control.simulador_mensaje;
