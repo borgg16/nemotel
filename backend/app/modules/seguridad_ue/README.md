@@ -20,7 +20,8 @@ laboratorio»), con su secuencia de arranque (T24). Las sesiones guardadas se le
 | `collectors/real.py` | Junta lo anterior en la fuente real (`NEMOTEL_SOURCE=real`) |
 | `historial.py` | SQLite: registros del UE, eventos (auditoría) y UEs bloqueados, con sus evidencias |
 | `archivo.py` | Sesiones guardadas por `scripts/lab.sh` (solo lectura): sus registros pasan al historial |
-| `acciones.py` | Limitar, bloquear y liberar el UE, y el simulador; solo con sudo y el control activado |
+| `acciones.py` | Limitar, bloquear y liberar el UE (solo con sudo y el control activado), y el simulador |
+| `simulador_terminal.py` | El simulador sin sudo en el portal: abre `scripts/simular.sh` en una terminal y lee su progreso |
 | `ajustes.py` | Rutas y opciones (`NEMOTEL_*`): las busca en los sitios habituales y dice qué falta |
 | `datos/` | La base de datos del historial (no se sube al repositorio) |
 
@@ -72,8 +73,11 @@ visor enseña además las de alrededor (`GET /api/logs/fragmento`) y un enlace a
 
 ## Seguridad de las acciones
 
-- Solo funcionan con datos reales, `NEMOTEL_SEGURIDAD_CONTROL=1` y el backend con `sudo`.
-  Sin eso, la pantalla explica por qué y el módulo solo detecta y recomienda.
+- Las acciones sobre un UE solo funcionan con datos reales, `NEMOTEL_SEGURIDAD_CONTROL=1` y el backend con
+  `sudo`. Sin eso, la pantalla explica por qué y el módulo solo detecta y recomienda.
+- El simulador no necesita que el portal tenga `sudo`: abre en el equipo una terminal con `scripts/simular.sh`,
+  que pide la contraseña siempre (nunca pasa por la API) y lanza iperf3 con lo elegido en la página. «Parar» la
+  detiene sin volver a pedirla. Si el portal ya corre con `sudo` y el control activado, lo lanza directamente.
 - Las rutas con efecto solo se aceptan desde el propio equipo (`127.0.0.1`, `localhost`), con la
   cabecera `X-Nemotel: 1`, que otra web abierta en el navegador no puede enviar, y con el token de
   acciones (`X-Nemotel-Token`, riesgo R7), que otro programa del equipo no conoce. Al arrancar, el
@@ -95,7 +99,7 @@ pasarán por él.
 ## Pruebas
 
 ```bash
-./.venv/bin/pytest tests/test_seguridad_ue.py tests/test_seguridad_ue_real.py tests/test_seguridad_ue_ajustes.py
+./.venv/bin/pytest tests/test_seguridad_ue.py tests/test_seguridad_ue_real.py tests/test_seguridad_ue_ajustes.py tests/test_simular_sh.py
 ```
 
 El equipo se simula en las pruebas: no necesitan laboratorio, sudo ni red.

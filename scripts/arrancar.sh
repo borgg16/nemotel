@@ -40,7 +40,7 @@ if [ ! -x "$RAIZ/backend/.venv/bin/uvicorn" ]; then
 fi
 
 if [ "${NEMOTEL_SEGURIDAD_CONTROL:-0}" = 1 ] && [ "$(id -u)" -ne 0 ]; then
-  echo "→ Aviso: NEMOTEL_SEGURIDAD_CONTROL=1 necesita el portal con sudo (sudo $0). Sin él, solo se lee." >&2
+  echo "→ Aviso: NEMOTEL_SEGURIDAD_CONTROL=1 necesita el portal con sudo (sudo $0). Sin él no se puede limitar ni bloquear un UE." >&2
 fi
 
 if [ "$FUENTE" = real ]; then

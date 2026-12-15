@@ -183,7 +183,11 @@ class EstadoControl(BaseModel):
     n2: bool | None = None              # asociación SCTP del gNB con el AMF
     ue: bool | None = None
     ue_ip: str | None = None
-    simulador_activo: bool = False
+    simulador_habilitado: bool = False
+    simulador_motivo: str | None = None # por qué no se puede simular
+    simulador_terminal: bool = False    # la contraseña de sudo se pide en una terminal del equipo
+    simulador_activo: bool = False      # en curso, o esperando la contraseña
+    simulador_fase: str | None = None   # esperando_clave | en_curso | ok | error
     simulador_mensaje: str | None = None
     limitado: bool = False              # el UE del laboratorio tiene la subida limitada
 

@@ -2719,7 +2719,7 @@ Cada arranque apunta sus pasos con marca de tiempo: parar lo anterior, lanzar el
 
 ### 13.5 Simulador de ataques y acciones
 
-El simulador lanza iperf3 entre el UE y el equipo (UDP o TCP, subida o bajada, caudal y duración). Una inundación UDP de subida activa la regla de exceso de subida en pocos segundos. Sobre el UE del laboratorio se puede limitar la subida a 1 Mb/s (cola `tbf` en `tun_srsue`), bloquearlo (se para y no se puede reiniciar hasta liberarlo) y liberarlo.
+El simulador lanza iperf3 entre el UE y el equipo (UDP o TCP, subida o bajada, caudal y duración). No hace falta arrancar el portal con sudo: al iniciarlo se abre una terminal con `scripts/simular.sh`, que pide la contraseña, como al arrancar y parar el laboratorio. Una inundación UDP de subida activa la regla de exceso de subida en pocos segundos. Sobre el UE del laboratorio se puede limitar la subida a 1 Mb/s (cola `tbf` en `tun_srsue`), bloquearlo (se para y no se puede reiniciar hasta liberarlo) y liberarlo.
 
 ### 13.6 Historial
 

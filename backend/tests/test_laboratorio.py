@@ -130,7 +130,7 @@ def test_sin_ninguna_terminal_instalada_se_explica(script):
 
 
 def test_si_falta_el_script_no_se_puede(tmp_path):
-    assert "Falta scripts/lab.sh" in terminal.motivo_no_disponible(tmp_path / "no_existe.sh", env={"DISPLAY": ":0"})
+    assert "Falta scripts/no_existe.sh" in terminal.motivo_no_disponible(tmp_path / "no_existe.sh", env={"DISPLAY": ":0"})
 
 
 def test_el_script_real_existe_y_es_ejecutable():

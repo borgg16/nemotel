@@ -225,7 +225,9 @@ Para comprobar cómo responde cada nivel con los modelos reales: `scripts/evalua
    scripts/arrancar.sh
    ```
 
-   Para permitir las acciones de Seguridad UE sobre los UEs y el simulador:
+   El simulador de ataques no necesita nada más: al pulsar «Iniciar simulación» se abre una terminal que
+   pide la contraseña de sudo, igual que al arrancar y parar el laboratorio. Para permitir también las
+   acciones de Seguridad UE sobre los UEs (limitar, bloquear, liberar):
 
    ```bash
    sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh

@@ -18,7 +18,9 @@ from app.modules.seguridad_ue.collectors.gnb_ues import ColectorUEs, TraficoUE, 
 from app.modules.seguridad_ue.collectors.real import FuenteReal, dnn_de_config, ultimo_rnti
 from app.modules.seguridad_ue.historial import Historial
 from app.modules.seguridad_ue.acciones import Acciones, NoPermitido, NoPosible, Ocupado
+from app.modules.laboratorio.terminal import Lanzamiento
 from app.modules.seguridad_ue.schemas import Direccion, Protocolo
+from app.modules.seguridad_ue.simulador_terminal import SimuladorTerminal
 
 AHORA = datetime(2026, 12, 2, 10, 0, 0, tzinfo=timezone.utc)
 IMSI = "001010123456780"
@@ -364,7 +366,7 @@ def test_sin_permiso_no_se_ejecuta_nada(ajustes, reales, control, root, texto):
     assert texto in lab.motivo_desactivado()
     if reales:  # con el laboratorio real, el aviso da la orden completa: la variable y sudo
         assert "sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh" in lab.motivo_desactivado()
-    with pytest.raises(NoPermitido):
+    with pytest.raises(NoPermitido):  # sin sudo el simulador usaría la terminal, y aquí no hay pantalla
         lab.simular(Direccion.subida, Protocolo.udp, 20, 30)
     with pytest.raises(NoPermitido):
         lab.bloquear("imsi", IMSI, None, "prueba")
@@ -484,6 +486,104 @@ def test_parar_el_simulador_no_se_mata_a_si_mismo(ajustes):
     equipo = Equipo()
     acciones(ajustes, equipo).parar_simulacion()
     assert "pkill -f '[i]perf3 .*-p 5202'" in equipo.ordenes
+
+
+# --- Simulador sin sudo en el portal: la contraseña se pide en una terminal (scripts/simular.sh) ---
+
+
+class Terminal:
+    """Hace de terminal: apunta con qué se abre y escribe los estados que escribiría el script."""
+
+    def __init__(self, carpeta: Path, estados: list[dict], ok: bool = True):
+        self.carpeta, self.estados, self.ok = carpeta, estados, ok
+        self.abiertas: list[list[str]] = []
+        self.ahora = 0.0
+
+    def abrir(self, script: Path, argumentos: list[str]):
+        assert script.name == "simular.sh" and script.is_file()
+        self.abiertas.append(argumentos)
+        return Lanzamiento(self.ok, "introduce tu contraseña" if self.ok else "No se pudo abrir ninguna terminal")
+
+    def avanzar(self, _segundos: float) -> None:
+        self.ahora += 1
+        if self.estados:
+            datos = {"pid": 1, "inicio": "2999-01-01T00:00:00Z", "descripcion": "UDP", "orden": "iperf3 -c x", **self.estados.pop(0)}
+            (self.carpeta / "simulador.json").write_text(json.dumps(datos), encoding="utf-8")
+
+    def simulador(self, vivo: bool = True) -> SimuladorTerminal:
+        return SimuladorTerminal(self.carpeta, abrir=self.abrir, no_disponible=lambda _s: None,
+                                 vivo=lambda _pid: vivo, reloj=lambda: self.ahora)
+
+
+def con_terminal(ajustes, term, equipo=None, historial=None, vivo=True):
+    equipo = equipo or Equipo()
+    return Acciones(AjustesSeguridad(**{**ajustes.__dict__, "control": False}), historial or Historial(None),
+                    datos_reales=True, sh=equipo.sh, lanzar_proceso=equipo.lanzar, dormir=term.avanzar,
+                    es_root=lambda: False, en_segundo_plano=False, lab_sh=LAB_SH, terminal=term.simulador(vivo))
+
+
+def test_sin_sudo_el_simulador_abre_la_terminal_con_lo_elegido_en_la_pagina(ajustes, tmp_path):
+    (tmp_path / "simulador.salida").write_text(IPERF_UDP, encoding="utf-8")
+    term = Terminal(tmp_path, [{"estado": "esperando_clave"}, {"estado": "en_curso"},
+                               {"estado": "ok", "mensaje": "Simulación terminada: 19.8 Mbits/sec"}])
+    equipo, historial = Equipo(), Historial(None)
+    lab = con_terminal(ajustes, term, equipo, historial)
+    antes = lab.estado()
+    assert antes.habilitado is False  # bloquear y limitar siguen necesitando el portal con sudo
+    assert (antes.simulador_habilitado, antes.simulador_terminal) == (True, True)
+
+    assert "contraseña" in lab.simular(Direccion.bajada, Protocolo.tcp, 35, 45)
+    assert term.abiertas == [["bajada", "tcp", "35", "45", "ue1"]]
+    assert not any("iperf3" in o or "netns exec" in o for o in equipo.ordenes)  # el portal no ejecuta nada
+    despues = lab.estado()
+    assert (despues.simulador_activo, despues.simulador_fase) == (False, "ok")
+    eventos = historial.eventos()
+    assert [e["detalle"] for e in eventos] == ["Simulación terminada: 19.8 Mbits/sec", "Inicio: UDP"]
+    assert "receiver" in eventos[0]["evidencias"][0]["texto"]
+
+
+def test_contrasena_cancelada_queda_como_error_y_no_como_iniciada(ajustes, tmp_path):
+    term = Terminal(tmp_path, [{"estado": "error", "mensaje": "Contraseña incorrecta o cancelada: no se ha hecho nada"}])
+    historial = Historial(None)
+    lab = con_terminal(ajustes, term, historial=historial)
+    lab.simular(Direccion.subida, Protocolo.udp, 20, 30)
+    assert [e["resultado"] for e in historial.eventos()] == ["error"]
+    assert lab.estado().simulador_activo is False
+
+
+def test_una_simulacion_cada_vez_y_parar_avisa_a_la_terminal(ajustes, tmp_path):
+    term = Terminal(tmp_path, [{"estado": "en_curso"}])
+    lab = con_terminal(ajustes, term)
+    assert lab.parar_simulacion() == "No hay ninguna simulación en curso"
+    assert not (tmp_path / "simulador.parar").exists()
+    term.avanzar(1)
+    with pytest.raises(Ocupado):
+        lab.simular(Direccion.subida, Protocolo.udp, 20, 30)
+    assert lab.parar_simulacion() == "Parando la simulación…"
+    assert (tmp_path / "simulador.parar").exists()
+
+
+def test_si_se_cierra_la_terminal_no_queda_en_curso(ajustes, tmp_path):
+    term = Terminal(tmp_path, [{"estado": "esperando_clave"}])
+    term.avanzar(1)
+    estado = con_terminal(ajustes, term, vivo=False).estado()
+    assert estado.simulador_activo is False and "Se cerró la terminal" in estado.simulador_mensaje
+
+
+def test_si_la_terminal_no_llega_a_lanzar_nada_se_dice(ajustes, tmp_path):
+    term = Terminal(tmp_path, [])
+    lab = con_terminal(ajustes, term)
+    lab.simular(Direccion.subida, Protocolo.udp, 20, 30)
+    assert "no llegó a lanzar" in lab.estado().simulador_mensaje
+
+
+def test_sin_terminal_o_sin_ue_no_se_simula(ajustes, tmp_path):
+    with pytest.raises(NoPosible, match="terminal"):
+        con_terminal(ajustes, Terminal(tmp_path, [], ok=False)).simular(Direccion.subida, Protocolo.udp, 20, 30)
+    term = Terminal(tmp_path, [])
+    with pytest.raises(NoPosible, match="UE"):
+        con_terminal(ajustes, term, Equipo(ue_en_marcha=False)).simular(Direccion.subida, Protocolo.udp, 20, 30)
+    assert term.abiertas == []
 
 
 def test_con_sudo_la_virgulilla_es_la_carpeta_del_usuario(monkeypatch, tmp_path):

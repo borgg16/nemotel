@@ -44,6 +44,8 @@ class Comprobacion:
     hecho: str  # cómo se describe si se cumple
     pendiente: str  # y si no
     espera_laboratorio: float  # segundos máximos esperando a que la acción termine (0: no espera)
+    pendiente_si: Callable[[dict], bool] = lambda e: bool(e.get("ocupado"))  # ¿sigue en curso?
+    error_si: Callable[[dict], str | None] | None = None  # el error con el que terminó (None: el general)
 
 
 CLAVE = 180  # segundos de más para escribir la contraseña de sudo en la terminal del laboratorio
@@ -113,8 +115,12 @@ def comprobacion_para(herramienta: str, args: dict) -> Comprobacion | None:
         return _control(args.get("accion", ""))
     if herramienta == "simular_trafico":
         return Comprobacion(
-            "control", lambda e: e.get("simulador_activo") is True, "la simulación está en marcha",
-            "el simulador no aparece activo", 0,
+            "control",
+            lambda e: e.get("simulador_activo") is True and e.get("simulador_fase") != "esperando_clave",
+            "la simulación está en marcha", "el simulador no aparece activo", CLAVE,
+            # Sin sudo en el portal, antes hay que escribir la contraseña en la terminal que se abre
+            pendiente_si=lambda e: e.get("simulador_fase") == "esperando_clave",
+            error_si=lambda e: (e.get("simulador_mensaje") or "error") if e.get("simulador_fase") == "error" else None,
         )
     if herramienta == "parar_simulacion":
         return Comprobacion(
@@ -184,15 +190,16 @@ async def verificar(
     if comprobacion.espera_laboratorio:
         control = await _leer(cliente, ruta_espera)
         limite = reloj() + comprobacion.espera_laboratorio
-        while control and control.get("ocupado") and reloj() < limite:
+        while control and comprobacion.pendiente_si(control) and reloj() < limite:
             await esperar(INTERVALO)
             control = await _leer(cliente, ruta_espera)
-        if control and control.get("ocupado"):
+        if control and comprobacion.pendiente_si(control):
             return Verificacion(
                 "no_verificada",
-                f"la acción sigue en curso tras {comprobacion.espera_laboratorio:.0f} s ({control.get('mensaje') or 'sin mensaje'})",
+                f"la acción sigue en curso tras {comprobacion.espera_laboratorio:.0f} s ({control.get('mensaje') or control.get('simulador_mensaje') or 'sin mensaje'})",
             )
-        if control and (error := _error(comprobacion.fuente, control)):
+        error_de = comprobacion.error_si or (lambda e: _error(comprobacion.fuente, e))
+        if control and (error := error_de(control)):
             return Verificacion("error", f"el laboratorio informa de un error: {error}")
 
     # 2. Comprobar el efecto (puede tardar un poco en verse)

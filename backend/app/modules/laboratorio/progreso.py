@@ -24,10 +24,10 @@ def carpeta_control(env: dict[str, str] | None = None) -> Path:
     return Path(base) / f"nemotel-control-{os.getuid()}"
 
 
-def script_vivo(pid: int, proc: Path = Path("/proc")) -> bool:
+def script_vivo(pid: int, proc: Path = Path("/proc"), nombre: bytes = b"lab.sh") -> bool:
     """¿Sigue en marcha ese proceso y es el script de control? (el PID podría haberse reutilizado)"""
     try:
-        return b"lab.sh" in (proc / str(pid) / "cmdline").read_bytes()
+        return nombre in (proc / str(pid) / "cmdline").read_bytes()
     except OSError:
         return False
 

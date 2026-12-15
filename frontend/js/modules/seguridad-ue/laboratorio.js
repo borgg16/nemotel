@@ -170,8 +170,8 @@ export function panelSimulador({ api, toast, refrescar }) {
   }
 
   async function lanzar() {
-    if (!control?.habilitado || control.simulador_activo) {
-      toast(control?.simulador_activo ? "Ya hay una simulación en curso" : control?.motivo ?? "Control desactivado");
+    if (!control?.simulador_habilitado || control.simulador_activo) {
+      toast(control?.simulador_activo ? "Ya hay una simulación en curso" : control?.simulador_motivo ?? "Control desactivado");
       return;
     }
     const q = new URLSearchParams({
@@ -190,8 +190,8 @@ export function panelSimulador({ api, toast, refrescar }) {
   }
 
   async function detener() {
-    if (!control?.habilitado) {
-      toast(control?.motivo ?? "Control desactivado");
+    if (!control?.simulador_habilitado || !control.simulador_activo) {
+      toast(control?.simulador_habilitado ? "No hay ninguna simulación en curso" : control?.simulador_motivo ?? "Control desactivado");
       return;
     }
     try {
@@ -232,17 +232,20 @@ export function panelSimulador({ api, toast, refrescar }) {
 
   function update(nuevo) {
     control = nuevo;
-    iniciar.setAttribute("aria-disabled", String(!control.habilitado || control.simulador_activo));
-    parar.setAttribute("aria-disabled", String(!control.habilitado));
-    iniciar.title = parar.title = control.habilitado ? "" : control.motivo ?? "";
+    const puede = control.simulador_habilitado;
+    iniciar.setAttribute("aria-disabled", String(!puede || control.simulador_activo));
+    parar.setAttribute("aria-disabled", String(!puede || !control.simulador_activo));
+    iniciar.title = parar.title = puede ? "" : control.simulador_motivo ?? "";
     clear(aviso);
-    if (!control.habilitado) {
+    if (!puede) {
       aviso.append(nota(
         store.get().mock
           ? "Simulador inactivo con datos de ejemplo: solo funciona con el laboratorio real."
-          : "El simulador necesita permiso para actuar sobre el UE. Cierra el portal (Ctrl+C) y arráncalo con: sudo NEMOTEL_SEGURIDAD_CONTROL=1 scripts/arrancar.sh",
+          : control.simulador_motivo ?? "Control desactivado",
         "slash-circle",
       ));
+    } else if (control.simulador_terminal) {
+      aviso.append(nota("Al iniciar se abre una terminal en el equipo para escribir la contraseña de sudo; después empieza la simulación.", "terminal"));
     }
     estado.textContent = control.simulador_mensaje ?? "";
     estado.hidden = !control.simulador_mensaje;

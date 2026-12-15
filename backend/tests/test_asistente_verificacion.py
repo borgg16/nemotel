@@ -395,3 +395,13 @@ def test_si_tras_corregirle_sigue_afirmandola_se_sustituye_por_un_texto_fijo():
         assert [m["texto"] for m in historial if m["rol"] == "asistente"] == [accion_no_hecha("basico")]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_la_simulacion_espera_a_la_contrasena_de_la_terminal():
+    esperando = {"simulador_activo": True, "simulador_fase": "esperando_clave"}
+    cliente, _ = servidor({CONTROL: [esperando, esperando, {"simulador_activo": True, "simulador_fase": "en_curso"}]})
+    assert correr(cliente, "simular_trafico", {"mbps": 30}).estado == "verificada"
+    fallo = {"simulador_activo": False, "simulador_fase": "error", "simulador_mensaje": "Contraseña incorrecta"}
+    cliente, _ = servidor({CONTROL: [esperando, fallo]})
+    v = correr(cliente, "simular_trafico", {"mbps": 30})
+    assert v.estado == "error" and "Contraseña incorrecta" in v.detalle

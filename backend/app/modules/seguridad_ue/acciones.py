@@ -5,7 +5,10 @@ Arrancar y parar el laboratorio NO es de este módulo: lo hace el módulo Labora
 apunta su secuencia y su auditoría. Cuando una acción tiene que parar o volver a iniciar el UE (bloquear,
 liberar), llama a ese mismo script, así que solo hay una forma de arrancar el UE y queda en el mismo sitio.
 
-Todo esto tiene efecto real (para procesos, cambia colas y rutas), así que:
+El simulador no necesita que el portal tenga sudo: si no lo tiene, abre una terminal con scripts/simular.sh, que
+pide la contraseña (simulador_terminal.py), como hace el módulo Laboratorio. Lo demás sí lo necesita.
+
+Todo esto tiene efecto real (para procesos, cambia colas y rutas), así que las acciones sobre el UE:
   - solo funciona con datos reales, NEMOTEL_SEGURIDAD_CONTROL=1 y el backend como root (sudo);
   - se ejecuta una acción cada vez, en segundo plano; el progreso se consulta con estado();
   - cada acción queda en el historial (auditoría) con su resultado y, como evidencias, cada orden
@@ -32,6 +35,7 @@ from ...core.evidencia import Evidencia
 from .ajustes import AjustesSeguridad
 from .historial import Historial
 from .schemas import Direccion, EstadoControl, Protocolo
+from .simulador_terminal import PENDIENTES, SimuladorTerminal
 
 
 # La orden completa que activa el control: tc, ip netns e iperf3 en el espacio del UE exigen sudo
@@ -90,6 +94,7 @@ class Acciones:
         es_root=lambda: os.geteuid() == 0,
         en_segundo_plano: bool = True,
         lab_sh: Path | None = None,
+        terminal: SimuladorTerminal | None = None,
     ):
         self._a = ajustes
         self._historial = historial
@@ -108,6 +113,7 @@ class Acciones:
         self._ordenes: list[Evidencia] = []  # las órdenes de la acción en curso (sus evidencias)
         self._simulador_activo = False
         self._simulador_mensaje: str | None = None
+        self._terminal = terminal or SimuladorTerminal()
 
     # --- permisos y estado (solo lectura) --------------------------------------------------------
 
@@ -115,7 +121,7 @@ class Acciones:
         if not self._reales:
             return "Estás viendo datos de ejemplo, así que no se actúa sobre ningún UE. Para usar el laboratorio real, arranca el portal con scripts/arrancar.sh (sin --mock)."
         if not self._a.control:
-            return f"El portal está en solo lectura y no puede actuar sobre el UE. Ciérralo (Ctrl+C) y arráncalo con: {ORDEN_CONTROL}"
+            return f"Limitar, bloquear o liberar un UE exige el portal con sudo. Ciérralo (Ctrl+C) y arráncalo con: {ORDEN_CONTROL}"
         if not self._es_root():
             return f"Al portal le falta sudo para actuar sobre el UE. Ciérralo (Ctrl+C) y arráncalo con: {ORDEN_CONTROL}"
         return None
@@ -123,6 +129,29 @@ class Acciones:
     @property
     def habilitado(self) -> bool:
         return self.motivo_desactivado() is None
+
+    @property
+    def _con_terminal(self) -> bool:
+        """¿El simulador pide la contraseña en una terminal? Sí, salvo que el portal ya tenga sudo."""
+        return self._reales and not self._es_root()
+
+    def motivo_simulador(self) -> str | None:
+        """Por qué no se puede simular, o None si se puede. Sin sudo en el portal no hace falta
+        NEMOTEL_SEGURIDAD_CONTROL: quien autoriza es la contraseña que se escribe en la terminal."""
+        return self._terminal.motivo() if self._con_terminal else self.motivo_desactivado()
+
+    def _estado_simulador(self) -> dict:
+        motivo = self.motivo_simulador()
+        comun = {"simulador_habilitado": motivo is None, "simulador_motivo": motivo,
+                 "simulador_terminal": self._con_terminal}
+        if self._con_terminal:
+            datos = self._terminal.estado()
+            fase = datos.get("estado")
+            return {**comun, "simulador_activo": fase in PENDIENTES, "simulador_fase": fase,
+                    "simulador_mensaje": datos.get("mensaje")}
+        return {**comun, "simulador_activo": self._simulador_activo,
+                "simulador_fase": "en_curso" if self._simulador_activo else None,
+                "simulador_mensaje": self._simulador_mensaje}
 
     def _vivo(self, proceso: str) -> bool:
         return self._sh(f"pgrep -x {proceso}", 10)[0] == 0
@@ -148,7 +177,7 @@ class Acciones:
     def estado(self) -> EstadoControl:
         motivo = self.motivo_desactivado()
         if not self._reales:
-            return EstadoControl(habilitado=False, motivo=motivo)
+            return EstadoControl(habilitado=False, motivo=motivo, simulador_motivo=motivo)
         gnb, ue = self._vivo(self._gnb), self._vivo(self._ue)
         return EstadoControl(
             habilitado=motivo is None,
@@ -161,8 +190,7 @@ class Acciones:
             n2="38412" in self._sh("ss -Sn", 10)[1] if gnb else False,
             ue=ue,
             ue_ip=self._ue_ip() if ue and self._es_root() else None,
-            simulador_activo=self._simulador_activo,
-            simulador_mensaje=self._simulador_mensaje,
+            **self._estado_simulador(),
             limitado=self.limitado() if ue else False,
         )
 
@@ -290,9 +318,13 @@ class Acciones:
     def simular(self, direccion: Direccion, protocolo: Protocolo, mbps: int, segundos: int) -> str:
         """Lanza tráfico iperf3 entre el UE y el equipo: una inundación de subida en UDP es el ataque de prueba
         que debe detectar la regla «exceso de subida»."""
-        self._exigir_permiso()
+        motivo = self.motivo_simulador()
+        if motivo:
+            raise NoPermitido(motivo)
         if not 1 <= mbps <= 100 or not 5 <= segundos <= 300:
             raise NoPosible("el caudal debe estar entre 1 y 100 Mb/s y la duración entre 5 y 300 s")
+        if self._con_terminal:
+            return self._simular_en_terminal(direccion, protocolo, mbps, segundos)
         if self._simulador_activo:
             raise Ocupado("ya hay una simulación en curso")
         if not self._vivo(self._ue) or not self._ue_ip():
@@ -347,8 +379,50 @@ class Acciones:
             correr()
         return f"Simulando {descripcion}"
 
+    def _simular_en_terminal(self, direccion: Direccion, protocolo: Protocolo, mbps: int, segundos: int) -> str:
+        """Abre la terminal con scripts/simular.sh y sigue su progreso para apuntarlo en el historial. Que el UE
+        tenga IP lo comprueba el script: mirar en su espacio de red exige sudo."""
+        if not self._vivo(self._ue):
+            raise NoPosible("el UE no está conectado: inícialo primero (Salud → Control del laboratorio)")
+        resultado = self._terminal.lanzar([direccion.value, protocolo.value, str(mbps), str(segundos), self._a.netns])
+        if resultado is None:
+            raise Ocupado("ya hay una simulación en curso")
+        if not resultado.ok:
+            raise NoPosible(resultado.mensaje)
+
+        def evidencia(datos: dict, salida: str, nota: str) -> list[Evidencia]:
+            if not datos.get("orden"):
+                return []
+            return [Evidencia.de_orden(datos["orden"], salida, ts=datetime.now(timezone.utc), nota=nota)]
+
+        def seguir():
+            empezada = False
+            while True:
+                datos = self._terminal.estado()
+                fase = datos.get("estado")
+                if fase == "en_curso" and not empezada:
+                    empezada = True
+                    self._historial.evento("simulador", f"Inicio: {datos.get('descripcion', '')}", resultado="info",
+                                           evidencias=evidencia(datos, "(en curso)", "cliente iperf3 en el espacio de red del UE"))
+                if fase not in PENDIENTES:
+                    break
+                self._dormir(1)
+            self._historial.evento("simulador", datos.get("mensaje") or "Simulación sin resultado",
+                                   resultado="ok" if fase == "ok" else "error",
+                                   evidencias=evidencia(datos, self._terminal.salida(), "resultado de iperf3"))
+
+        if self._fondo:
+            threading.Thread(target=seguir, name="seguridad-simulador", daemon=True).start()
+        else:
+            seguir()
+        return resultado.mensaje
+
     def parar_simulacion(self) -> str:
-        self._exigir_permiso()
+        motivo = self.motivo_simulador()
+        if motivo:
+            raise NoPermitido(motivo)
+        if self._con_terminal:  # la para la propia terminal que la lanzó: sin volver a pedir la contraseña
+            return "Parando la simulación…" if self._terminal.parar() else "No hay ninguna simulación en curso"
         # Solo los iperf3 de este módulo (llevan su puerto). «[i]perf3» evita que pkill se reconozca en la
         # línea de órdenes de su propio shell.
         orden = f"pkill -f '[i]perf3 .*-p {self._a.puerto_iperf}'"

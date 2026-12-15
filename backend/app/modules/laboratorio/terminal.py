@@ -48,8 +48,8 @@ class Lanzamiento:
     mensaje: str
 
 
-def comando_manual(accion: Accion, script: Path | None = None, ue: str | None = None) -> str:
-    return " ".join([str(script or script_lab()), accion.value, *([ue] if ue else [])])
+def comando_manual(script: Path, argumentos: list[str]) -> str:
+    return " ".join([str(script), *argumentos])
 
 
 def motivo_no_disponible(
@@ -59,9 +59,9 @@ def motivo_no_disponible(
     buscar = buscar or shutil.which  # al llamar (no al definir): así las pruebas pueden sustituir shutil.which
     script = script or script_lab()
     if not script.is_file() or not os.access(script, os.X_OK):
-        return f"Falta scripts/lab.sh o no es ejecutable ({script})."
+        return f"Falta scripts/{script.name} o no es ejecutable ({script})."
     if not hay_pantalla(env):
-        return "No hay sesión gráfica en el equipo donde corre el backend: abre una terminal tú y ejecuta scripts/lab.sh."
+        return "No hay sesión gráfica en el equipo donde corre el backend: abre una terminal tú y ejecuta " f"scripts/{script.name}."
     if not any(buscar(nombre) for nombre, _ in EMULADORES):
         return "No se encuentra ninguna terminal gráfica (gnome-terminal, ptyxis, konsole, xfce4-terminal o xterm)."
     return None
@@ -79,12 +79,26 @@ def abrir_terminal(
     ue: str | None = None,
 ) -> Lanzamiento:
     """Lanza la terminal con `scripts/lab.sh <acción> [ue]`. No espera a que termine: el progreso lo lee la API."""
+    return abrir_script(script or script_lab(), [accion.value, *([ue] if ue else [])], buscar=buscar, lanzar=lanzar,
+                        env=env, espera_fallo_s=espera_fallo_s, reloj=reloj, dormir=dormir)
+
+
+def abrir_script(
+    script: Path,
+    argumentos: list[str],
+    buscar: Callable[[str], str | None] | None = None,
+    lanzar: Callable[..., subprocess.Popen] = subprocess.Popen,
+    env: dict[str, str] | None = None,
+    espera_fallo_s: float = 1.0,
+    reloj: Callable[[], float] = time.monotonic,
+    dormir: Callable[[float], None] = time.sleep,
+) -> Lanzamiento:
+    """Lanza la terminal con un script del repositorio y argumentos ya validados (lista, sin shell)."""
     buscar = buscar or shutil.which
-    script = script or script_lab()
     motivo = motivo_no_disponible(script, buscar, env)
     if motivo:
-        return Lanzamiento(False, f"{motivo} Para hacerlo a mano: {comando_manual(accion, script, ue)}")
-    comando = [str(script), accion.value, *([ue] if ue else [])]
+        return Lanzamiento(False, f"{motivo} Para hacerlo a mano: {comando_manual(script, argumentos)}")
+    comando = [str(script), *argumentos]
     for nombre, construir in EMULADORES:
         ruta = buscar(nombre)
         if not ruta:
@@ -111,4 +125,4 @@ def abrir_terminal(
         if codigo not in (None, 0):
             continue
         return Lanzamiento(True, "Se ha abierto una terminal en el equipo: introduce tu contraseña de sudo para continuar.")
-    return Lanzamiento(False, f"No se pudo abrir ninguna terminal. Para hacerlo a mano: {comando_manual(accion, script, ue)}")
+    return Lanzamiento(False, f"No se pudo abrir ninguna terminal. Para hacerlo a mano: {comando_manual(script, argumentos)}")

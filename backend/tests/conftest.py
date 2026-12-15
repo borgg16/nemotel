@@ -25,6 +25,11 @@ os.environ["NEMOTEL_PORTAL_LOG"] = str(Path(tempfile.mkdtemp(prefix="nemotel-pru
 os.environ["NEMOTEL_ENV"] = "ninguno"
 os.environ["NEMOTEL_EDGE_OLLAMA_PRECARGA"] = "0"
 
+# Sin pantalla, ninguna prueba puede abrir una terminal de verdad (que pediría la contraseña de sudo y
+# actuaría sobre el laboratorio de quien las ejecuta). Las que prueban la terminal pasan su propio entorno.
+os.environ.pop("DISPLAY", None)
+os.environ.pop("WAYLAND_DISPLAY", None)
+
 PANTALLA = {"X-Nemotel": "1", "X-Nemotel-Token": TOKEN_PRUEBAS}
 
 import pytest  # noqa: E402
